@@ -104,6 +104,47 @@ abstract class TStreamFilter extends \php_user_filter
 	}
 
 	/**
+	 * Attaches a registered filter to a stream resource with {@see stream_filter_append()} or
+	 * {@see stream_filter_prepend()}.  PHP reports every failure of these functions with a
+	 * warning, which is not raised; the return value reports the failure.
+	 *
+	 * | PHP result | Result |
+	 * |---|---|
+	 * | the filter resource | the filter resource |
+	 * | false: the filter is not registered or its `onCreate()` fails | false |
+	 * | the filter resource and a warning: a built-in filter refuses a parameter and uses its default | the filter is removed; false |
+	 * @param resource $resource The stream resource.
+	 * @param string $name The registered filter name.
+	 * @param int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL.
+	 * @param mixed $params Optional parameters passed to the filter.
+	 * @param bool $prepend Whether to prepend the filter. Default false, which appends it.
+	 * @return false|resource The filter resource, or false when the filter is not attached.
+	 */
+	public static function attach($resource, string $name, int $mode, mixed $params = null, bool $prepend = false): mixed
+	{
+		$function = $prepend ? 'stream_filter_prepend' : 'stream_filter_append';
+		$refused = false;
+		$previous = null;
+		$previous = set_error_handler(static function (int $errno, string $errstr, string $errfile = '', int $errline = 0) use (&$refused, &$previous, $function): bool {
+			if (str_starts_with($errstr, $function . '()')) {
+				$refused = true;
+				return true;
+			}
+			return $previous !== null && $previous($errno, $errstr, $errfile, $errline) !== false;
+		});
+		try {
+			$filter = $params === null ? $function($resource, $name, $mode) : $function($resource, $name, $mode, $params);
+		} finally {
+			restore_error_handler();
+		}
+		if ($filter !== false && $refused) {
+			stream_filter_remove($filter);
+			return false;
+		}
+		return $filter;
+	}
+
+	/**
 	 * Appends the filter to a stream ({@see stream_filter_append()}).  When $stream is a
 	 * {@see TStream}, this registers the filter and delegates to {@see TStream::appendFilter()},
 	 * so the returned handle is owned by and tracked on that stream; a raw resource yields an
@@ -112,7 +153,8 @@ abstract class TStreamFilter extends \php_user_filter
 	 * @param ?string $name The filter name; null uses {@see getFilterName()}.
 	 * @param ?int $mode The attach mode; null uses {@see getDefaultMode()}.
 	 * @param mixed $params Optional parameters passed to {@see onCreate()}.
-	 * @return mixed A {@see TStreamFilterHandle} (owned when $stream is a TStream), or false on failure.
+	 * @return mixed A {@see TStreamFilterHandle} (owned when $stream is a TStream), or false
+	 *   when the filter is not attached ({@see attach()}).
 	 */
 	public static function append($stream, ?string $name = null, ?int $mode = null, mixed $params = null): mixed
 	{
@@ -122,9 +164,7 @@ abstract class TStreamFilter extends \php_user_filter
 			static::registerOnce($name);
 			return $stream->appendFilter($name, $mode, $params);
 		}
-		$filter = $params === null
-			? stream_filter_append($stream, $name, $mode)
-			: stream_filter_append($stream, $name, $mode, $params);
+		$filter = static::attach($stream, $name, $mode, $params);
 		return $filter === false ? false : new TStreamFilterHandle($filter, $name);
 	}
 
@@ -137,7 +177,8 @@ abstract class TStreamFilter extends \php_user_filter
 	 * @param ?string $name The filter name; null uses {@see getFilterName()}.
 	 * @param ?int $mode The attach mode; null uses {@see getDefaultMode()}.
 	 * @param mixed $params Optional parameters passed to {@see onCreate()}.
-	 * @return mixed A {@see TStreamFilterHandle} (owned when $stream is a TStream), or false on failure.
+	 * @return mixed A {@see TStreamFilterHandle} (owned when $stream is a TStream), or false
+	 *   when the filter is not attached ({@see attach()}).
 	 */
 	public static function prepend($stream, ?string $name = null, ?int $mode = null, mixed $params = null): mixed
 	{
@@ -147,9 +188,7 @@ abstract class TStreamFilter extends \php_user_filter
 			static::registerOnce($name);
 			return $stream->prependFilter($name, $mode, $params);
 		}
-		$filter = $params === null
-			? stream_filter_prepend($stream, $name, $mode)
-			: stream_filter_prepend($stream, $name, $mode, $params);
+		$filter = static::attach($stream, $name, $mode, $params, true);
 		return $filter === false ? false : new TStreamFilterHandle($filter, $name);
 	}
 
