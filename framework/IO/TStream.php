@@ -331,7 +331,9 @@ class TStream extends TResource implements StreamInterface
 	}
 
 	/**
-	 * Returns the size of the stream in bytes.
+	 * Returns the size of the stream in bytes.  A regular file, a memory stream, and a temp
+	 * stream have a size.  A pipe, a socket, and a device have none: their `fstat()` size
+	 * is 0 whatever they hold.
 	 * @return ?int The size in bytes, or null when indeterminable.
 	 * @see StreamInterface::getSize()
 	 */
@@ -346,11 +348,22 @@ class TStream extends TResource implements StreamInterface
 			return null;
 		}
 		$stat = fstat($resource);
-		if ($stat !== false && isset($stat[7])) {
-			$this->setSizeDirect($stat[7]);
-			return $stat[7];
+		if ($stat === false || !isset($stat['size']) || !$this->isRegularFileMode($stat['mode'] ?? 0)) {
+			return null;
 		}
-		return null;
+		$this->setSizeDirect($stat['size']);
+		return $stat['size'];
+	}
+
+	/**
+	 * Indicates whether an `fstat()` mode is that of a regular file, the type whose `fstat()`
+	 * size is the byte length.
+	 * @param int $mode The `mode` of `fstat()`.
+	 * @return bool Whether the file type bits are `S_IFREG`.
+	 */
+	protected function isRegularFileMode(int $mode): bool
+	{
+		return ($mode & 0o170000) === 0o100000;
 	}
 
 	/**

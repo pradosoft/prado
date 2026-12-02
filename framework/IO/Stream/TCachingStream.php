@@ -35,6 +35,16 @@ use Psr\Http\Message\StreamInterface;
  * {@see write()} throws.  A seek past the end of the source clamps to the last byte
  * cached.  {@see close()} and {@see detach()} release the source along with the cache.
  *
+ * {@see getSize()} reports a size only when it is known:
+ *
+ * | Source | getSize() |
+ * |---|---|
+ * | reports a size | the source size |
+ * | size unknown, not at its end | null |
+ * | size unknown, at its end | the cached size |
+ *
+ * {@see getCachedSize()} is the number of bytes cached so far.
+ *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
  */
@@ -76,17 +86,26 @@ class TCachingStream extends TStreamDecorator
 	}
 
 	/**
-	 * Returns the larger of the cached size and the known source size.
-	 * @return ?int The size in bytes, or null when neither size is known.
+	 * Returns the number of bytes read from the source into the cache so far.
+	 * @return int The cached size in bytes.
+	 */
+	public function getCachedSize(): int
+	{
+		return (int) $this->getStream()->getSize();
+	}
+
+	/**
+	 * Returns the size of the source.  A source of unknown size has the cached size once it
+	 * reaches its end.
+	 * @return ?int The size in bytes, or null while the source size is unknown.
 	 */
 	public function getSize(): ?int
 	{
-		$cache = $this->getStream()->getSize();
 		$remote = $this->getRemote()->getSize();
 		if ($remote === null) {
-			return $cache;
+			return $this->getRemote()->eof() ? $this->getCachedSize() : null;
 		}
-		return $cache === null ? $remote : max($cache, $remote);
+		return max($remote, $this->getCachedSize());
 	}
 
 	/**
@@ -104,7 +123,7 @@ class TCachingStream extends TStreamDecorator
 	 */
 	public function eof(): bool
 	{
-		return $this->getRemote()->eof() && $this->tell() >= (int) $this->getStream()->getSize();
+		return $this->getRemote()->eof() && $this->tell() >= $this->getCachedSize();
 	}
 
 	/**
@@ -140,19 +159,17 @@ class TCachingStream extends TStreamDecorator
 			SEEK_END => $this->cacheEntireSource() + $offset,
 			default => throw new \RuntimeException('Invalid whence for TCachingStream::seek'),
 		};
-		$cached = (int) $this->getStream()->getSize();
-		if ($byte > $cached) {
+		if ($byte > $this->getCachedSize()) {
 			$this->getStream()->seek(0, SEEK_END);
-			while ((int) $this->getStream()->getSize() < $byte && !$this->getRemote()->eof()) {
-				$need = $byte - (int) $this->getStream()->getSize();
-				$fetched = $this->getRemote()->read($need);
+			while ($this->getCachedSize() < $byte && !$this->getRemote()->eof()) {
+				$fetched = $this->getRemote()->read($byte - $this->getCachedSize());
 				if ($fetched === '') {
 					break;
 				}
 				$this->getStream()->write($fetched);
 			}
 		}
-		$this->getStream()->seek(min($byte, (int) $this->getStream()->getSize()), SEEK_SET);
+		$this->getStream()->seek(min($byte, $this->getCachedSize()), SEEK_SET);
 	}
 
 	/**
@@ -169,7 +186,7 @@ class TCachingStream extends TStreamDecorator
 			}
 			$this->getStream()->write($fetched);
 		}
-		return (int) $this->getStream()->getSize();
+		return $this->getCachedSize();
 	}
 
 	/**

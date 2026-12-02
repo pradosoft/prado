@@ -379,6 +379,52 @@ class TStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($s->appendFilter('string.rot13'));
 	}
 
+	// ---- Issue #1692: only a regular file, memory, or temp stream has a size ----
+
+	public function testGetSizeOfAPipeIsNull()
+	{
+		$pipe = TTestIOHelper::pipeResource('0123456789ABCDEF');
+		$s = TStream::fromResource($pipe, false);
+		self::assertNull($s->getSize(), 'fstat() reports 0 for a pipe; the size is unknown.');
+		self::assertSame('0123', $s->read(4));
+		self::assertNull($s->getSize());
+		self::assertSame('456789ABCDEF', $s->getContents());
+		self::assertNull($s->getSize());
+		$s->close();
+		TTestIOHelper::closeAny($pipe);
+	}
+
+	public function testGetSizeOfASocketIsNull()
+	{
+		$pair = @stream_socket_pair(DIRECTORY_SEPARATOR === '\\' ? STREAM_PF_INET : STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+		if ($pair === false) {
+			self::markTestSkipped('stream_socket_pair() is not available.');
+		}
+		fwrite($pair[1], 'hello');
+		$s = TStream::fromResource($pair[0], false);
+		self::assertNull($s->getSize());
+		$s->close();
+		fclose($pair[0]);
+		fclose($pair[1]);
+	}
+
+	public function testGetSizeOfFileMemoryAndTempStreams()
+	{
+		$file = TStream::fromFile(TTestIOHelper::tempFile('0123456789'));
+		self::assertSame(10, $file->getSize());
+		$file->close();
+
+		$memory = TStream::fromString('01234');
+		self::assertSame(5, $memory->getSize());
+		$memory->close();
+
+		$temp = TStream::fromTemp(4);
+		self::assertSame(0, $temp->getSize());
+		$temp->write('0123456789');
+		self::assertSame(10, $temp->getSize(), 'A temp stream spilled to a file keeps its size.');
+		$temp->close();
+	}
+
 	public function testRemoveFilterOnDetachedReturnsFalse()
 	{
 		$s = TStream::fromString('x');
