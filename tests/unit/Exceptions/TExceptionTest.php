@@ -97,4 +97,57 @@ class TExceptionTest extends \PHPUnit\Framework\TestCase
         $this->assertSame(['true', '12'], $ex->getErrorArguments());
         $this->assertSame("Component property 'true.12' is not defined.", $ex->getMessage());
     }
+
+    // ---- Issue #1691: an argument that is not valid UTF-8 ----
+
+    public function testArgumentThatIsNotUtf8RendersWithSingleQuotes()
+    {
+        $valid = new \Prado\Exceptions\TInvalidDataValueException('prado_alias_redefined', 'caf');
+        $this->assertSame("Alias 'caf' cannot be redefined.", $valid->getMessage());
+
+        // A lone 0xE9 is "é" in ISO-8859-1 and not a UTF-8 character.
+        $ex = new \Prado\Exceptions\TInvalidDataValueException('prado_alias_redefined', "caf\xE9");
+        $this->assertSame("Alias 'caf\u{FFFD}' cannot be redefined.", $ex->getMessage());
+        $this->assertSame('prado_alias_redefined', $ex->getErrorCode());
+        $this->assertSame(["caf\u{FFFD}"], $ex->getErrorArguments());
+
+        $ex = new \Prado\Exceptions\TInvalidDataValueException('prado_alias_redefined', "\xFF");
+        $this->assertSame("Alias '\u{FFFD}' cannot be redefined.", $ex->getMessage());
+        $this->assertSame('prado_alias_redefined', $ex->getErrorCode());
+    }
+
+    public function testValidArgumentBesideOneThatIsNotUtf8()
+    {
+        $ex = new \Prado\Exceptions\TInvalidDataValueException('prado_alias_invalid', 'name', "/tmp/\xFF");
+        $this->assertSame(
+            "Alias 'name' refers to an invalid path '/tmp/\u{FFFD}'. Only existing directories can be aliased.",
+            $ex->getMessage()
+        );
+        $this->assertStringNotContainsString("''", $ex->getMessage());
+        $this->assertSame('prado_alias_invalid', $ex->getErrorCode());
+        $this->assertSame(['name', "/tmp/\u{FFFD}"], $ex->getErrorArguments());
+        $this->assertSame(1, preg_match('//u', $ex->getMessage()), 'The message is valid UTF-8.');
+    }
+
+    public function testValidUtf8ArgumentIsUnchanged()
+    {
+        $ex = new TException('prado_alias_redefined', "caf\u{E9} \u{1F600}");
+        $this->assertSame("Alias 'caf\u{E9} \u{1F600}' cannot be redefined.", $ex->getMessage());
+        $this->assertSame(["caf\u{E9} \u{1F600}"], $ex->getErrorArguments());
+    }
+
+    public function testEachInvalidSequenceOfAnArgumentIsReplaced()
+    {
+        // A truncated two-byte and a truncated four-byte sequence around valid text.
+        $ex = new TException('prado_alias_redefined', "a\xC3 b\xF0\x9F c");
+        $this->assertSame(1, preg_match('//u', $ex->getMessage()));
+        $this->assertStringStartsWith("Alias 'a\u{FFFD} b", $ex->getMessage());
+        $this->assertStringEndsWith(" c' cannot be redefined.", $ex->getMessage());
+    }
+
+    public function testArgumentThatIsNotUtf8InAMessageDefinedInNoFile()
+    {
+        $ex = new TException('Undefined pattern {0}.', "caf\xE9");
+        $this->assertSame("Undefined pattern caf\u{FFFD}.", $ex->getMessage());
+    }
 }
