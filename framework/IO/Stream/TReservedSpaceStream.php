@@ -35,6 +35,27 @@ use Psr\Http\Message\StreamInterface;
  * $s->write(str_repeat('A', 12));   // writes 8 bytes, clips at the reserved space at 8
  * ```
  *
+ * In Clip mode a read stops at a reserved space and stays there.  Every read at that
+ * position returns '' while {@see eof()} is false, and a write returns 0.
+ *
+ * | Clip mode reader | Result at a reserved space |
+ * |---|---|
+ * | {@see getContents()}, a string cast, `TStreamHelper::copyToString()` | the bytes before the first reserved space |
+ * | `while (!$s->eof()) { $s->read($n); }` | never ends; the loop must also stop on an empty read |
+ *
+ * An empty read with {@see eof()} false means a reserved space is reached.
+ * {@see getReservedSpaceAt()} returns that space, and a seek to its end continues the read:
+ *
+ * ```php
+ * $s = new TReservedSpaceStream(TStream::fromString('0123456789ABCDEFGHIJ'), [[8, 4]]);
+ * $head = $s->getContents();                 // '01234567', eof() is false
+ * [$offset, $length] = $s->getReservedSpaceAt();
+ * $s->seek($offset + $length);
+ * $tail = $s->getContents();                 // 'CDEFGHIJ', eof() is true
+ * ```
+ *
+ * Skip mode reads the free bytes through in one pass.
+ *
  * {@see getSize()}, {@see tell()}, and {@see seek()} pass through unchanged.  The contiguous
  * free-space view is {@see TFreeSpaceStream}.
  *
@@ -95,7 +116,22 @@ class TReservedSpaceStream extends TBaseSpaceStream
 	}
 
 	/**
+	 * Returns the reserved space that contains a position.  The space ends at its offset
+	 * plus its length, the position where a Clip mode reader continues.
+	 * @param ?int $position The byte position; null uses {@see tell()}.
+	 * @return ?array{0: int, 1: int} The reserved space as an [offset, length] pair, or null
+	 *   when the position is free.
+	 */
+	public function getReservedSpaceAt(?int $position = null): ?array
+	{
+		$space = $this->spaceContaining($position ?? $this->tell());
+		return $space === null ? null : [$space[0], $space[1] - $space[0]];
+	}
+
+	/**
 	 * Reads up to $length bytes, handling a reserved space per the {@see getMode() Mode}.
+	 * In Clip mode a read at a reserved space returns '' and {@see eof()} stays false;
+	 * {@see getReservedSpaceAt()} gives the space to seek past.
 	 * @param int $length The maximum number of bytes to read.
 	 * @throws TIOException When the mode is Fail and the read overlaps a reserved space.
 	 * @return string The bytes read.
@@ -128,6 +164,7 @@ class TReservedSpaceStream extends TBaseSpaceStream
 
 	/**
 	 * Writes $string, handling a reserved space per the {@see getMode() Mode}.
+	 * In Clip mode a write at a reserved space writes nothing and returns 0.
 	 * @param string $string The bytes to write.
 	 * @throws TIOException When the mode is Fail and the write overlaps a reserved space.
 	 * @return int The number of bytes written.

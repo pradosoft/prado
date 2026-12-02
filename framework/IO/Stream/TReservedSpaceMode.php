@@ -20,7 +20,7 @@ use Prado\TEnumerable;
  *
  * | Constant | Behavior |
  * |----------|----------|
- * | Clip     | The operation stops at the reserved boundary and reports the bytes handled, like a short read or write.  A position inside a reserved space handles zero bytes. |
+ * | Clip     | The operation stops at the reserved boundary and reports the bytes handled, like a short read or write.  A position inside a reserved space handles zero bytes: a read returns '' while `eof()` is false, and a write returns 0.  The caller seeks past the space to continue. |
  * | Fail     | An operation whose range overlaps a reserved space raises a {@see \Prado\Exceptions\TIOException}. |
  * | Skip     | The operation jumps over the reserved space and continues on the far side within the same call. |
  *
