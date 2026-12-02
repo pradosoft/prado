@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Util;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Prado\IO\Stream\TFnStream;
 use Prado\IO\Stream\TPumpStream;
 use Prado\IO\TStream;
@@ -194,4 +195,59 @@ class TStreamHelperTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(hash('crc32b', 'alphabeta'), TStreamHelper::hash($pump, 'crc32b'), 'A non-seekable stream hashes from its current position.');
 	}
 
+	// ---- Issue #1690: null reads all that remains, a negative length throws ----
+
+	public function testCopyToStringNullAndNoArgumentReadToTheEnd()
+	{
+		self::assertSame('0123456789ABCDEF', TStreamHelper::copyToString(TStream::fromString('0123456789ABCDEF')));
+		self::assertSame('0123456789ABCDEF', TStreamHelper::copyToString(TStream::fromString('0123456789ABCDEF'), null));
+		self::assertSame('', TStreamHelper::copyToString(TStream::fromString('0123456789ABCDEF'), 0));
+	}
+
+	public function testCopyToStreamNullAndNoArgumentCopyToTheEnd()
+	{
+		$dst = TStream::fromMemory();
+		self::assertSame(16, TStreamHelper::copyToStream(TStream::fromString('0123456789ABCDEF'), $dst));
+		self::assertSame(16, TStreamHelper::copyToStream(TStream::fromString('0123456789ABCDEF'), $dst, null));
+		self::assertSame(0, TStreamHelper::copyToStream(TStream::fromString('0123456789ABCDEF'), $dst, 0));
+		self::assertSame(32, $dst->getSize());
+	}
+
+	public static function negativeLengths(): array
+	{
+		return ['-1' => [-1], '-2' => [-2], 'PHP_INT_MIN' => [PHP_INT_MIN]];
+	}
+
+	#[DataProvider('negativeLengths')]
+	public function testCopyToStringRejectsANegativeLength(int $length)
+	{
+		$src = TStream::fromString('0123456789ABCDEF');
+		try {
+			TStreamHelper::copyToString($src, $length);
+			self::fail('A negative length must throw.');
+		} catch (\InvalidArgumentException $e) {
+			self::assertSame(0, $src->tell(), 'Nothing is read.');
+		}
+	}
+
+	#[DataProvider('negativeLengths')]
+	public function testCopyToStreamRejectsANegativeLength(int $length)
+	{
+		$src = TStream::fromString('0123456789ABCDEF');
+		$dst = TStream::fromMemory();
+		try {
+			TStreamHelper::copyToStream($src, $dst, $length);
+			self::fail('A negative length must throw.');
+		} catch (\InvalidArgumentException $e) {
+			self::assertSame(0, $src->tell(), 'Nothing is read.');
+			self::assertSame(0, $dst->getSize(), 'Nothing is written.');
+		}
+	}
+
+	#[DataProvider('negativeLengths')]
+	public function testCopyRangeRejectsEveryNegativeLength(int $length)
+	{
+		self::expectException(\InvalidArgumentException::class);
+		TStreamHelper::copyRange(TStream::fromString('0123456789ABCDEF'), 0, $length, TStream::fromMemory());
+	}
 }

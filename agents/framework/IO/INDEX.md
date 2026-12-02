@@ -46,5 +46,6 @@ All writers implement [ITextWriter](./ITextWriter.md).
 - `TTextWriter::flush()` **clears** the internal buffer — only call it when you're done accumulating output.
 - `TTarFileExtractor` stores the temp download path in `_temp_tarname`; it is deleted automatically in `__destruct()`.
 - Remote TAR downloads are synchronous and block execution.
+- `TStreamHelper::copyToString()` and `copyToStream()` take `null` for "all that remains" and throw `\InvalidArgumentException` for a negative length, as `copyRange()` does. `TLimitStream`'s limit follows the same rule.
 - `TLimitStream`'s offset is absolute in the inner stream. The constructor seeks a seekable stream there, offset 0 included, discards up to it on a non-seekable stream, and throws when a non-seekable stream is already past it. Pass the inner `tell()` as the offset for a window from the current position.
 - `TStream::seek()` past the end works on every seekable stream: the size is unchanged until a `write()`, which fills the gap with NUL bytes. PHP 8.2 fails that seek on `php://memory` and `php://temp` (PHP bug #52335, fixed in 8.3), so `TStream` records the position (`seekPastEnd()`) and extends the stream on the next write (`fillPastEndGap()`). An `fseek()` on the raw `getResource()` bypasses this.

@@ -34,7 +34,7 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 
 	public function testGetSizeUnlimitedIsRemainder()
 	{
-		$body = new TLimitStream($this->whole(), -1, 6);
+		$body = new TLimitStream($this->whole(), null, 6);
 		self::assertSame(strlen('HEADER<payload>TRAILER') - 6, $body->getSize());
 	}
 
@@ -166,7 +166,7 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 	{
 		$offset = 2 * TLimitStream::CHUNK_SIZE + 5;
 		$p = new TNoSeekStream(TStream::fromString(str_repeat('.', $offset) . 'tail'));
-		$w = new TLimitStream($p, -1, $offset);
+		$w = new TLimitStream($p, null, $offset);
 		self::assertSame(0, $w->tell());
 		self::assertSame('tail', $w->getContents());
 	}
@@ -201,5 +201,34 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 	{
 		self::expectException(\RuntimeException::class);
 		new TLimitStream(new TBufferStream(), 5);
+	}
+
+	// ---- Issue #1690: null is the remainder, a negative limit or offset throws ----
+
+	public function testNullLimitIsTheRemainder()
+	{
+		$body = new TLimitStream($this->whole(), null, 15);
+		self::assertSame('TRAILER', $body->getContents());
+		self::assertTrue($body->eof());
+	}
+
+	public function testZeroLimitIsAnEmptyWindow()
+	{
+		$body = new TLimitStream($this->whole(), 0, 6);
+		self::assertSame(0, $body->getSize());
+		self::assertTrue($body->eof());
+		self::assertSame('', $body->read(10));
+	}
+
+	public function testNegativeLimitThrows()
+	{
+		self::expectException(\InvalidArgumentException::class);
+		new TLimitStream($this->whole(), -1);
+	}
+
+	public function testNegativeOffsetThrows()
+	{
+		self::expectException(\InvalidArgumentException::class);
+		new TLimitStream($this->whole(), 5, -1);
 	}
 }

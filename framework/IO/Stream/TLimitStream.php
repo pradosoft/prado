@@ -53,23 +53,26 @@ class TLimitStream extends TStreamDecorator
 	/** @var int The byte offset of the window start within the inner stream. */
 	private int $_offset;
 
-	/** @var int The window length in bytes, or -1 for the remainder of the inner stream. */
-	private int $_limit;
+	/** @var ?int The window length in bytes, or null for the remainder of the inner stream. */
+	private ?int $_limit;
 
 	/** @var bool Whether {@see getSize()} reports the inner stream's full size instead of the window length. Default false. */
 	private bool $_reportInnerSize = false;
 
 	/**
 	 * @param StreamInterface $stream The inner stream to window.
-	 * @param int $limit The window length in bytes, or -1 for the remainder. Default -1.
+	 * @param ?int $limit The window length in bytes, or null for the remainder. Default null.
 	 * @param int $offset The absolute byte offset of the window start in the inner stream. Default 0.
 	 * @param bool $reportInnerSize Whether {@see getSize()} reports the inner stream's full size. Default false.
-	 * @throws \InvalidArgumentException When the offset is negative.
+	 * @throws \InvalidArgumentException When the limit or the offset is negative.
 	 * @throws \RuntimeException When the inner stream cannot report its position, or is not
 	 *   seekable and stands past the offset.
 	 */
-	public function __construct(StreamInterface $stream, int $limit = -1, int $offset = 0, bool $reportInnerSize = false)
+	public function __construct(StreamInterface $stream, ?int $limit = null, int $offset = 0, bool $reportInnerSize = false)
 	{
+		if ($limit !== null && $limit < 0) {
+			throw new \InvalidArgumentException('TLimitStream limit cannot be negative');
+		}
 		if ($offset < 0) {
 			throw new \InvalidArgumentException('TLimitStream offset cannot be negative');
 		}
@@ -104,18 +107,18 @@ class TLimitStream extends TStreamDecorator
 
 	/**
 	 * Returns the raw window length.
-	 * @return int The raw window length.
+	 * @return ?int The raw window length, or null for the remainder of the inner stream.
 	 */
-	protected function getLimitDirect(): int
+	protected function getLimitDirect(): ?int
 	{
 		return $this->_limit;
 	}
 
 	/**
 	 * Sets the raw window length.
-	 * @param int $value The raw window length.
+	 * @param ?int $value The raw window length, or null for the remainder of the inner stream.
 	 */
-	protected function setLimitDirect(int $value): void
+	protected function setLimitDirect(?int $value): void
 	{
 		$this->_limit = $value;
 	}
@@ -171,7 +174,7 @@ class TLimitStream extends TStreamDecorator
 			return $size;
 		}
 		$available = max(0, $size - $this->getOffsetDirect());
-		return $this->getLimitDirect() === -1 ? $available : min($this->getLimitDirect(), $available);
+		return $this->getLimitDirect() === null ? $available : min($this->getLimitDirect(), $available);
 	}
 
 	/**
@@ -189,7 +192,7 @@ class TLimitStream extends TStreamDecorator
 	 */
 	public function eof(): bool
 	{
-		if ($this->getLimitDirect() !== -1 && $this->tell() >= $this->getLimitDirect()) {
+		if ($this->getLimitDirect() !== null && $this->tell() >= $this->getLimitDirect()) {
 			return true;
 		}
 		return $this->getStream()->eof();
@@ -226,7 +229,7 @@ class TLimitStream extends TStreamDecorator
 	 */
 	public function read(int $length): string
 	{
-		if ($this->getLimitDirect() === -1) {
+		if ($this->getLimitDirect() === null) {
 			return $this->getStream()->read($length);
 		}
 		$remaining = $this->getLimitDirect() - $this->tell();
