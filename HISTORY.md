@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1641 - `TDbCache` creates its `expire` column as `BIGINT` (`INTEGER` on Oracle), so an item can expire after 2038. UPGRADE.md gives the change for an existing table. (belisoful)
 BUG: Issue #1497 - `TCronModule::requestDaemonStop()` and `requestDaemonRetire()` retry the request lock within the timeout; a request that met the daemon's probe of the lock failed at once, so `cron/stop` reported a timeout and the daemon kept running. (belisoful)
 BUG: `Prado::using()` and `Prado::usingClass()` load a namespaced class, interface, or trait that is not loaded yet and that no class map or path alias names, such as one Composer autoloads; they returned null for it, so a component configured by such a class name was rejected. (belisoful)
 BUG: Issue #1497 - The default items of `TJuiSortable` and `TJuiSelectable` are `<li id="WidgetID_N" data-index="N">`, unique on the page, and their callbacks still send the index N; `Encode` HTML-encodes their Data, and `TJuiAutoComplete.Encode` its default suggestion. Items had the IDs `0`, `1`, ... on every list, and the Data was never encoded. UPGRADE.md lists the change. (belisoful)

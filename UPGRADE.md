@@ -24,6 +24,18 @@ Upgrading from v4.3.3
 - Issue #1497 - `TMemCache` reads every expiration time as a number of seconds, as `ICache` defines it. In 4.3 a
   time over 30 days was passed to Memcached as a Unix timestamp, so `set($id, $value, time() + 3600)` expired at that
   moment, and 31 days in seconds expired at once. Pass the seconds until the value expires.
+- Issue #1641 - `TDbCache` creates its `expire` column as `BIGINT`, so an item can expire after 2038-01-19. A table
+  created by 4.3 or earlier has a 32-bit `INTEGER` `expire` on MySQL, PostgreSQL, SQL Server, IBM DB2, and Firebird,
+  where a write expiring after that date fails. SQLite and Oracle tables need no change. Cached items can be
+  discarded, so dropping the table is enough: `AutoCreateCacheTable` creates it again on the next request. To keep
+  the items, change the column (`pradocache` is the default `CacheTableName`):
+  - MySQL: `ALTER TABLE pradocache MODIFY expire BIGINT`
+  - PostgreSQL: `ALTER TABLE pradocache ALTER COLUMN expire TYPE BIGINT`
+  - SQL Server: `DROP INDEX IX_pradocache_expire ON pradocache`, `ALTER TABLE pradocache ALTER COLUMN expire BIGINT`,
+    then `CREATE INDEX IX_pradocache_expire ON pradocache (expire)`
+  - IBM DB2: `ALTER TABLE pradocache ALTER COLUMN expire SET DATA TYPE BIGINT`, then
+    `CALL SYSPROC.ADMIN_CMD('REORG TABLE pradocache')`
+  - Firebird: `ALTER TABLE pradocache ALTER COLUMN expire TYPE BIGINT`
 - Issue #1497 - A `TTableGateway` dynamic finder (`findBy...`, `findAllBy...`, `deleteBy...`, `deleteAllBy...`) throws
   `dbtablegateway_mismatch_column_name` unless its whole condition is column names joined by `And` or `Or`. In 4.3 the
   text that matched no column was ignored, so `findByFooAndName($a, $b)` searched by `Name` alone, and `deleteBy...`

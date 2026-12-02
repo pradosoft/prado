@@ -1099,6 +1099,14 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 		);
 	}
 
+	public function testExpireColumnIsBigintExceptOnOracle()
+	{
+		foreach (['sqlite', 'mysql', 'pgsql', 'sqlsrv', 'dblib', 'ibm', 'firebird'] as $driver) {
+			$this->assertSame('BIGINT', PradoUnit::invoke($this->_cache, 'getColumnTypes', $driver)[2], $driver);
+		}
+		$this->assertSame('INTEGER', PradoUnit::invoke($this->_cache, 'getColumnTypes', 'oci')[2]);
+	}
+
 	/**
 	 * @dataProvider frozenSetterProvider
 	 */

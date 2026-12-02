@@ -41,14 +41,15 @@ use Prado\Util\IDbModule;
  * By default, the name of the table is called 'pradocache'. If the table does not
  * exist in the database, it will be automatically created with the following structure:
  * ```sql
- * CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire INTEGER)
+ * CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire BIGINT)
  * CREATE INDEX IX_pradocache_expire ON pradocache (expire)
  * ```
  *
  * The value column is `LONGBLOB` on MySQL, `BYTEA` on PostgreSQL, `VARBINARY(MAX)` on SQL
  * Server, and `BLOB(1G)` on IBM DB2. The key is `VARCHAR2(128)` on Oracle and `VARCHAR(128)`
- * on IBM DB2 ({@see getColumnTypes()}). Firebird reserves `VALUE`, so its value column is the
- * quoted `"VALUE"` ({@see getValueColumn()}).
+ * on IBM DB2 ({@see getColumnTypes()}). `expire` is `BIGINT`, so an item can expire after
+ * 2038; on Oracle it is `INTEGER`, which is `NUMBER(38)` there. Firebird reserves `VALUE`,
+ * so its value column is the quoted `"VALUE"` ({@see getValueColumn()}).
  *
  * `itemkey` is the primary key; the upsert of {@see set()} replaces the row with the same key
  * ({@see getUpsertSql()}). The `expire` index is named after the table.
@@ -263,8 +264,8 @@ class TDbCache extends TSerializingCache implements IDbModule
 			Prado::trace('Autocreate: ' . $cacheTable, TDbCache::class);
 
 			$driver = TDbDriverCapabilities::normalizeDriver($db->getDriverName());
-			[$keyType, $valueType] = $this->getColumnTypes($driver);
-			$sql = 'CREATE TABLE ' . $cacheTable . " (itemkey $keyType NOT NULL PRIMARY KEY, {$this->getValueColumn($driver)} $valueType, expire INTEGER)";
+			[$keyType, $valueType, $expireType] = $this->getColumnTypes($driver);
+			$sql = 'CREATE TABLE ' . $cacheTable . " (itemkey $keyType NOT NULL PRIMARY KEY, {$this->getValueColumn($driver)} $valueType, expire $expireType)";
 			$db->createCommand($sql)->execute();
 
 			$sql = 'CREATE INDEX ' . $this->getExpireIndexName() . ' ON ' . $cacheTable . ' (expire)';
@@ -479,13 +480,14 @@ class TDbCache extends TSerializingCache implements IDbModule
 	 * and you want to create the DB table manually by yourself,
 	 * you need to make sure the DB table is of the following structure:
 	 * ```sql
-	 * CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire INTEGER)
+	 * CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire BIGINT)
 	 * CREATE INDEX IX_pradocache_expire ON pradocache (expire)
 	 * ```
 	 *
 	 * The value column is `LONGBLOB` on MySQL, `BYTEA` on PostgreSQL, `VARBINARY(MAX)` on SQL
 	 * Server, and `BLOB(1G)` on IBM DB2. The key is `VARCHAR2(128)` on Oracle and `VARCHAR(128)`
-	 * on IBM DB2 ({@see getColumnTypes()}).
+	 * on IBM DB2 ({@see getColumnTypes()}). `expire` is `BIGINT`, so an item can expire after
+	 * 2038; on Oracle it is `INTEGER`, which is `NUMBER(38)` there.
 	 *
 	 * `itemkey` is the primary key; the upsert of {@see set()} replaces the row with the same key.
 	 *
@@ -788,22 +790,23 @@ class TDbCache extends TSerializingCache implements IDbModule
 	}
 
 	/**
-	 * Returns the column types of the cache table for a driver: the item key, then the value.
-	 * The value is a binary column; the key is `VARCHAR` where a `CHAR` key would compare
-	 * with its padding, as on Oracle.
+	 * Returns the column types of the cache table for a driver: the item key, the value, and
+	 * the expiry. The value is a binary column; the key is `VARCHAR` where a `CHAR` key would
+	 * compare with its padding, as on Oracle. The expiry is `BIGINT`, so it holds a Unix time
+	 * after 2038; on Oracle it is `INTEGER`, which is `NUMBER(38)` there.
 	 * @param string $driver the normalized PDO driver name.
-	 * @return array{0: string, 1: string} the key type and the value type.
+	 * @return array{0: string, 1: string, 2: string} the key type, the value type, and the expiry type.
 	 * @since 4.4.0
 	 */
 	protected function getColumnTypes(string $driver): array
 	{
 		return match ($driver) {
-			TDbDriver::DRIVER_MYSQL => ['CHAR(128)', 'LONGBLOB'],
-			TDbDriver::DRIVER_PGSQL => ['CHAR(128)', 'BYTEA'],
-			TDbDriver::DRIVER_SQLSRV, TDbDriver::DRIVER_DBLIB => ['CHAR(128)', 'VARBINARY(MAX)'],
-			TDbDriver::DRIVER_OCI => ['VARCHAR2(128)', 'BLOB'],
-			TDbDriver::DRIVER_IBM => ['VARCHAR(128)', 'BLOB(1G)'],
-			default => ['CHAR(128)', 'BLOB'],
+			TDbDriver::DRIVER_MYSQL => ['CHAR(128)', 'LONGBLOB', 'BIGINT'],
+			TDbDriver::DRIVER_PGSQL => ['CHAR(128)', 'BYTEA', 'BIGINT'],
+			TDbDriver::DRIVER_SQLSRV, TDbDriver::DRIVER_DBLIB => ['CHAR(128)', 'VARBINARY(MAX)', 'BIGINT'],
+			TDbDriver::DRIVER_OCI => ['VARCHAR2(128)', 'BLOB', 'INTEGER'],
+			TDbDriver::DRIVER_IBM => ['VARCHAR(128)', 'BLOB(1G)', 'BIGINT'],
+			default => ['CHAR(128)', 'BLOB', 'BIGINT'],
 		};
 	}
 }
