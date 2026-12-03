@@ -37,7 +37,7 @@ An explicit `Handler` overrides the choice. Each handler class is created once p
 
 ## Redirects
 
-`THttpClient::transfer()` follows `301 302 303 307 308` with a `Location`, resolved per RFC 3986 §5.2 (`resolveUri()`, `removeDotSegments()`). 303, and 301/302 of a POST, become GET (HEAD stays HEAD) without a body or `Content-Type`; 307/308 rewind and resend the body, or throw `httpclient_redirect_body_unrewindable`. A change of host, scheme, or port drops `Authorization` and `Cookie`. A non-http(s) `Location` is returned, not followed. `dyBeforeSend`/`dyAfterResponse` run once around the whole chain.
+`THttpClient::transfer()` follows `301 302 303 307 308` with a `Location`, resolved per RFC 3986 §5.2 (`resolveUri()`, `removeDotSegments()`). 303, and 301/302 of a POST, become GET (HEAD stays HEAD) without a body or `Content-Type`; 307/308 rewind and resend the body, or throw `httpclient_redirect_body_unrewindable`. A change of host, scheme, or port drops `Authorization` and `Cookie`. A non-http(s) `Location` is returned, not followed. With redirects on, a `sink` stream or resource gets only the final body: each hop reads into its own `php://temp`, and the final body is copied to the sink (`copyBodyToSink()`); a file path sink is reopened and truncated per hop. `dyBeforeSend`/`dyAfterResponse` run once around the whole chain.
 
 ## Conventions
 

@@ -39,10 +39,11 @@ if (preg_match('#^/status/(\d{3})$#', $path, $m)) {
 	return true;
 }
 
-// /redirect?status=302&to=/echo — a redirect with the given status (default 302) to the given location (default /echo)
+// /redirect?status=302&to=/echo&body=N — a redirect with the given status (default 302) to the given location (default /echo), with a body of N 'R's (default none)
 if ($path === '/redirect') {
 	header('Location: ' . ($_GET['to'] ?? '/echo'));
 	http_response_code((int) ($_GET['status'] ?? 302));
+	echo str_repeat('R', (int) ($_GET['body'] ?? 0));
 	return true;
 }
 
