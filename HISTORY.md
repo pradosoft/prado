@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TCachedHttpClient` has `MaxBodySize` (4 MiB; 0 for no limit) and returns a longer response without storing it; it read every cacheable body into memory, so a large response exhausted the memory limit. (belisoful)
 BUG: Issue #1497 - `TCachedHttpClient` stores no `206 Partial Content` response and sends a `Range` request straight to the inner client; a cached range answered a later full `GET`. (belisoful)
 BUG: Issue #1497 - `TCurlHttpHandler` and `TSocketHttpHandler` throw `THttpNetworkException` (`httpclient_response_incomplete`) for a `gzip` or `deflate` body whose compressed stream is cut short; it was returned as a complete response with part of the body. (belisoful)
 BUG: Issue #1497 - `TCurlHttpHandler` decodes a `gzip` or `deflate` body itself and renames `Content-Encoding` and `Content-Length` to `X-Encoded-*`, as `TSocketHttpHandler` does; libcurl decoded the body and the response kept the encoded length and coding. It asks for `gzip, deflate` unless the request has its own `Accept-Encoding`. (belisoful)
