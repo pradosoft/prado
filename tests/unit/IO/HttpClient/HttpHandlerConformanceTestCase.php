@@ -198,6 +198,52 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		self::assertSame('compressed body', (string) $this->send('GET', '/deflate')->getBody());
 	}
 
+	public function testDecodedResponseRenamesEncodingHeaders(): void
+	{
+		if (!$this->decodesContent() || !function_exists('inflate_init')) {
+			$this->markTestSkipped('The handler does not decode content.');
+		}
+		foreach (['/gzip' => 'gzip', '/deflate' => 'deflate'] as $path => $coding) {
+			$response = $this->send('GET', $path);
+			self::assertFalse($response->hasHeader('Content-Encoding'), $path);
+			self::assertFalse($response->hasHeader('Content-Length'), $path);
+			self::assertSame($coding, $response->getHeaderLine('X-Encoded-Content-Encoding'), $path);
+			self::assertSame((string) strlen($path === '/gzip' ? gzencode('compressed body') : gzcompress('compressed body')), $response->getHeaderLine('X-Encoded-Content-Length'), $path);
+		}
+	}
+
+	public function testInvalidEncodedBodyThrowsNetworkException(): void
+	{
+		if (!$this->decodesContent() || !function_exists('inflate_init')) {
+			$this->markTestSkipped('The handler does not decode content.');
+		}
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', '/gzip-invalid');
+	}
+
+	public function testHeadKeepsTheEncodingHeaders(): void
+	{
+		$response = $this->send('HEAD', '/gzip');
+		self::assertSame('gzip', $response->getHeaderLine('Content-Encoding'));
+		self::assertFalse($response->hasHeader('X-Encoded-Content-Encoding'));
+	}
+
+	public function testDecodingAsksForGzipAndDeflate(): void
+	{
+		if (!$this->decodesContent() || !function_exists('inflate_init')) {
+			$this->markTestSkipped('The handler does not decode content.');
+		}
+		self::assertSame('gzip, deflate', $this->echoed($this->send('GET', '/echo'))['headers']['Accept-Encoding']);
+		self::assertSame('identity', $this->echoed($this->send('GET', '/echo', ['Accept-Encoding' => 'identity']))['headers']['Accept-Encoding']);
+	}
+
+	public function testAnotherCodingStaysEncoded(): void
+	{
+		$response = $this->send('GET', '/coding?name=x-custom');
+		self::assertSame('x-custom', $response->getHeaderLine('Content-Encoding'));
+		self::assertSame('raw bytes', (string) $response->getBody());
+	}
+
 	public function testDecodeContentOffKeepsTheEncodedBody(): void
 	{
 		if (!function_exists('gzencode')) {

@@ -64,6 +64,20 @@ if ($path === '/gzip' || $path === '/deflate') {
 	return true;
 }
 
+// /coding?name=X — an uncompressed body labeled with the content coding X
+if ($path === '/coding') {
+	header('Content-Encoding: ' . ($_GET['name'] ?? 'x-custom'));
+	echo 'raw bytes';
+	return true;
+}
+
+// /gzip-invalid — a body labeled gzip that is not gzip data
+if ($path === '/gzip-invalid') {
+	header('Content-Encoding: gzip');
+	echo 'not gzip data';
+	return true;
+}
+
 // /cookies — two Set-Cookie header lines
 if ($path === '/cookies') {
 	header('Set-Cookie: a=1; Path=/', false);

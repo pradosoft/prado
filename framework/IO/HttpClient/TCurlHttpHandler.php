@@ -27,9 +27,11 @@ use Psr\Http\Message\StreamInterface;
  * A request body of at most {@see POSTFIELDS_MAX} bytes is sent from memory; a larger or
  * unsized body is read from its stream as cURL sends it, with `Transfer-Encoding:
  * chunked` when the size is unknown.  The `Expect: 100-continue` handshake is off.  With
- * {@see THttpClientOption::DECODE_CONTENT} true, cURL asks for and decodes every
- * encoding it supports, or the ones of the request's `Accept-Encoding` header; the
- * response keeps its `Content-Encoding` header.
+ * {@see THttpClientOption::DECODE_CONTENT} true and zlib loaded, the handler asks for
+ * `gzip, deflate` unless the request has its own `Accept-Encoding`, and decodes a `gzip`
+ * or `deflate` body itself, as {@see TSocketHttpHandler} does: the decoded response
+ * moves `Content-Encoding` and `Content-Length` to `X-Encoded-Content-Encoding` and
+ * `X-Encoded-Content-Length`.  A body in another coding is returned as it arrived.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
@@ -99,33 +101,40 @@ class TCurlHttpHandler extends THttpHandler
 			curl_setopt($ch, CURLOPT_NOBODY, true);
 		}
 
-		$omit = ['expect'];
-		if ($options[THttpClientOption::DECODE_CONTENT]) {
-			curl_setopt($ch, CURLOPT_ACCEPT_ENCODING, $request->getHeaderLine('Accept-Encoding'));
-			$omit[] = 'accept-encoding';
-		}
-		$headers = $this->formatHeaderLines($request, $omit);
+		curl_setopt($ch, CURLOPT_HTTP_CONTENT_DECODING, false);
+		$headers = $this->formatHeaderLines($request, ['expect']);
 		$headers[] = 'Expect:';
+		if ($options[THttpClientOption::DECODE_CONTENT] && !$request->hasHeader('Accept-Encoding') && function_exists('inflate_init')) {
+			$headers[] = 'Accept-Encoding: gzip, deflate';
+		}
 		$this->applyBody($ch, $request, $transfer, $headers);
 		curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
 
-		curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $line) use ($transfer): int {
+		curl_setopt($ch, CURLOPT_HEADERFUNCTION, function ($ch, string $line) use ($transfer): int {
 			if (str_starts_with($line, 'HTTP/')) {
 				$transfer->clearHeaderLines();
+				$transfer->setDecoder(null);
 			}
 			$trimmed = rtrim($line, "\r\n");
 			if ($trimmed !== '') {
 				$transfer->addHeaderLine($trimmed);
+			} else {
+				$this->prepareDecoder($transfer);
 			}
 			return strlen($line);
 		});
-		curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $data) use ($transfer): int {
+		curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, string $data) use ($transfer): int {
 			try {
-				return $transfer->getSink()->write($data);
+				$decoder = $transfer->getDecoder();
+				$decoded = $decoder === null ? $data : $this->decodeContent($transfer->getRequest(), $decoder, $data, $transfer->getContentEncoding());
+				if ($decoded !== '') {
+					$transfer->getSink()->write($decoded);
+				}
 			} catch (\Throwable $e) {
 				$transfer->setError($e);
 				return 0;
 			}
+			return strlen($data);
 		});
 		if ($options[THttpClientOption::PROGRESS] !== null || $this->getToken($options) !== null) {
 			curl_setopt($ch, CURLOPT_NOPROGRESS, false);
@@ -231,7 +240,30 @@ class TCurlHttpHandler extends THttpHandler
 			throw new THttpNetworkException($transfer->getRequest(), 'httpclient_invalid_response', $this->getTargetUri($transfer->getRequest()), 'no status line');
 		}
 		[$version, $status, $reason, $headers] = $parsed;
+		if ($transfer->getDecoder() !== null) {
+			$headers = $this->renameEncodedHeaders($headers);
+		}
 		return $this->createResponse($version, $status, $reason, $headers, $transfer->getSink());
+	}
+
+	/**
+	 * Creates the decoder of a response body when its header block ends: for a response
+	 * with a body in a `gzip` or `deflate` coding (see {@see createDecoder()}).
+	 * @param TCurlTransfer $transfer The transfer whose header block ended.
+	 */
+	protected function prepareDecoder(TCurlTransfer $transfer): void
+	{
+		$parsed = $this->parseHeaderLines($transfer->getHeaderLines());
+		if ($parsed === null || !$this->hasResponseBody($transfer->getRequest(), $parsed[1])) {
+			return;
+		}
+		$encoding = '';
+		foreach ($parsed[3] as $name => $values) {
+			if (strtolower((string) $name) === 'content-encoding') {
+				$encoding = implode(',', $values);
+			}
+		}
+		$transfer->setDecoder($this->createDecoder($transfer->getOptions(), $encoding), $encoding);
 	}
 
 	/**

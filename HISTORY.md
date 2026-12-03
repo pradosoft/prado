@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TCurlHttpHandler` decodes a `gzip` or `deflate` body itself and renames `Content-Encoding` and `Content-Length` to `X-Encoded-*`, as `TSocketHttpHandler` does; libcurl decoded the body and the response kept the encoded length and coding. It asks for `gzip, deflate` unless the request has its own `Accept-Encoding`. (belisoful)
 BUG: Issue #1497 - `THttpClient` writes only the final body of a redirect chain to a `sink` stream or resource; every hop wrote to it from the start, so a shorter final body kept the tail of a redirect body. (belisoful)
 BUG: Issue #1711 - `TReservedSpaceStream` and `TFreeSpaceStream` throw `TInvalidDataValueException` for a reserved space that is not a pair of integers or decimal-digit strings, or that ends past `PHP_INT_MAX`; such a space was accepted with a length of 0 or a float end, or failed with a warning, a deprecation, or a `TypeError`. (belisoful)
 BUG: Issue #1712 - `TFreeSpaceStream::seek()` throws `\RuntimeException` for a target whose physical offset is past `PHP_INT_MAX`; the sum was a float and a `TypeError`. (belisoful)
