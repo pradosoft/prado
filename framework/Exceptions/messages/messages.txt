@@ -407,6 +407,7 @@ httpclient_handler_invalid					= The THttpClient handler must be an IHttpHandler
 
 restclient_invalid_header				= TRestClient header ''{0}'' has an invalid name or a value containing CR/LF.
 restclient_basicauth_username_colon		= TRestClient Basic-auth username must not contain a colon (RFC 7617 credential separator).
+restclient_path_param_dot_segment		= TRestClient path parameter ''{0}'' must not be ''.'' or ''..''.
 
 keyshortcuts_invalid					= Key shortcuts ''{0}'' are invalid at ''{1}''. A shortcut is zero or more modifiers (Control, Alt, Shift, Meta) and one key, joined by '+', as in 'Control+Shift+S'.
 
