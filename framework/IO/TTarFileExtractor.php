@@ -2205,9 +2205,12 @@ class TTarFileExtractor
 					$v_header['linksafe'] = $this->_isRelativePathSafe($v_header['tarlink_norm']);
 				}
 
+				// A symlink target is relative to the link's directory; a hard link names
+				// another archive member, relative to the archive root.
 				$v_linkpath = trim($v_header['linkpath'] ?? '');
-				$v_linkTarget = $this->_isAbsolutePath($v_linkpath) ? $v_linkpath : dirname($extractedPath) . DIRECTORY_SEPARATOR . $v_linkpath;
-				if (!$this->_validateLinkTarget($v_linkpath, dirname($extractedPath), $p_destPath)
+				$v_linkBase = $isSymLink ? dirname($extractedPath) : $p_destPath;
+				$v_linkTarget = $this->_isAbsolutePath($v_linkpath) ? $v_linkpath : $v_linkBase . DIRECTORY_SEPARATOR . $v_linkpath;
+				if (!$this->_validateLinkTarget($v_linkpath, $v_linkBase, $p_destPath)
 					|| !$this->_isPhysicallyInside($v_linkTarget, $v_realDest)) {
 					$message = "$linkType target outside extraction directory: $v_linkpath";
 					if ($this->getStrict()) {
@@ -2221,16 +2224,8 @@ class TTarFileExtractor
 				// Symlinks are created with the path stored in the archive (relative or absolute)
 				// so that a relative symlink can be safely moved to the final destination
 				// during atomic merge without pointing into the staging directory.
-				// Hard links require a resolvable absolute path so that link() can locate
-				// the target inode.
-				if ($isSymLink) {
-					$v_resolvedLinkpath = $v_linkpath;
-				} else {
-					$v_resolvedLinkpath = $v_linkpath;
-					if (!str_starts_with($v_resolvedLinkpath, '/') && !str_starts_with($v_resolvedLinkpath, DIRECTORY_SEPARATOR)) {
-						$v_resolvedLinkpath = dirname($extractedPath) . DIRECTORY_SEPARATOR . $v_resolvedLinkpath;
-					}
-				}
+				// Hard links require a resolvable path so that link() can locate the target inode.
+				$v_resolvedLinkpath = $isSymLink ? $v_linkpath : $v_linkTarget;
 
 				// Remove existing link/file at destination before creating new one.
 				if ($v_preexisted && (file_exists($extractedPath) || is_link($extractedPath))) {

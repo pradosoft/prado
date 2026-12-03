@@ -242,4 +242,22 @@ class TTarFileExtractorSymlinkChainTest extends TestCase
 		$this->assertTrue($extractor->extract($this->dest));
 		$this->assertSame(TTarFileExtractor::REASON_SYMLINK, $extractor->getSkippedFiles()['x']['reason'] ?? null);
 	}
+
+	public function testHardLinkNameIsRelativeToTheArchiveRoot(): void
+	{
+		$entries = [
+			TarTestHelper::entry('dir/', '', '5'),
+			TarTestHelper::entry('dir/a', 'hello'),
+			TarTestHelper::entry('dir/b', '', '1', 'dir/a'),
+		];
+		foreach ([false, true] as $atomic) {
+			$extractor = $this->writeTar($entries);
+			$extractor->setAtomic($atomic);
+			$this->assertTrue($extractor->extract($this->dest));
+			$this->assertSame('hello', file_get_contents($this->dest . '/dir/b'));
+			$this->assertSame(fileinode($this->dest . '/dir/a'), fileinode($this->dest . '/dir/b'));
+			$this->removeDirectory($this->dest);
+			mkdir($this->dest);
+		}
+	}
 }
