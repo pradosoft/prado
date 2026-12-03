@@ -80,4 +80,20 @@ class TTarFileExtractorLimitsTest extends TestCase
 		$extractor = $this->writeTar([$long, $real]);
 		$this->assertArrayHasKey($name, $extractor->getManifest());
 	}
+
+	public function testAtomicMergeLeavesASymlinkTargetUnchanged(): void
+	{
+		if (DIRECTORY_SEPARATOR === '\\') {
+			$this->markTestSkipped('Symlink creation requires elevated privileges on Windows.');
+		}
+		mkdir($this->dest . '/existing', 0o700);
+		touch($this->dest . '/existing', 1000000000);
+		$extractor = $this->writeTar([TarTestHelper::entry('lnk', '', '2', 'existing', 0o644, 0, 0, 1700000000)]);
+		$extractor->setAtomic(true);
+		$this->assertTrue($extractor->extract($this->dest));
+		$this->assertTrue(is_link($this->dest . '/lnk'));
+		clearstatcache();
+		$this->assertSame(0o700, fileperms($this->dest . '/existing') & 0o7777);
+		$this->assertSame(1000000000, filemtime($this->dest . '/existing'));
+	}
 }

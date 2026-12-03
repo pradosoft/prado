@@ -2263,7 +2263,9 @@ class TTarFileExtractor
 		// Apply deferred directory permissions (after all files are in place).
 		if ($applyPermissions) {
 			foreach ($directoryModes as $dirPath => $mode) {
-				@chmod($dirPath, $mode);
+				if (!@is_link($dirPath)) {
+					@chmod($dirPath, $mode);
+				}
 			}
 		}
 
@@ -2698,12 +2700,15 @@ class TTarFileExtractor
 				$this->_error("Unable to move '$stagingPath' to '$destPath'");
 			}
 
-			// Apply mtime and mode to the moved file.
-			@touch($destPath, (int) ($entry['mtime'] ?? 0));
-			$v_tarFileMode = (int) ($entry['mode'] ?? 0);
-			$v_effFileMode = $this->getFileModeOverride() ?? $v_tarFileMode;
-			if ($v_effFileMode > 0) {
-				@chmod($destPath, $v_effFileMode);
+			// Apply mtime and mode to the moved file.  touch() and chmod() follow a
+			// symlink, so a moved symlink keeps the mtime and mode it was created with.
+			if (!@is_link($destPath)) {
+				@touch($destPath, (int) ($entry['mtime'] ?? 0));
+				$v_tarFileMode = (int) ($entry['mode'] ?? 0);
+				$v_effFileMode = $this->getFileModeOverride() ?? $v_tarFileMode;
+				if ($v_effFileMode > 0) {
+					@chmod($destPath, $v_effFileMode);
+				}
 			}
 
 			$manifest[$mapKey]['extractedPath'] = $destPath;
@@ -2712,7 +2717,9 @@ class TTarFileExtractor
 
 		// Apply deferred directory permissions now that all files have been moved in.
 		foreach ($deferredDirModes as $dirPath => $mode) {
-			@chmod($dirPath, $mode);
+			if (!@is_link($dirPath)) {
+				@chmod($dirPath, $mode);
+			}
 		}
 	}
 
