@@ -221,6 +221,8 @@ Upgrading from v4.3.3
   or load the file with the page.
 - `Prado\Web\TUri` is now a PSR-7 `UriInterface`: scheme/host are lower-cased, path/query/fragment are
   percent-encoded, and `getPort()` returns `?int` (`null` when absent or scheme default).
+  A host that is not an RFC 3986 host, such as one with a space, `<`, or a non-ASCII byte, throws
+  `uri_format_invalid`; give an internationalized host name in its punycode form.
 - TDatePicker::InputMode changed to TDatePicker::DateInputMode - due to conflict with TWebControl::InputMode
 - TActiveFileUpload now validates by default: attached validators run client side before the upload starts, and the page
   validates the ValidationGroup during the upload callback before OnFileUpload is raised. Set CausesValidation=false to

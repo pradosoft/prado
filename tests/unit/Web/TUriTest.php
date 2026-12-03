@@ -37,6 +37,12 @@ class TUriTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	public function testConstructRejectsAnInvalidHost()
+	{
+		$this->expectException(TInvalidDataValueException::class);
+		new TUri('http://a<b>/');
+	}
+
 	public function testIsPsr7Uri()
 	{
 		self::assertInstanceOf(UriInterface::class, $this->uri);
