@@ -2505,7 +2505,13 @@ class TTarFileExtractor
 
 		$stagingManifest = [];
 
-		if (!$this->_openRead()) {
+		try {
+			$v_opened = $this->_openRead();
+		} catch (\Throwable $e) {
+			$this->_removeDirectory($stagingDir);
+			throw $e;
+		}
+		if (!$v_opened) {
 			$this->_removeDirectory($stagingDir);
 			return false;
 		}
