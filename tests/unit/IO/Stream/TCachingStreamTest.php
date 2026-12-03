@@ -271,4 +271,32 @@ class TCachingStreamTest extends \PHPUnit\Framework\TestCase
 		$c->close();
 		TTestIOHelper::closeAny($pipe);
 	}
+
+	public function testReadOfAHugeLengthReturnsTheShortRead()
+	{
+		$c = new TCachingStream(TStream::fromString(str_repeat('x', 64)));
+		self::assertSame(str_repeat('x', 64), $c->read(0x7FFFFFF0), 'The cache and the source each read one chunk at most.');
+		$c->rewind();
+		self::assertSame(str_repeat('x', 64), $c->read(0x7FFFFFF0), 'The second read is served from the cache.');
+		$c->close();
+	}
+
+	/**
+	 * A short read from inside the cache returns short; the source is read only at the
+	 * cache's end, so its bytes are appended there and never written over cached bytes.
+	 */
+	public function testAShortReadInsideTheCacheLeavesTheSourceUnread()
+	{
+		$chunk = TStream::READ_CHUNK_SIZE;
+		$data = random_bytes(3 * $chunk);
+		$c = new TCachingStream(new TNonSeekableSource($data));
+		$c->seek(2 * $chunk);
+		self::assertSame(2 * $chunk, $c->getCachedSize());
+		$c->rewind();
+		self::assertSame(md5(substr($data, 0, $chunk)), md5($c->read(2 * $chunk)), 'The cache returns one chunk.');
+		self::assertSame(2 * $chunk, $c->getCachedSize(), 'The source was not read.');
+		self::assertSame(md5(substr($data, $chunk)), md5($c->getContents()));
+		$c->rewind();
+		self::assertSame(md5($data), md5($c->getContents()), 'The cache holds the source in order.');
+	}
 }

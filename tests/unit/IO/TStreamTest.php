@@ -86,6 +86,27 @@ class TStreamTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	/**
+	 * A length past the end allocates no more than one read chunk: `fread()` allocates the
+	 * length it is given, so 0x7FFFFFF0 bytes is past the test run's 1G memory limit.
+	 */
+	public function testReadOfAHugeLengthReturnsTheShortRead()
+	{
+		$s = TStream::fromString(str_repeat('x', 64));
+		self::assertSame(str_repeat('x', 64), $s->read(0x7FFFFFF0));
+		self::assertSame('', $s->read(0x7FFFFFF0));
+		$s->close();
+	}
+
+	public function testReadReturnsAtMostOneChunk()
+	{
+		$data = random_bytes(TStream::READ_CHUNK_SIZE + 100);
+		$s = TStream::fromString($data);
+		self::assertSame(substr($data, 0, TStream::READ_CHUNK_SIZE), $s->read(strlen($data)), 'A read stops at READ_CHUNK_SIZE.');
+		self::assertSame(substr($data, TStream::READ_CHUNK_SIZE), $s->read(strlen($data)));
+		$s->close();
+	}
+
 	public function testReadFromWriteOnlyThrows()
 	{
 		// php://output is write-only
