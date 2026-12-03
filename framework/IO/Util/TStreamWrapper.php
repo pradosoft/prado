@@ -218,10 +218,10 @@ abstract class TStreamWrapper extends TComponent
 	 * Sets a stream option (blocking, timeout, write buffer).  Returns false (unsupported) by default.
 	 * @param int $option A STREAM_OPTION_* constant.
 	 * @param int $arg1 The first option argument.
-	 * @param int $arg2 The second option argument.
+	 * @param ?int $arg2 The second option argument; null for STREAM_OPTION_BLOCKING.
 	 * @return bool Whether the option was applied.
 	 */
-	public function stream_set_option(int $option, int $arg1, int $arg2): bool
+	public function stream_set_option(int $option, int $arg1, ?int $arg2): bool
 	{
 		return false;
 	}

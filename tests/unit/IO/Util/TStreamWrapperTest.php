@@ -92,6 +92,17 @@ class TStreamWrapperTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('abc', file_get_contents('data://text/plain,abc'));
 	}
 
+	public function testSetBlockingOnAWrapperStreamReturnsFalse()
+	{
+		// PHP passes null for the unused third argument of STREAM_OPTION_BLOCKING.
+		$h = fopen('prado-test-fixed://x', 'r');
+		try {
+			self::assertFalse(stream_set_blocking($h, true), 'The default stream_set_option() reports the option unsupported.');
+		} finally {
+			fclose($h);
+		}
+	}
+
 	public function testRegisterOnceIsIdempotent()
 	{
 		TFixedTestWrapper::registerOnce();   // setUp already registered; this is a no-op
