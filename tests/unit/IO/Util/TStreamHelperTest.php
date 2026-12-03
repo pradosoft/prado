@@ -130,6 +130,30 @@ class TStreamHelperTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('abc', TStreamHelper::readLine($s, 4), 'Reads up to maxLength - 1 bytes.');
 	}
 
+	public function testReadLineOfMaximumOneReadsNothing()
+	{
+		$s = TStream::fromString("xy\n");
+		self::assertSame('', TStreamHelper::readLine($s, 1), 'fgets() with a length of 1 reads no bytes.');
+		self::assertSame(0, $s->tell(), 'Nothing is consumed.');
+	}
+
+	#[DataProvider('nonPositiveLineLengths')]
+	public function testReadLineRejectsANonPositiveMaximum(int $length)
+	{
+		$s = TStream::fromString("xy\n");
+		try {
+			TStreamHelper::readLine($s, $length);
+			self::fail('A maximum below 1 throws, as fgets() does.');
+		} catch (\InvalidArgumentException $e) {
+			self::assertSame(0, $s->tell(), 'Nothing is read.');
+		}
+	}
+
+	public static function nonPositiveLineLengths(): array
+	{
+		return ['zero' => [0], 'minus one' => [-1], 'minimum' => [PHP_INT_MIN]];
+	}
+
 	public function testReadLineOnANonSeekableStreamDoesNotOvershoot()
 	{
 		$pump = new TPumpStream(function (int $n) {

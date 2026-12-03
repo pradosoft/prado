@@ -172,18 +172,22 @@ class TStreamHelper
 	 * of the stream, or until $maxLength - 1 bytes have been read (matching {@see fgets()}).
 	 * @param StreamInterface $stream The stream to read from.
 	 * @param ?int $maxLength The maximum line length including the newline, or null for unbounded.
+	 * @throws \InvalidArgumentException When $maxLength is less than 1.
 	 * @return string The line read, including the trailing "\n" when present; '' at end of stream.
 	 */
 	public static function readLine(StreamInterface $stream, ?int $maxLength = null): string
 	{
+		if ($maxLength !== null && $maxLength < 1) {
+			throw new \InvalidArgumentException('readLine length must be greater than 0');
+		}
 		$line = '';
-		while (!$stream->eof()) {
+		while (($maxLength === null || strlen($line) < $maxLength - 1) && !$stream->eof()) {
 			$byte = $stream->read(1);
 			if ($byte === '') {
 				break;
 			}
 			$line .= $byte;
-			if ($byte === "\n" || ($maxLength !== null && strlen($line) === $maxLength - 1)) {
+			if ($byte === "\n") {
 				break;
 			}
 		}
