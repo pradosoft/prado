@@ -58,6 +58,40 @@ class TStreamWrapperTest extends \PHPUnit\Framework\TestCase
 		TStreamWrapper::register('');
 	}
 
+	public function testAnInvalidProtocolThrowsRegistrationFailed()
+	{
+		try {
+			TFixedTestWrapper::register('bad protocol!');
+			self::fail('PHP rejects a protocol with a space and punctuation.');
+		} catch (TIOException $e) {
+			self::assertSame('streamwrapper_registration_failed', $e->getErrorCode());
+		}
+		self::assertNotContains('bad protocol!', TStreamWrapper::getRegisteredWrappers());
+	}
+
+	public function testUnregisterOfAnUnknownProtocolReturnsFalse()
+	{
+		self::assertFalse(TFixedTestWrapper::unregister('prado-test-never-registered'));
+	}
+
+	public function testRestoreOfAnUnknownProtocolReturnsFalse()
+	{
+		self::assertFalse(TFixedTestWrapper::restore('prado-test-never-registered'));
+		self::assertFalse(TFixedTestWrapper::restore(), 'A custom protocol has no built-in to restore.');
+	}
+
+	public function testRestoreReinstatesABuiltInProtocol()
+	{
+		self::assertContains('data', TStreamWrapper::getRegisteredWrappers());
+		self::assertTrue(TFixedTestWrapper::unregister('data'));
+		try {
+			self::assertNotContains('data', TStreamWrapper::getRegisteredWrappers());
+		} finally {
+			self::assertTrue(TFixedTestWrapper::restore('data'));
+		}
+		self::assertSame('abc', file_get_contents('data://text/plain,abc'));
+	}
+
 	public function testRegisterOnceIsIdempotent()
 	{
 		TFixedTestWrapper::registerOnce();   // setUp already registered; this is a no-op

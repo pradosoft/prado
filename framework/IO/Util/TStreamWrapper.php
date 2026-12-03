@@ -67,7 +67,7 @@ abstract class TStreamWrapper extends TComponent
 		if (in_array($protocol, stream_get_wrappers(), true)) {
 			throw new TIOException('streamwrapper_already_registered', $protocol);
 		}
-		if (!stream_wrapper_register($protocol, static::class, static::getDefaultFlags())) {
+		if (!@stream_wrapper_register($protocol, static::class, static::getDefaultFlags())) {
 			throw new TIOException('streamwrapper_registration_failed', $protocol, static::class);
 		}
 		self::$_registered[$protocol] = static::class;
@@ -88,23 +88,23 @@ abstract class TStreamWrapper extends TComponent
 	/**
 	 * Unregisters a protocol ({@see stream_wrapper_unregister()}).
 	 * @param ?string $protocol The protocol; null uses {@see getDefaultProtocol()}.
-	 * @return bool Whether the protocol was unregistered.
+	 * @return bool Whether the protocol was unregistered; false when it is not registered.
 	 */
 	public static function unregister(?string $protocol = null): bool
 	{
 		$protocol ??= static::getDefaultProtocol();
 		unset(self::$_registered[$protocol]);
-		return stream_wrapper_unregister($protocol);
+		return @stream_wrapper_unregister($protocol);
 	}
 
 	/**
 	 * Restores a built-in protocol previously overridden ({@see stream_wrapper_restore()}).
 	 * @param ?string $protocol The protocol; null uses {@see getDefaultProtocol()}.
-	 * @return bool Whether the protocol was restored.
+	 * @return bool Whether the protocol was restored; false when it is not a built-in protocol.
 	 */
 	public static function restore(?string $protocol = null): bool
 	{
-		return stream_wrapper_restore($protocol ?? static::getDefaultProtocol());
+		return @stream_wrapper_restore($protocol ?? static::getDefaultProtocol());
 	}
 
 	/**
