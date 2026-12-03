@@ -136,4 +136,16 @@ class TMessageTest extends \PHPUnit\Framework\TestCase
 		$clone = $message->withHeader('X-A', '1');
 		self::assertSame($message->getBody(), $clone->getBody());
 	}
+
+	public function testHeaderNameWithTrailingLineFeedThrows()
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		(new TResponse())->withHeader("X-A\n", 'v');
+	}
+
+	public function testProtocolVersionWithTrailingLineFeedThrows()
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		(new TResponse())->withProtocolVersion("1.1\n");
+	}
 }

@@ -141,4 +141,16 @@ class TRequestTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(\InvalidArgumentException::class);
 		new TRequest('GET', 'http://a.test/', [], null, 'HTTP/1.1');
 	}
+
+	public function testMethodWithTrailingLineFeedThrows()
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		new TRequest("GET\n", 'http://example.com/');
+	}
+
+	public function testWithMethodWithTrailingLineFeedThrows()
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		(new TRequest('GET', 'http://example.com/'))->withMethod("GET\n");
+	}
 }

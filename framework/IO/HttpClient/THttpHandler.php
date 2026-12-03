@@ -173,7 +173,8 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 	/**
 	 * Parses a response header block: the status line and the header lines after it.  The
 	 * last status line starts the block, so an earlier interim block, such as
-	 * `100 Continue`, is skipped.
+	 * `100 Continue`, is skipped.  A reason phrase with a control character is dropped,
+	 * so the response takes the standard phrase.
 	 * @param string[] $lines The status line and header lines, without line endings.
 	 * @return ?array{0: string, 1: int, 2: string, 3: array<string, string[]>} The protocol
 	 *   version, status code, reason phrase, and headers; null when there is no valid status line.
@@ -188,7 +189,8 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 				if (preg_match('#^HTTP/(\d+(?:\.\d+)?)\s+(\d{3})(?:\s+(.*))?$#', $line, $m) !== 1) {
 					return null;
 				}
-				$status = [$m[1], (int) $m[2], trim($m[3] ?? '')];
+				$reason = trim($m[3] ?? '');
+				$status = [$m[1], (int) $m[2], preg_match('/^[\x20\x09\x21-\x7E\x80-\xFF]*$/D', $reason) === 1 ? $reason : ''];
 				$headers = [];
 				continue;
 			}
