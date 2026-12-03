@@ -126,4 +126,31 @@ class TTarFileExtractorLimitsTest extends TestCase
 		clearstatcache();
 		$this->assertSame(0o4755, fileperms($this->dest . '/d/suid') & 0o7777);
 	}
+
+	public static function longNameWithoutEntryProvider(): array
+	{
+		return [
+			'end of file' => [''],
+			'end-of-archive blocks' => [str_repeat("\x00", 1024)],
+		];
+	}
+
+	/**
+	 * @dataProvider longNameWithoutEntryProvider
+	 */
+	public function testLongNameWithoutAFollowingEntryIsRefused(string $tail): void
+	{
+		[$long] = TarTestHelper::gnuLongNamePair(str_repeat('a', 150) . '.txt', 'x');
+		file_put_contents($this->tarFile, $long . $tail);
+		foreach (['getManifest', 'extract'] as $method) {
+			$extractor = new TTarFileExtractor($this->tarFile);
+			try {
+				$method === 'extract' ? $extractor->extract($this->dest) : $extractor->getManifest();
+				$this->fail("{$method}() accepted a GNU long name without an entry.");
+			} catch (\Exception $e) {
+				$this->assertSame('No entry follows the GNU long name', $e->getMessage());
+			}
+		}
+		$this->assertSame(['.', '..'], scandir($this->dest), 'Nothing is extracted.');
+	}
 }

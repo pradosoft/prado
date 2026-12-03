@@ -3514,6 +3514,8 @@ class TTarFileExtractor
 	/**
 	 * Reads a GNU long-name ('L') or long-link ('K') data block, then reads the
 	 * following real entry header and stores the long name in $v_header[$field].
+	 * An archive that ends, or reaches its end-of-archive blocks, before that entry
+	 * is refused.
 	 *
 	 * @param array  &$v_header
 	 * @param string $field     'filepath' or 'linkpath'.
@@ -3534,8 +3536,11 @@ class TTarFileExtractor
 		}
 
 		$v_binary_data = $this->_readBlock();
-		if (!$this->_readHeader($v_binary_data, $v_header)) {
+		if (is_string($v_binary_data) && !$this->_readHeader($v_binary_data, $v_header)) {
 			return false;
+		}
+		if (!is_string($v_binary_data) || $v_header['filepath'] === '') {
+			$this->_error('No entry follows the GNU long name');
 		}
 
 		$tarfile = rtrim($v_data, "\x00");

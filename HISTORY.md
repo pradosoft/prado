@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TTarFileExtractor` refuses an archive in which no entry follows a GNU long name; it extracted the long name as a file of the end-of-archive bytes, or threw `TPhpErrorException` at the end of the file. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` calls `isSystemWindows()` through `static`, so a subclass override selects the Windows path handling and command lookup. (belisoful)
 BUG: Issue #1497 - `TStreamNotificationCallback::filterStreamContext()` creates the notification for an `onRedirected` handler in the context array; the key was not recognized and `stream_context_create()` threw a `ValueError`. (belisoful)
 BUG: Issue #1711 - `TReservedSpaceStream` and `TFreeSpaceStream` throw `TInvalidDataValueException` for a reserved space that is not a pair of integers or decimal-digit strings, or that ends past `PHP_INT_MAX`; such a space was accepted with a length of 0 or a float end, or failed with a warning, a deprecation, or a `TypeError`. (belisoful)
