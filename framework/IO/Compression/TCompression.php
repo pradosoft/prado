@@ -145,7 +145,8 @@ class TCompression
 	{
 		$method ??= self::getBestMethod();
 		if ($method === null) {
-			throw new TIOException('compression_none_available');
+			// No zlib, brotli, or zstd extension is loaded; a test run always loads zlib.
+			throw new TIOException('compression_none_available'); // @codeCoverageIgnore
 		}
 		$codec = self::getCodec($method);
 		if ($codec === null || !$codec::isAvailable()) {

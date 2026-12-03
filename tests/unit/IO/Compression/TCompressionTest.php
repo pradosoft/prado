@@ -124,6 +124,57 @@ class TCompressionTest extends \PHPUnit\Framework\TestCase
 		self::assertNull(TCompression::negotiate('', ['gzip']));
 	}
 
+	public function testNegotiateWithAnEmptyOfferServesIdentity()
+	{
+		self::assertNull(TCompression::negotiate('gzip', []), 'A server that offers nothing serves identity.');
+	}
+
+	public function testNegotiateSkipsAnEmptyListMember()
+	{
+		self::assertSame('gzip', TCompression::negotiate(', gzip,', ['gzip']), 'An empty member, as RFC 9110 list syntax allows, is ignored.');
+	}
+
+	public function testNegotiateWithOnlyParametersAcceptsNothing()
+	{
+		self::assertNull(TCompression::negotiate(';q=1', ['gzip']), 'A member without a coding names nothing.');
+	}
+
+	public function testNegotiateWithOneUnacceptedOfferServesIdentity()
+	{
+		self::assertNull(TCompression::negotiate('br', ['gzip']));
+	}
+
+	public function testAnUnknownMethodIsNotAvailable()
+	{
+		self::assertFalse(TCompression::isAvailable('nonsense'));
+	}
+
+	public function testNegotiateIgnoresParametersOtherThanQ()
+	{
+		self::assertSame('gzip', TCompression::negotiate('GZIP;level=9', ['gzip']), 'A parameter other than q leaves the coding at q=1.');
+		self::assertNull(TCompression::negotiate('gzip;level=9;q=0', ['gzip']), 'q still applies after another parameter.');
+	}
+
+	public function testNegotiateMatchesAnOfferedTokenInAnyCase()
+	{
+		self::assertSame('GZip', TCompression::negotiate('gzip', ['GZip']), 'The offered token is returned as offered.');
+	}
+
+	public function testNegotiateFallsBackToTheWildcardForAnUnlistedCoding()
+	{
+		self::assertSame('deflate', TCompression::negotiate('gzip;q=0, *;q=0.5', ['gzip', 'deflate']), 'An explicit q=0 overrides the wildcard.');
+	}
+
+	public function testDecompressRejectsAnUnknownMethod()
+	{
+		try {
+			TCompression::decompress('data', 'nonsense');
+			self::fail('An unknown coding is rejected.');
+		} catch (TIOException $e) {
+			self::assertSame('compression_method_unknown', $e->getErrorCode());
+		}
+	}
+
 	public function testNegotiateDefaultsToAvailableMethods()
 	{
 		if (!extension_loaded('zlib')) {
