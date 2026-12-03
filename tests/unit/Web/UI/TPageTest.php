@@ -684,6 +684,22 @@ public function testSetThemeToNonEmptyStringStoresString(): void
 		$this->assertFalse($page->getEnableStateIGBinary());
 	}
 
+	public function testGetMaxStateSizeDefaultIsFourMebibytes(): void
+	{
+		$page = new TPage();
+		$this->assertSame(4194304, $page->getMaxStateSize());
+		$this->assertSame(TPage::DEFAULT_MAX_STATE_SIZE, $page->getMaxStateSize());
+	}
+
+	public function testSetMaxStateSize(): void
+	{
+		$page = new TPage();
+		$page->setMaxStateSize('1048576');
+		$this->assertSame(1048576, $page->getMaxStateSize());
+		$page->setMaxStateSize(-5);
+		$this->assertSame(0, $page->getMaxStateSize(), 'A negative size is no limit.');
+	}
+
 	// -----------------------------------------------------------------------
 	// PagePath
 	// -----------------------------------------------------------------------

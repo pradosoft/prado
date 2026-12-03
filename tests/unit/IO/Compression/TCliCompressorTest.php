@@ -100,6 +100,20 @@ class TCliCompressorTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	public function testDecompressChecksTheMaxLengthBeforeReadingTheOutput()
+	{
+		$this->skipWithoutCat();
+		$data = random_bytes(5000);
+		self::assertSame($data, CatCliCompressor::decompress($data, 5000), 'Output as long as the maximum is returned.');
+		self::assertSame($data, CatCliCompressor::decompress($data, 0), 'A maximum of 0 is no limit.');
+		try {
+			CatCliCompressor::decompress($data, 4999);
+			self::fail('Output longer than the maximum is rejected.');
+		} catch (TIOException $e) {
+			self::assertSame('compression_output_too_large', $e->getErrorCode());
+		}
+	}
+
 	public function testHandlesDataLargerThanAPipeBuffer()
 	{
 		$this->skipWithoutCat();
