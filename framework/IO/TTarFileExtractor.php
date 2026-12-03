@@ -3045,8 +3045,6 @@ class TTarFileExtractor
 	 */
 	private function _openFile(string &$filepath, int $compression, bool $isTemporary)
 	{
-		$workingCompression = $compression;
-
 		switch ($compression) {
 			case self::COMPRESSION_NONE:
 				$handle = @fopen($filepath, 'rb');
@@ -3056,68 +3054,64 @@ class TTarFileExtractor
 				break;
 
 			case self::COMPRESSION_GZIP:
-				if (function_exists('gzopen')) {
-					$handle = @gzopen($filepath, 'rb');
-					if ($handle === false) {
-						return "Unable to open gzip in read binary mode '$filepath'";
-					}
-					break;
+				if (!function_exists('gzopen')) {
+					// PHP zlib extension unavailable — fall back to CLI decompression.
+					return $this->_openViaCli($filepath, $compression, $isTemporary);
 				}
-				// PHP zlib extension unavailable — fall back to CLI decompression.
-				$tempFile = '';
-				$err = $this->_decompressViaCli($compression, $filepath, $isTemporary, $tempFile);
-				if ($err !== null) {
-					return $err;
-				}
-				$filepath = $tempFile;
-				$handle = @fopen($tempFile, 'rb');
+				$handle = @gzopen($filepath, 'rb');
 				if ($handle === false) {
-					return "Unable to open CLI-decompressed gzip in read binary mode '$tempFile'";
+					return "Unable to open gzip in read binary mode '$filepath'";
 				}
-				$workingCompression = self::COMPRESSION_NONE;
 				break;
 
 			case self::COMPRESSION_BZIP2:
-				if (function_exists('bzopen')) {
-					$handle = @bzopen($filepath, 'r');
-					if ($handle === false) {
-						return "Unable to open bzip2 in read binary mode '$filepath'";
-					}
-					break;
+				if (!function_exists('bzopen')) {
+					// PHP bz2 extension unavailable — fall back to CLI decompression.
+					return $this->_openViaCli($filepath, $compression, $isTemporary);
 				}
-				// PHP bz2 extension unavailable — fall back to CLI decompression.
-				$tempFile = '';
-				$err = $this->_decompressViaCli($compression, $filepath, $isTemporary, $tempFile);
-				if ($err !== null) {
-					return $err;
-				}
-				$filepath = $tempFile;
-				$handle = @fopen($tempFile, 'rb');
+				$handle = @bzopen($filepath, 'r');
 				if ($handle === false) {
-					return "Unable to open CLI-decompressed bzip2 in read binary mode '$tempFile'";
+					return "Unable to open bzip2 in read binary mode '$filepath'";
 				}
-				$workingCompression = self::COMPRESSION_NONE;
 				break;
 
 			case self::COMPRESSION_LZMA:
-				$tempFile = '';
-				$err = $this->_decompressViaCli($compression, $filepath, $isTemporary, $tempFile);
-				if ($err !== null) {
-					return $err;
-				}
-				$filepath = $tempFile;
-				$handle = @fopen($tempFile, 'rb');
-				if ($handle === false) {
-					return "Unable to open CLI-decompressed LZMA in read binary mode '$tempFile'";
-				}
-				$workingCompression = self::COMPRESSION_NONE;
-				break;
+				return $this->_openViaCli($filepath, $compression, $isTemporary);
 
 			default:
 				return false;
 		}
 
-		$this->_workingCompression = $workingCompression;
+		$this->_workingCompression = $compression;
+		return $handle;
+	}
+
+	/**
+	 * Decompresses $filepath with a CLI command ({@see _decompressViaCli()}) and opens the
+	 * plain tar it writes.  On success `$filepath` becomes that tar and the working
+	 * compression is `COMPRESSION_NONE`.  A tar that cannot be opened is deleted.
+	 *
+	 * @param string $filepath    Path to the compressed file; updated in place to the
+	 *                            decompressed temp file on success.
+	 * @param int    $compression One of COMPRESSION_GZIP, COMPRESSION_BZIP2, or COMPRESSION_LZMA.
+	 * @param bool   $isTemporary True when $filepath is a temp file to delete after decompression.
+	 * @return resource|string The resource handle, or an error message.
+	 * @since 4.4.0
+	 */
+	private function _openViaCli(string &$filepath, int $compression, bool $isTemporary)
+	{
+		$tempFile = '';
+		$err = $this->_decompressViaCli($compression, $filepath, $isTemporary, $tempFile);
+		if ($err !== null) {
+			return $err;
+		}
+		$handle = @fopen($tempFile, 'rb');
+		if ($handle === false) {
+			@unlink($tempFile);
+			return "Unable to open the CLI-decompressed archive in read binary mode '$tempFile'";
+		}
+		$filepath = $tempFile;
+		$this->_workingCompression = self::COMPRESSION_NONE;
 		return $handle;
 	}
 
