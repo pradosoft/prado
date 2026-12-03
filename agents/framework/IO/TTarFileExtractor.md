@@ -44,6 +44,7 @@ $manifest = $extractor->getManifest();
 | `Atomic` | `false` | Two-phase extract: stage to temp dir first, then merge into destination |
 | `ConflictMode` | `CONFLICT_OVERWRITE` | What to do when a destination file already exists; int constant or callable |
 | `Strict` | `true` | When `true`, security violations throw; when `false`, they are skipped and recorded |
+| `PreservePermissions` | `false` | When `false`, archive modes are masked to `0o777` (no setuid, setgid, or sticky bit); mode overrides apply as given |
 | `DirModeOverride` | `null` | UNIX mode applied to all extracted directories (overrides archive); falls back to `Prado::getDefaultDirPermissions()` for intermediate parents |
 | `FileModeOverride` | `null` | UNIX mode applied to all extracted files (overrides archive) |
 | `UrlTimeout` | `6.0` | Seconds to wait when downloading a remote archive |

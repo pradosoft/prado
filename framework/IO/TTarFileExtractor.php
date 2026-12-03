@@ -69,7 +69,8 @@ if (!defined('PRADO_TAR_DIR_DEFAULT')) {
  * the archive's own mode is used; {@see getDirModeOverride()} provides a
  * {@see \Prado\Prado::getDefaultDirPermissions()} fallback for intermediate parent
  * directories that have no archive entry.  {@see setFileModeOverride()} does the
- * same for regular files.
+ * same for regular files.  The setuid, setgid, and sticky bits an archive stores are
+ * dropped unless {@see setPreservePermissions()} is true.
  *
  * **Conflict modes**
  *
@@ -501,6 +502,12 @@ class TTarFileExtractor
 	private bool $_strict = true;
 
 	/**
+	 * @var bool Apply the setuid, setgid, and sticky bits an archive stores when true.
+	 * @since 4.4.0
+	 */
+	private bool $_preservePermissions = false;
+
+	/**
 	 * @var int Compression type in use for the currently-open file handle.
 	 * @since 4.3.3
 	 */
@@ -801,6 +808,46 @@ class TTarFileExtractor
 	{
 		$this->_fileModeOverride = $value;
 		return $this;
+	}
+
+	/**
+	 * Returns whether the setuid, setgid, and sticky bits stored in the archive are
+	 * applied.  When false (the default) archive modes are masked to `0o777`, as GNU tar
+	 * does for a user other than root.  {@see setFileModeOverride()} and
+	 * {@see setDirModeOverride()} are applied as given either way.
+	 *
+	 * @return bool
+	 * @since 4.4.0
+	 */
+	public function getPreservePermissions(): bool
+	{
+		return $this->_preservePermissions;
+	}
+
+	/**
+	 * Sets whether the setuid, setgid, and sticky bits stored in the archive are applied.
+	 *
+	 * @param bool $value
+	 * @return static $this For method chaining.
+	 * @since 4.4.0
+	 */
+	public function setPreservePermissions(bool $value): static
+	{
+		$this->_preservePermissions = $value;
+		return $this;
+	}
+
+	/**
+	 * Returns the mode an entry stores, masked to `0o777` unless {@see getPreservePermissions()}.
+	 *
+	 * @param array $entry Header or manifest entry with a `mode` key.
+	 * @return int UNIX permission bits; 0 when none are stored.
+	 * @since 4.4.0
+	 */
+	protected function _archiveMode(array $entry): int
+	{
+		$mode = (int) ($entry['mode'] ?? 0);
+		return $this->getPreservePermissions() ? $mode : ($mode & 0o777);
 	}
 
 	/**
@@ -2132,7 +2179,7 @@ class TTarFileExtractor
 				// directory remains writable while we write files into it.
 				// getDirModeOverride() resolves in priority order: explicit override →
 				// Prado::getDefaultDirPermissions() fallback → null (use tar-stored mode).
-				$v_tarDirMode = (int) ($v_header['mode'] ?? 0);
+				$v_tarDirMode = $this->_archiveMode($v_header);
 
 				$v_effDirMode = $this->getDirModeOverride() ?? $v_tarDirMode;
 				if ($v_effDirMode > 0) {
@@ -2225,7 +2272,7 @@ class TTarFileExtractor
 				// Apply mtime and permissions.
 				if ($applyPermissions) {
 					@touch($extractedPath, $v_header['mtime']);
-					$v_tarFileMode = (int) ($v_header['mode'] ?? 0);
+					$v_tarFileMode = $this->_archiveMode($v_header);
 					$v_effFileMode = $this->getFileModeOverride() ?? $v_tarFileMode;
 					if ($v_effFileMode > 0) {
 						@chmod($extractedPath, $v_effFileMode);
@@ -2613,7 +2660,7 @@ class TTarFileExtractor
 			// in would prevent traversal of the directory during the merge phase.
 			// getDirModeOverride() resolves in priority order: explicit override →
 			// Prado::getDefaultDirPermissions() fallback → null (use tar-stored mode).
-			$v_tarDirMode = (int) ($entry['mode'] ?? 0);
+			$v_tarDirMode = $this->_archiveMode($entry);
 			$v_effDirMode = $this->getDirModeOverride() ?? $v_tarDirMode;
 			if ($v_effDirMode > 0) {
 				$deferredDirModes[$destPath] = $v_effDirMode;
@@ -2704,7 +2751,7 @@ class TTarFileExtractor
 			// symlink, so a moved symlink keeps the mtime and mode it was created with.
 			if (!@is_link($destPath)) {
 				@touch($destPath, (int) ($entry['mtime'] ?? 0));
-				$v_tarFileMode = (int) ($entry['mode'] ?? 0);
+				$v_tarFileMode = $this->_archiveMode($entry);
 				$v_effFileMode = $this->getFileModeOverride() ?? $v_tarFileMode;
 				if ($v_effFileMode > 0) {
 					@chmod($destPath, $v_effFileMode);

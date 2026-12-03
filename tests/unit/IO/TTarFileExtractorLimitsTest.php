@@ -96,4 +96,34 @@ class TTarFileExtractorLimitsTest extends TestCase
 		$this->assertSame(0o700, fileperms($this->dest . '/existing') & 0o7777);
 		$this->assertSame(1000000000, filemtime($this->dest . '/existing'));
 	}
+
+	public function testSpecialModeBitsAreDroppedUnlessPreserved(): void
+	{
+		if (DIRECTORY_SEPARATOR === '\\') {
+			$this->markTestSkipped('POSIX mode bits only.');
+		}
+		// Within Prado, directories take Prado::getDefaultDirPermissions(), so a file shows the mask.
+		$entries = [TarTestHelper::entry('d/suid', 'x', '0', '', 0o4755)];
+		$extractor = $this->writeTar($entries);
+		$this->assertFalse($extractor->getPreservePermissions());
+		$this->assertTrue($extractor->extract($this->dest));
+		clearstatcache();
+		$this->assertSame(0o755, fileperms($this->dest . '/d/suid') & 0o7777);
+
+		$this->removeDirectory($this->dest);
+		mkdir($this->dest);
+		$extractor = $this->writeTar($entries);
+		$extractor->setAtomic(true);
+		$this->assertTrue($extractor->extract($this->dest));
+		clearstatcache();
+		$this->assertSame(0o755, fileperms($this->dest . '/d/suid') & 0o7777);
+
+		$this->removeDirectory($this->dest);
+		mkdir($this->dest);
+		$extractor = $this->writeTar($entries);
+		$this->assertSame($extractor, $extractor->setPreservePermissions(true));
+		$this->assertTrue($extractor->extract($this->dest));
+		clearstatcache();
+		$this->assertSame(0o4755, fileperms($this->dest . '/d/suid') & 0o7777);
+	}
 }
