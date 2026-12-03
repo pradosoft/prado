@@ -313,4 +313,14 @@ class TStreamNotificationCallbackTest extends \PHPUnit\Framework\TestCase
 		self::assertTrue($notification->getIsFailure());
 		self::assertEquals(404, $notification->getMessageCode());
 	}
+
+	public function testFilterStreamContextOfOnRedirectedCreatesANotification()
+	{
+		$handler = function ($sender, $param) {
+		};
+		$context = TStreamNotificationCallback::filterStreamContext(['onRedirected' => $handler]);
+		$callback = TStreamNotificationCallback::getContextNotificationCallback($context);
+		self::assertInstanceOf(TStreamNotificationCallback::class, $callback);
+		self::assertSame($handler, $callback->onRedirected[0]);
+	}
 }
