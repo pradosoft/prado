@@ -31,7 +31,8 @@ use Psr\Http\Message\ResponseInterface;
  * |---|---|
  * | Method other than `GET` or `HEAD` | Sent to the inner client; nothing is stored. |
  * | Request `Cache-Control: no-store` or `no-cache` | Sent to the inner client; nothing is stored. |
- * | Response status other than 2xx | Returned; not stored. |
+ * | Request with a `Range` header | Sent to the inner client; nothing is stored. |
+ * | Response status other than 2xx, or `206 Partial Content` | Returned; not stored. |
  * | Response `Cache-Control: no-store` or `no-cache`, or `Vary: *` | Returned; not stored. |
  * | Response `Cache-Control: max-age` | Stored for the lesser of it and {@see getTtl Ttl}; `max-age=0` is not stored. |
  *
@@ -70,7 +71,7 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	public function sendRequest(RequestInterface $request): ResponseInterface
 	{
 		$method = strtoupper($request->getMethod());
-		if (($method !== 'GET' && $method !== 'HEAD') || $this->hasDirective($request->getHeaderLine('Cache-Control'), ['no-store', 'no-cache'])) {
+		if (($method !== 'GET' && $method !== 'HEAD') || $request->hasHeader('Range') || $this->hasDirective($request->getHeaderLine('Cache-Control'), ['no-store', 'no-cache'])) {
 			return $this->getInner()->sendRequest($request);
 		}
 		$baseKey = $this->getBaseKey($method, (string) $request->getUri());
@@ -144,7 +145,7 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	protected function getStorableTtl(ResponseInterface $response): ?int
 	{
 		$status = $response->getStatusCode();
-		if ($status < 200 || $status >= 300 || in_array('*', $this->getVaryNames($response), true)) {
+		if ($status < 200 || $status >= 300 || $status === 206 || in_array('*', $this->getVaryNames($response), true)) {
 			return null;
 		}
 		$control = $response->getHeaderLine('Cache-Control');

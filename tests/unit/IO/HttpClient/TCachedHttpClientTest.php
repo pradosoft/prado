@@ -166,4 +166,21 @@ class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
 		$this->client->invalidate('get', 'http://a.test/r');
 		self::assertSame('two', $this->get());
 	}
+
+	public function testPartialContentIsNotStored(): void
+	{
+		$this->inner->responses = [new TResponse(206, ['Cache-Control' => 'max-age=60'], 'part'), new TResponse(200, [], 'full body')];
+		self::assertSame('part', $this->get());
+		self::assertSame([], $this->cache->store);
+		self::assertSame('full body', $this->get());
+	}
+
+	public function testRangeRequestBypassesTheCache(): void
+	{
+		$this->inner->responses = [new TResponse(200, [], 'full body'), new TResponse(200, [], 'whole')];
+		self::assertSame('full body', $this->get());
+		self::assertSame('whole', $this->get('http://a.test/r', ['Range' => 'bytes=0-3']));
+		self::assertCount(2, $this->inner->calls);
+		self::assertSame('full body', $this->get(), 'The stored response is not replaced');
+	}
 }

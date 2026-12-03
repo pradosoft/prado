@@ -19,7 +19,7 @@ The PSR-18 HTTP client (`Prado\IO\HttpClient`). `THttpClient` sends a PSR-7 requ
 - **`TCurlTransfer`** — State of one cURL transfer (request, options, handle, sink, header lines, body decoder, callback error).
 - **`TSocketHttpHandler`** — HTTP/1.1 over `TSocketStream::connectAsync()`, `enableCryptoAsync()`, and `TAsyncStream`; yields in a fiber. `Connection: close`; chunked request and response bodies; skips `1xx`; decodes `gzip`/`deflate` with zlib and renames `Content-Encoding`/`Content-Length` to `X-Encoded-*`. `MAX_HEADER_SIZE` 64 KiB.
 - **`TStreamHttpHandler`** — PHP's `http://` wrapper (`allow_url_fopen`); blocks. Headers from `wrapper_data`; the request body is buffered; no decoding.
-- **`TCachedHttpClient`** — PSR-18 decorator caching `GET`/`HEAD` 2xx responses of any `ClientInterface` in an `ICache`. Honors `Cache-Control` (`no-store`, `no-cache`, `max-age`) and `Vary` (`*` not stored); `Authorization` and `Cookie` are always in the key. `invalidate()`.
+- **`TCachedHttpClient`** — PSR-18 decorator caching `GET`/`HEAD` 2xx responses, except `206`, of any `ClientInterface` in an `ICache`; a `Range` request bypasses it. Honors `Cache-Control` (`no-store`, `no-cache`, `max-age`) and `Vary` (`*` not stored); `Authorization` and `Cookie` are always in the key. `invalidate()`.
 - **`THttpClientEventParameter`** — Request, options, response, exception for `OnBeforeSend`, `OnResponse`, `OnError`.
 - **`THttpClientException`** — Base, `TNetworkException` + PSR-18 `ClientExceptionInterface`; `getRequest()` may be null.
 - **`THttpNetworkException`** — PSR-18 `NetworkExceptionInterface`: no response (DNS, refused, timeout, broken transfer, invalid response).
