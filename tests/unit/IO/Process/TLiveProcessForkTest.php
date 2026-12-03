@@ -48,6 +48,30 @@ class TLiveProcessForkTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(['x' => 10, 'y' => 20], $fork->getData());
 	}
 
+	public function testWaitDeliversEveryUpdateToASlowHandler()
+	{
+		$fork = TLiveProcessFork::fork(function (TLiveProcessFork $self) {
+			for ($i = 0; $i < 300; $i++) {
+				$self['i'] = $i;
+			}
+			return 0;
+		});
+		$seen = 0;
+		$seenAtExit = null;
+		$fork->attachEventHandler('onData', function () use (&$seen) {
+			$seen++;
+			usleep(2000);   // slower than the exit poll, so the child exits with updates unread
+		});
+		$fork->attachEventHandler('onExit', function () use (&$seen, &$seenAtExit) {
+			$seenAtExit = $seen;
+		});
+
+		self::assertSame(0, $fork->wait());
+		self::assertSame(300, $seen, 'wait() returns once every update has reached the handler.');
+		self::assertSame(299, $fork['i'], 'The last update is applied.');
+		self::assertSame(300, $seenAtExit, 'onExit follows the last update.');
+	}
+
 	public function testManyUpdatesDoNotDeadlock()
 	{
 		$fork = TLiveProcessFork::fork(function (TLiveProcessFork $self) {
