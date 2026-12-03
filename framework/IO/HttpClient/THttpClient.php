@@ -650,15 +650,21 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	}
 
 	/**
-	 * Sets whether the TLS peer is verified.  A string other than a boolean word is the CA
-	 * file or directory to verify with.
+	 * Sets whether the TLS peer is verified.  The words `true`, `on`, `yes`, and `1` turn
+	 * verification on; `false`, `off`, `no`, `0`, and `''` turn it off; any other string
+	 * is the CA file or directory to verify with.
 	 * @param bool|string $value The verification setting.
 	 * @return static The client.
 	 */
 	public function setVerify(bool|string $value): static
 	{
-		if (is_string($value) && in_array(strtolower($value), ['true', 'false', 'on', 'off', 'yes', 'no', '1', '0', ''], true)) {
-			$value = TPropertyValue::ensureBoolean($value);
+		if (is_string($value)) {
+			$word = strtolower($value);
+			if (in_array($word, ['true', 'on', 'yes', '1'], true)) {
+				$value = true;
+			} elseif (in_array($word, ['false', 'off', 'no', '0', ''], true)) {
+				$value = false;
+			}
 		}
 		$this->_verify = $value;
 		return $this;
