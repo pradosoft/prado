@@ -1,0 +1,83 @@
+<?php
+
+namespace Prado\Test\Unit\IO;
+
+use PHPUnit\Framework\TestCase;
+use Prado\IO\TTarFileExtractor;
+use Prado\Test\Unit\Harness\IO\TarTestHelper;
+
+/**
+ * Sizes and metadata the archive declares stay within the extractor's limits.
+ */
+class TTarFileExtractorLimitsTest extends TestCase
+{
+	private string $base = '';
+	private string $dest = '';
+	private string $tarFile = '';
+
+	protected function setUp(): void
+	{
+		$this->base = sys_get_temp_dir() . '/prado_tar_limits_' . uniqid();
+		$this->dest = $this->base . '/dest';
+		mkdir($this->dest, 0777, true);
+		$this->tarFile = $this->base . '/archive.tar';
+	}
+
+	protected function tearDown(): void
+	{
+		$this->removeDirectory($this->base);
+	}
+
+	private function removeDirectory(string $dir): void
+	{
+		if (!is_dir($dir) || is_link($dir)) {
+			return;
+		}
+		@chmod($dir, 0777);
+		foreach (array_diff(scandir($dir), ['.', '..']) as $file) {
+			$path = $dir . '/' . $file;
+			if (is_link($path) || !is_dir($path)) {
+				unlink($path);
+			} else {
+				$this->removeDirectory($path);
+			}
+		}
+		rmdir($dir);
+	}
+
+	private function writeTar(array $entries): TTarFileExtractor
+	{
+		TarTestHelper::writeTar($this->tarFile, $entries);
+		return new TTarFileExtractor($this->tarFile);
+	}
+
+	/**
+	 * A GNU long-name block that declares $size bytes; only one data block follows,
+	 * since the limit applies before the data is read.
+	 */
+	private function longNameBlock(int $size): string
+	{
+		$name = str_repeat('a', 200) . "\x00";
+		return TarTestHelper::header('././@LongLink', $size, 'L', '', 0, 0, 0, 0, '', '')
+			. str_pad($name, 512, "\x00");
+	}
+
+	public function testLongNameAboveTheLimitIsRefused(): void
+	{
+		$extractor = $this->writeTar([
+			$this->longNameBlock(TTarFileExtractor::MAX_LONG_NAME_LENGTH + 1),
+			TarTestHelper::entry('short.txt', 'x'),
+		]);
+		$this->expectException(\Exception::class);
+		$this->expectExceptionMessage('exceeds the limit of ' . TTarFileExtractor::MAX_LONG_NAME_LENGTH);
+		$extractor->getManifest();
+	}
+
+	public function testLongNameBelowTheLimitIsRead(): void
+	{
+		$name = str_repeat('d/', 2000) . 'file.txt';
+		[$long, $real] = TarTestHelper::gnuLongNamePair($name, 'content');
+		$extractor = $this->writeTar([$long, $real]);
+		$this->assertArrayHasKey($name, $extractor->getManifest());
+	}
+}

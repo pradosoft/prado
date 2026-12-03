@@ -450,6 +450,16 @@ class TTarFileExtractor
 	 */
 	private const MAX_LINK_DEPTH = 40;
 
+	/**
+	 * The longest GNU long name or long link target, in bytes, the extractor reads.  A
+	 * longer one throws before its data is read, since the data is held in memory.  It is
+	 * many times any platform's `PATH_MAX`.
+	 *
+	 * @var int
+	 * @since 4.4.0
+	 */
+	public const MAX_LONG_NAME_LENGTH = 65536;
+
 	// =========================================================================
 	// Properties
 	// =========================================================================
@@ -3462,6 +3472,9 @@ class TTarFileExtractor
 	 */
 	private function _readLongHeader(array &$v_header, string $field = 'filepath'): bool
 	{
+		if ($v_header['size'] > self::MAX_LONG_NAME_LENGTH) {
+			$this->_error('GNU long name of ' . $v_header['size'] . ' bytes exceeds the limit of ' . self::MAX_LONG_NAME_LENGTH . ' bytes');
+		}
 		$v_data = '';
 		$n = (int) floor($v_header['size'] / 512);
 		for ($i = 0; $i < $n; $i++) {
