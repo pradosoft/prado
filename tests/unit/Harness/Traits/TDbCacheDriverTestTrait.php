@@ -10,16 +10,21 @@
 
 namespace Prado\Test\Unit\Harness\Traits;
 
+use Prado\Caching\TDbCache;
 use Prado\Data\TDbConnection;
 use Prado\Data\TDbDriver;
 use Prado\Exceptions\TDbException;
+use Prado\Prado;
 use Prado\Test\Unit\Harness\Caching\TTestDbCache;
 use Prado\Test\Unit\Harness\TTestApplication;
+use Prado\Test\Unit\PradoUnit;
+use Prado\Util\Log\TLogger;
 
 /**
  * TDbCacheDriverTestTrait runs {@see \Prado\Caching\TDbCache} against a live database
  * server: it creates its table, stores, replaces, adds, deletes, and expires values, keeps
- * binary and large values intact, and stores an expiry after 2038. A test class in a `DbSpecific` suite uses it and
+ * binary and large values intact, stores an expiry after 2038, and changes a 32-bit `expire`
+ * column of a table created before 4.4.0. A test class in a `DbSpecific` suite uses it and
  * names its driver through {@see PradoUnitDataConnectionTrait::getDbDriver()}. The table
  * is named for the process and dropped after each test.
  *
@@ -178,6 +183,31 @@ trait TDbCacheDriverTestTrait
 		$this->assertFalse($cache->get('set'));
 		$cache->flushCacheExpired(true);
 		$this->assertSame(0, $this->countRows($cache));
+	}
+
+	public function testTheCleanupChangesA32BitExpireColumn(): void
+	{
+		$driver = $this->getDbDriver();
+		$types = new TTestDbCache();
+		[$keyType, $valueType] = PradoUnit::invoke($types, 'getColumnTypes', $driver);
+		$valueColumn = PradoUnit::invoke($types, 'getValueColumn', $driver);
+		$conn = $this->setUpConnection();
+		$conn->createCommand("CREATE TABLE {$this->_cacheTable} (itemkey {$keyType} NOT NULL PRIMARY KEY, {$valueColumn} {$valueType}, expire INTEGER)")->execute();
+		$conn->createCommand("CREATE INDEX IX_{$this->_cacheTable}_expire ON {$this->_cacheTable} (expire)")->execute();
+		$conn->setActive(false);
+
+		$cache = $this->driverCache();
+		$cache->getApplication()->setGlobalState(PradoUnit::invoke($cache, 'getTableStateKey', 'expire'), false);
+		$is32Bit = !in_array($driver, [TDbDriver::DRIVER_SQLITE, TDbDriver::DRIVER_OCI], true);
+		$this->assertSame($is32Bit, PradoUnit::invoke($cache, 'getIsExpireColumn32Bit'));
+		Prado::getLogger()->deleteLogs(TLogger::WARNING, TDbCache::class);
+
+		$cache->flushCacheExpired(true);
+		$this->assertCount($is32Bit ? 1 : 0, Prado::getLogger()->deleteLogs(TLogger::WARNING, TDbCache::class));
+		$this->assertFalse(PradoUnit::invoke($cache, 'getIsExpireColumn32Bit'));
+		$cache->fakeNow = 2_200_000_000;
+		$this->assertTrue($cache->set('key', 'value', 30));
+		$this->assertSame('value', $cache->get('key'));
 	}
 
 	public function testAMissingTableIsCreatedAgain(): void

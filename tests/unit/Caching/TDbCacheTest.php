@@ -9,6 +9,7 @@ use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Test\Unit\Harness\Caching\TTestDbCache;
 use Prado\Test\Unit\Harness\TTestApplication;
 use Prado\Prado;
+use Prado\Util\Log\TLogger;
 use Prado\Test\Unit\PradoUnit;
 
 if (!defined('TEST_CACHE_DB_DIR')) {
@@ -49,6 +50,31 @@ class TDbCacheTestCache extends TTestDbCache
 		$db = new TDbCacheTestOdbcConnection();
 		$db->setConnectionString($this->getConnectionString());
 		return $db;
+	}
+}
+
+/**
+ * A TDbCache whose `expire` column check and upgrade statements can be replaced.
+ */
+class TDbCacheTestExpireCache extends TDbCacheTestCache
+{
+	public ?bool $is32Bit = null;
+	public ?array $upgradeSql = null;
+	public ?\Exception $checkError = null;
+	public int $checks = 0;
+
+	protected function getIsExpireColumn32Bit(): bool
+	{
+		$this->checks++;
+		if ($this->checkError !== null) {
+			throw $this->checkError;
+		}
+		return $this->is32Bit ?? parent::getIsExpireColumn32Bit();
+	}
+
+	protected function getExpireColumnUpgradeSql(string $driver): array
+	{
+		return $this->upgradeSql ?? parent::getExpireColumnUpgradeSql($driver);
 	}
 }
 
@@ -1097,6 +1123,116 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 			'INSERT INTO fbcache (itemkey,"VALUE",expire) VALUES(:key,:value,0)',
 			PradoUnit::invoke($this->_cache, 'getInsertSql', 'firebird', 0)
 		);
+	}
+
+	/**
+	 * @dataProvider expireColumnUpgradeSqlProvider
+	 */
+	public function testExpireColumnUpgradeSqlForDriver(string $driver, array $expected): void
+	{
+		$this->_cache->setCacheTableName('pc');
+		$this->assertSame($expected, PradoUnit::invoke($this->_cache, 'getExpireColumnUpgradeSql', $driver));
+	}
+
+	public static function expireColumnUpgradeSqlProvider(): array
+	{
+		$sqlsrv = ['DROP INDEX IX_pc_expire ON pc', 'ALTER TABLE pc ALTER COLUMN expire BIGINT', 'CREATE INDEX IX_pc_expire ON pc (expire)'];
+		return [
+			'mysql' => ['mysql', ['ALTER TABLE pc MODIFY expire BIGINT']],
+			'pgsql' => ['pgsql', ['ALTER TABLE pc ALTER COLUMN expire TYPE BIGINT']],
+			'firebird' => ['firebird', ['ALTER TABLE pc ALTER COLUMN expire TYPE BIGINT']],
+			'sqlsrv' => ['sqlsrv', $sqlsrv],
+			'dblib' => ['dblib', $sqlsrv],
+			'ibm' => ['ibm', ['ALTER TABLE pc ALTER COLUMN expire SET DATA TYPE BIGINT', "CALL SYSPROC.ADMIN_CMD('REORG TABLE pc')"]],
+		];
+	}
+
+	/**
+	 * @return TDbCacheTestExpireCache a cache on a SQLite table created as in 4.3, with `expire INTEGER`.
+	 */
+	private function expireCache(): TDbCacheTestExpireCache
+	{
+		$pdo = new \PDO('sqlite:' . $this->_dbFile);
+		$pdo->exec('CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire INTEGER)');
+		$pdo = null;
+		$this->_cache = new TDbCacheTestExpireCache();
+		$this->_cache->setPrimaryCache(false);
+		$this->_cache->setConnectionString('sqlite:' . $this->_dbFile);
+		$this->_cache->setCacheTableName('pradocache');
+		Prado::getLogger()->deleteLogs(TLogger::WARNING, TDbCache::class);
+		return $this->_cache;
+	}
+
+	private function expireWarnings(): array
+	{
+		return array_column(Prado::getLogger()->deleteLogs(TLogger::WARNING, TDbCache::class), 0);
+	}
+
+	public function testASqliteExpireColumnIsNot32Bit(): void
+	{
+		$cache = $this->expireCache();
+		$cache->init(null);
+		$cache->flushCacheExpired(true);
+		$this->assertSame(1, $cache->checks);
+		$this->assertSame([], $this->expireWarnings());
+		$this->assertFalse(PradoUnit::invoke($cache, 'getIsExpireColumn32Bit'));
+	}
+
+	public function testThe32BitExpireColumnIsLoggedAndChangedOnce(): void
+	{
+		$cache = $this->expireCache();
+		$cache->is32Bit = true;
+		$cache->upgradeSql = ['CREATE TABLE expire_upgraded (x INTEGER)'];
+		$cache->init(null);
+		$cache->flushCacheExpired(true);
+		$warnings = $this->expireWarnings();
+		$this->assertCount(1, $warnings);
+		$this->assertStringContainsString("Cache table 'pradocache' stores expire as a 32-bit integer; it is changed to BIGINT.", $warnings[0]);
+		$this->assertSame('0', (string) $cache->getDbConnection()->createCommand('SELECT COUNT(*) FROM expire_upgraded')->queryScalar());
+
+		$cache->flushCacheExpired(true);
+		$this->assertSame(1, $cache->checks);
+		$this->assertSame([], $this->expireWarnings());
+		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+	}
+
+	public function testWithoutAutoCreateThe32BitExpireColumnIsOnlyLogged(): void
+	{
+		$cache = $this->expireCache();
+		$cache->is32Bit = true;
+		$cache->upgradeSql = ['CREATE TABLE expire_upgraded (x INTEGER)'];
+		$cache->setAutoCreateCacheTable(false);
+		$cache->init(null);
+		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+		$warnings = $this->expireWarnings();
+		$this->assertCount(1, $warnings);
+		$this->assertStringContainsString('an item expiring after 2038-01-19 is not stored. Change the column to BIGINT.', $warnings[0]);
+		$this->expectException(\Prado\Exceptions\TDbException::class);
+		$cache->getDbConnection()->createCommand('SELECT COUNT(*) FROM expire_upgraded')->queryScalar();
+	}
+
+	public function testAFailedExpireColumnCheckIsLoggedOnce(): void
+	{
+		$cache = $this->expireCache();
+		$cache->checkError = new \RuntimeException('no metadata');
+		$cache->init(null);
+		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+		$warnings = $this->expireWarnings();
+		$this->assertCount(1, $warnings);
+		$this->assertStringContainsString("Cache table 'pradocache': the expire column could not be checked or changed: no metadata", $warnings[0]);
+		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+		$this->assertSame(1, $cache->checks);
+	}
+
+	public function testATableTheCacheCreatesIsNotChecked(): void
+	{
+		$this->_cache = new TDbCacheTestExpireCache();
+		$this->_cache->setPrimaryCache(false);
+		$this->_cache->is32Bit = true;
+		$this->initCache();
+		$this->_cache->set('key', 'value');
+		$this->_cache->flushCacheExpired(true);
+		$this->assertSame(0, $this->_cache->checks);
 	}
 
 	public function testExpireColumnIsBigintExceptOnOracle()
