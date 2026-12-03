@@ -56,7 +56,8 @@ use Prado\Util\IDbModule;
  * ({@see getUpsertSql()}). The `expire` index is named after the table.
  *
  * A table created before 4.4.0 has a 32-bit `INTEGER` `expire` on MySQL, PostgreSQL, SQL Server,
- * IBM DB2, and Firebird. The first expired-item cleanup logs a warning and changes it to `BIGINT`
+ * IBM DB2, and Firebird. The first expired-item cleanup logs a warning for it. With
+ * {@see setAutoUpgradeCacheTable() AutoUpgradeCacheTable} true, the cleanup changes it to `BIGINT`
  * ({@see ensureExpireColumn()}).
  *
  * On IBM DB2, pdo_ibm fetches a value of about 64 KiB or more as `NULL`, which reads as a miss.
@@ -129,6 +130,12 @@ class TDbCache extends TSerializingCache implements IDbModule
 		getDbConnection as getTraitDbConnection;
 	}
 
+	/**
+	 * The global state of the `expire` check of a table whose 32-bit column is logged and not changed.
+	 * @since 4.4.0
+	 */
+	public const EXPIRE_LOGGED = 'logged';
+
 	/** @var string the PL/SQL variable that holds the value on Oracle ({@see getOracleValueBlock()}). */
 	public const ORACLE_VALUE_VARIABLE = 'cachevalue';
 	/** @var int the bytes of the value in each `HEXTORAW` literal on Oracle ({@see getOracleValueBlock()}). */
@@ -154,6 +161,10 @@ class TDbCache extends TSerializingCache implements IDbModule
 	 * @var bool whether the cache DB table should be created automatically
 	 */
 	private $_autoCreate = true;
+	/**
+	 * @var bool whether the expired-item cleanup changes a 32-bit `expire` column to `BIGINT`.
+	 */
+	private bool $_autoUpgrade = false;
 	/** @var string username for establishing the DB connection */
 	private $_username = '';
 	/** @var string password for establishing the DB connection */
@@ -319,7 +330,7 @@ class TDbCache extends TSerializingCache implements IDbModule
 
 	/**
 	 * Flush expired values from cache depending on {@see \Prado\Caching\TDbCache::setFlushInterval() FlushInterval}
-	 * A flush also changes a 32-bit `expire` column once ({@see ensureExpireColumn()}). The cron
+	 * A flush also checks for a 32-bit `expire` column once ({@see ensureExpireColumn()}). The cron
 	 * task of {@see fxGetCronTaskInfos()} forces a flush.
 	 * @param bool $force override {@see \Prado\Caching\TDbCache::setFlushInterval() FlushInterval} and force deletion of expired items
 	 * @since 3.1.5
@@ -348,28 +359,31 @@ class TDbCache extends TSerializingCache implements IDbModule
 	}
 
 	/**
-	 * Changes a 32-bit `expire` column, as in a cache table created before 4.4.0, to the type
-	 * of {@see getColumnTypes()}, so an item can expire after 2038-01-19. A 32-bit column logs
-	 * a warning. With {@see getAutoCreateCacheTable AutoCreateCacheTable} false, the column is
-	 * left as it is. The expired-item cleanup of {@see flushCacheExpired()} calls this; the
-	 * global state records the check, so it runs once per table. A table this cache creates
-	 * is recorded as checked.
+	 * Checks for a 32-bit `expire` column, as in a cache table created before 4.4.0, and logs a
+	 * warning for it. With {@see getAutoUpgradeCacheTable AutoUpgradeCacheTable} true, it changes
+	 * the column to the type of {@see getColumnTypes()}, so an item can expire after 2038-01-19.
+	 * The expired-item cleanup of {@see flushCacheExpired()} calls this. The global state records
+	 * the outcome, so the check runs once per table; a table logged without the upgrade is checked
+	 * again once AutoUpgradeCacheTable is true. A table this cache creates is recorded as checked.
 	 * @return bool whether the column was changed.
 	 * @since 4.4.0
 	 */
 	protected function ensureExpireColumn(): bool
 	{
 		$key = $this->getTableStateKey('expire');
-		if ($this->getApplication()->getGlobalState($key, false)) {
+		$upgrade = $this->getAutoUpgradeCacheTable();
+		$state = $this->getApplication()->getGlobalState($key, false);
+		if ($state === true || ($state === self::EXPIRE_LOGGED && !$upgrade)) {
 			return false;
 		}
 		$changed = false;
+		$checked = true;
 		$table = $this->getCacheTableName();
 		try {
 			if ($this->getIsExpireColumn32Bit()) {
 				$driver = TDbDriverCapabilities::normalizeDriver($this->getDbConnection()->getDriverName());
 				$type = $this->getColumnTypes($driver)[2];
-				if ($this->getAutoCreateCacheTable()) {
+				if ($upgrade) {
 					Prado::warning("Cache table '{$table}' stores expire as a 32-bit integer; it is changed to {$type}.", TDbCache::class);
 					foreach ($this->getExpireColumnUpgradeSql($driver) as $sql) {
 						$this->getDbConnection()->createCommand($sql)->execute();
@@ -380,13 +394,14 @@ class TDbCache extends TSerializingCache implements IDbModule
 					}
 					$changed = true;
 				} else {
-					Prado::warning("Cache table '{$table}' stores expire as a 32-bit integer, so an item expiring after 2038-01-19 is not stored. Change the column to {$type}.", TDbCache::class);
+					Prado::warning("Cache table '{$table}' stores expire as a 32-bit integer, so an item expiring after 2038-01-19 is not stored. Set AutoUpgradeCacheTable to true, or change the column to {$type}.", TDbCache::class);
+					$checked = false;
 				}
 			}
 		} catch (\Exception $e) {
 			Prado::warning("Cache table '{$table}': the expire column could not be checked or changed: " . $e->getMessage(), TDbCache::class);
 		}
-		$this->getApplication()->setGlobalState($key, true);
+		$this->getApplication()->setGlobalState($key, $checked ? true : self::EXPIRE_LOGGED);
 		return $changed;
 	}
 
@@ -621,6 +636,28 @@ class TDbCache extends TSerializingCache implements IDbModule
 	{
 		$this->assertUninitialized('AutoCreateCacheTable');
 		$this->_autoCreate = TPropertyValue::ensureBoolean($value);
+	}
+
+	/**
+	 * @return bool whether the expired-item cleanup changes a 32-bit `expire` column, as in a cache
+	 *   table created before 4.4.0, to `BIGINT` ({@see ensureExpireColumn()}). Defaults to false.
+	 * @since 4.4.0
+	 */
+	public function getAutoUpgradeCacheTable(): bool
+	{
+		return $this->_autoUpgrade;
+	}
+
+	/**
+	 * @param bool|string $value whether the expired-item cleanup changes a 32-bit `expire` column
+	 *   to `BIGINT`. The database user needs `ALTER` rights; on IBM DB2 also `REORG`.
+	 * @throws \Prado\Exceptions\TInvalidOperationException if the cache is initialized.
+	 * @since 4.4.0
+	 */
+	public function setAutoUpgradeCacheTable($value): void
+	{
+		$this->assertUninitialized('AutoUpgradeCacheTable');
+		$this->_autoUpgrade = TPropertyValue::ensureBoolean($value);
 	}
 
 	/**

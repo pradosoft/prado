@@ -24,12 +24,12 @@ Upgrading from v4.3.3
 - Issue #1497 - `TMemCache` reads every expiration time as a number of seconds, as `ICache` defines it. In 4.3 a
   time over 30 days was passed to Memcached as a Unix timestamp, so `set($id, $value, time() + 3600)` expired at that
   moment, and 31 days in seconds expired at once. Pass the seconds until the value expires.
-- Issue #1641 - `TDbCache` stores `expire` as `BIGINT`, so an item can expire after 2038-01-19. A table created by 4.3
+- Issue #1641 - `TDbCache` creates `expire` as `BIGINT`, so an item can expire after 2038-01-19. A table created by 4.3
   or earlier has a 32-bit `INTEGER` `expire` on MySQL, PostgreSQL, SQL Server, IBM DB2, and Firebird, where a write
   expiring after that date fails. The first expired-item cleanup, or the `dbcacheflushexpired` cron task, logs a
-  warning and changes the column; the database user needs `ALTER` rights, and on DB2 `REORG`. With
-  `AutoCreateCacheTable="false"` the cleanup only logs the warning; change the column, or drop the table and let it
-  be created again:
+  warning for such a table. Set `AutoUpgradeCacheTable="true"` and the cleanup changes the column; the database user
+  needs `ALTER` rights, and on DB2 `REORG`. Otherwise change the column, or drop the table and let
+  `AutoCreateCacheTable` create it again:
   - MySQL: `ALTER TABLE pradocache MODIFY expire BIGINT`
   - PostgreSQL, Firebird: `ALTER TABLE pradocache ALTER COLUMN expire TYPE BIGINT`
   - SQL Server: `DROP INDEX IX_pradocache_expire ON pradocache`, `ALTER TABLE pradocache ALTER COLUMN expire BIGINT`,

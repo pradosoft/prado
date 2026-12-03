@@ -136,6 +136,7 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 
 		$this->assertEquals('pradocache', $this->_cache->getCacheTableName());
 		$this->assertTrue($this->_cache->getAutoCreateCacheTable());
+		$this->assertFalse($this->_cache->getAutoUpgradeCacheTable());
 		$this->assertEquals(60, $this->_cache->getFlushInterval());
 		$this->assertEquals('', $this->_cache->getConnectionString());
 		$this->assertEquals('', $this->_cache->getUsername());
@@ -1150,11 +1151,13 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 	/**
 	 * @return TDbCacheTestExpireCache a cache on a SQLite table created as in 4.3, with `expire INTEGER`.
 	 */
-	private function expireCache(): TDbCacheTestExpireCache
+	private function expireCache(bool $create = true): TDbCacheTestExpireCache
 	{
-		$pdo = new \PDO('sqlite:' . $this->_dbFile);
-		$pdo->exec('CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire INTEGER)');
-		$pdo = null;
+		if ($create) {
+			$pdo = new \PDO('sqlite:' . $this->_dbFile);
+			$pdo->exec('CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire INTEGER)');
+			$pdo = null;
+		}
 		$this->_cache = new TDbCacheTestExpireCache();
 		$this->_cache->setPrimaryCache(false);
 		$this->_cache->setConnectionString('sqlite:' . $this->_dbFile);
@@ -1183,6 +1186,7 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 		$cache = $this->expireCache();
 		$cache->is32Bit = true;
 		$cache->upgradeSql = ['CREATE TABLE expire_upgraded (x INTEGER)'];
+		$cache->setAutoUpgradeCacheTable('true');
 		$cache->init(null);
 		$cache->flushCacheExpired(true);
 		$warnings = $this->expireWarnings();
@@ -1196,19 +1200,40 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
 	}
 
-	public function testWithoutAutoCreateThe32BitExpireColumnIsOnlyLogged(): void
+	public function testByDefaultThe32BitExpireColumnIsOnlyLoggedOnce(): void
 	{
 		$cache = $this->expireCache();
 		$cache->is32Bit = true;
 		$cache->upgradeSql = ['CREATE TABLE expire_upgraded (x INTEGER)'];
-		$cache->setAutoCreateCacheTable(false);
 		$cache->init(null);
-		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+		$cache->flushCacheExpired(true);
 		$warnings = $this->expireWarnings();
 		$this->assertCount(1, $warnings);
-		$this->assertStringContainsString('an item expiring after 2038-01-19 is not stored. Change the column to BIGINT.', $warnings[0]);
-		$this->expectException(\Prado\Exceptions\TDbException::class);
-		$cache->getDbConnection()->createCommand('SELECT COUNT(*) FROM expire_upgraded')->queryScalar();
+		$this->assertStringContainsString('an item expiring after 2038-01-19 is not stored. Set AutoUpgradeCacheTable to true, or change the column to BIGINT.', $warnings[0]);
+		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+		$this->assertSame(1, $cache->checks);
+		$this->assertSame([], $this->expireWarnings());
+		$this->assertSame(0, (int) $cache->getDbConnection()->createCommand("SELECT COUNT(*) FROM sqlite_master WHERE name='expire_upgraded'")->queryScalar());
+	}
+
+	public function testALoggedTableIsChangedOnceAutoUpgradeIsTrue(): void
+	{
+		$cache = $this->expireCache();
+		$cache->is32Bit = true;
+		$cache->init(null);
+		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+		$cache->deactivateDbConnection(true);
+		$this->expireWarnings();
+
+		$cache = $this->expireCache(false);
+		$cache->is32Bit = true;
+		$cache->upgradeSql = ['CREATE TABLE expire_upgraded (x INTEGER)'];
+		$cache->setAutoUpgradeCacheTable(true);
+		$cache->init(null);
+		$this->assertTrue(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+		$this->assertStringContainsString('it is changed to BIGINT.', $this->expireWarnings()[0]);
+		$this->assertFalse(PradoUnit::invoke($cache, 'ensureExpireColumn'));
+		$this->assertSame(1, $cache->checks);
 	}
 
 	public function testAFailedExpireColumnCheckIsLoggedOnce(): void
@@ -1261,6 +1286,7 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 			'Password'             => ['setPassword', 'pw'],
 			'CacheTableName'       => ['setCacheTableName', 'othertable'],
 			'AutoCreateCacheTable' => ['setAutoCreateCacheTable', false],
+			'AutoUpgradeCacheTable' => ['setAutoUpgradeCacheTable', true],
 		];
 	}
 }
