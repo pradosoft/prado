@@ -240,7 +240,9 @@ class TCurlHttpHandler extends THttpHandler
 			throw new THttpNetworkException($transfer->getRequest(), 'httpclient_invalid_response', $this->getTargetUri($transfer->getRequest()), 'no status line');
 		}
 		[$version, $status, $reason, $headers] = $parsed;
-		if ($transfer->getDecoder() !== null) {
+		$decoder = $transfer->getDecoder();
+		if ($decoder !== null) {
+			$this->assertDecodingComplete($transfer->getRequest(), $decoder);
 			$headers = $this->renameEncodedHeaders($headers);
 		}
 		return $this->createResponse($version, $status, $reason, $headers, $transfer->getSink());

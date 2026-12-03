@@ -264,6 +264,7 @@ class TSocketHttpHandler extends THttpHandler implements IAsyncHttpHandler
 				$this->readToEnd($stream, $buffer, $emit, $deadline);
 			}
 			if ($decoder !== null) {
+				$this->assertDecodingComplete($request, $decoder);
 				$headers = $this->renameEncodedHeaders($headers);
 			}
 		}

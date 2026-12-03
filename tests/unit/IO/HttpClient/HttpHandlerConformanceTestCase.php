@@ -221,6 +221,33 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		$this->send('GET', '/gzip-invalid');
 	}
 
+	public static function provideTruncatedGzip(): array
+	{
+		return [
+			'Content-Length' => ['/gzip-truncated?length=1'],
+			'to the end of the connection' => ['/gzip-truncated?length=0'],
+		];
+	}
+
+	/**
+	 * @dataProvider provideTruncatedGzip
+	 */
+	public function testTruncatedEncodedBodyThrowsNetworkException(string $path): void
+	{
+		if (!$this->decodesContent() || !function_exists('inflate_init')) {
+			$this->markTestSkipped('The handler does not decode content.');
+		}
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', $path);
+	}
+
+	public function testEmptyEncodedBodyIsComplete(): void
+	{
+		$response = $this->send('GET', '/gzip-empty');
+		self::assertSame(200, $response->getStatusCode());
+		self::assertSame('', (string) $response->getBody());
+	}
+
 	public function testHeadKeepsTheEncodingHeaders(): void
 	{
 		$response = $this->send('HEAD', '/gzip');

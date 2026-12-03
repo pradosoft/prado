@@ -278,6 +278,20 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 	}
 
 	/**
+	 * Checks that a decoded body reached the end of its compressed stream.  An empty body
+	 * passes.
+	 * @param RequestInterface $request The request.
+	 * @param mixed $decoder The `inflate_init()` context that decoded the body.
+	 * @throws THttpNetworkException When the compressed stream was cut short.
+	 */
+	protected function assertDecodingComplete(RequestInterface $request, mixed $decoder): void
+	{
+		if (inflate_get_read_len($decoder) > 0 && inflate_get_status($decoder) !== ZLIB_STREAM_END) {
+			throw new THttpNetworkException($request, 'httpclient_response_incomplete', $this->getTargetUri($request));
+		}
+	}
+
+	/**
 	 * Moves `Content-Encoding` and `Content-Length` of a decoded response to
 	 * `X-Encoded-Content-Encoding` and `X-Encoded-Content-Length`.
 	 * @param array<string, string[]> $headers The response headers.
