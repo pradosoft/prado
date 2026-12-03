@@ -3156,7 +3156,7 @@ class TTarFileExtractor
 		$cmdPath = null;
 		$cmdFlags = null;
 		// 'which' is the Unix tool locator; on Windows use 'where' (and take only the first line).
-		$isWindows = self::isSystemWindows();
+		$isWindows = static::isSystemWindows();
 		foreach ($candidates as [$name, $flags]) {
 			if ($isWindows) {
 				$raw = (string) shell_exec('where ' . escapeshellarg($name) . ' 2>NUL');
@@ -3797,6 +3797,8 @@ class TTarFileExtractor
 	}
 
 	/**
+	 * Indicates whether the platform is Windows.  The extractor calls it through `static`,
+	 * so a subclass selects the platform's path handling and command lookup.
 	 * @return bool If the platform is Windows.
 	 */
 	protected static function isSystemWindows(): bool
@@ -3813,7 +3815,7 @@ class TTarFileExtractor
 	 */
 	protected function _translateWinPath(string $p_destPath, bool $p_remove_disk_letter = true): string
 	{
-		if (!self::isSystemWindows()) {
+		if (!static::isSystemWindows()) {
 			return $p_destPath;
 		}
 		if ($p_remove_disk_letter && ($v_position = strpos($p_destPath, ':')) !== false) {
