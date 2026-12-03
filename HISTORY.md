@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TMessage`, `TRequest`, and `TResponse` refuse a header name, method, or protocol version with a trailing line feed and a reason phrase with a control character; HTTP handlers drop such a reason phrase from a response. (belisoful)
 BUG: Issue #1497 - `TCachedHttpClient` has `MaxBodySize` (4 MiB; 0 for no limit) and returns a longer response without storing it; it read every cacheable body into memory, so a large response exhausted the memory limit. (belisoful)
 BUG: Issue #1497 - `TCachedHttpClient` stores no `206 Partial Content` response and sends a `Range` request straight to the inner client; a cached range answered a later full `GET`. (belisoful)
 BUG: Issue #1497 - `TCurlHttpHandler` and `TSocketHttpHandler` throw `THttpNetworkException` (`httpclient_response_incomplete`) for a `gzip` or `deflate` body whose compressed stream is cut short; it was returned as a complete response with part of the body. (belisoful)

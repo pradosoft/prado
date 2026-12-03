@@ -279,4 +279,11 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 		self::assertSame('abcd', $echo['body']);
 		self::assertSame('4', $echo['headers']['Content-Length']);
 	}
+
+	public function testReasonPhraseWithAControlCharacterTakesTheStandardPhrase(): void
+	{
+		$response = $this->read("HTTP/1.1 404 Not\x01Here\r\nContent-Length: 0\r\n\r\n");
+		self::assertSame(404, $response->getStatusCode());
+		self::assertSame('Not Found', $response->getReasonPhrase());
+	}
 }
