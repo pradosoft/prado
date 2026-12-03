@@ -89,6 +89,10 @@ if (!defined('PRADO_TAR_DIR_DEFAULT')) {
  *
  * In strict mode (the default) extraction is aborted if any entry would escape the
  * destination directory (Zip Slip Attack), or point a symlink or hard link outside it.
+ * Both checks resolve the symbolic links already on disk, those an earlier entry
+ * created included, so a chain of links that are each inside the destination cannot
+ * lead outside it.  Each symlink is checked again after the last entry, and a regular
+ * file replaces a symlink at its path instead of writing through it.
  * With strict mode disabled those entries are skipped and recorded via
  * {@see getSkippedFiles()}.  A manifest scan ({@see getManifest()}) always annotates
  * entries that would be skipped with a `reason` key, regardless of strict mode.
@@ -436,6 +440,15 @@ class TTarFileExtractor
 	 * @since 4.3.3
 	 */
 	public const DEFAULT_EXCEPTION_CLASS = '\Exception';
+
+	/**
+	 * The most symbolic links {@see _resolvePhysicalPath()} follows for one path, as
+	 * Linux's `MAXSYMLINKS`; a longer chain is treated as a loop.
+	 *
+	 * @var int
+	 * @since 4.4.0
+	 */
+	private const MAX_LINK_DEPTH = 40;
 
 	// =========================================================================
 	// Properties
@@ -1899,6 +1912,11 @@ class TTarFileExtractor
 
 		clearstatcache();
 
+		// Physical destination: entry directories and link targets are checked against it
+		// after the symbolic links already on disk are resolved.
+		$v_realDest = ($p_destPath !== null && $p_destPath !== '') ? $this->_resolvePhysicalPath($p_destPath) : null;
+		$v_symlinks = [];
+
 		// ------------------------------------------------------------------
 		// Main loop: read one 512-byte header at a time.
 		// ------------------------------------------------------------------
@@ -2002,6 +2020,21 @@ class TTarFileExtractor
 				}
 				$recordEntryDetail($v_header, null, self::REASON_ZIP_SLIP, self::SECURITY_ZIP_SLIP_ATTACK);
 				if (($v_header['size'] ?? 0) > 0) {
+					$this->_jumpBlock((int) ceil($v_header['size'] / 512));
+				}
+				continue;
+			}
+
+			// A symbolic link on disk, from this archive or already present, can lead a
+			// lexically safe path out of the destination.
+			$v_container = ($typeFlag === self::TYPE_DIRECTORY) ? $extractedPath : dirname($extractedPath);
+			if (!$this->_isPhysicallyInside($v_container, $v_realDest)) {
+				$message = "Zip Slip path traversal attempt detected through a symbolic link: '$extractedPath'";
+				if ($this->getStrict()) {
+					$this->_error($message);
+				}
+				$recordEntryDetail($v_header, null, self::REASON_ZIP_SLIP, self::SECURITY_ZIP_SLIP_ATTACK);
+				if (($v_header['size'] ?? 0) > 0 && !in_array($typeFlag, [self::TYPE_DIRECTORY, self::TYPE_SYMLINK, self::TYPE_HARDLINK], true)) {
 					$this->_jumpBlock((int) ceil($v_header['size'] / 512));
 				}
 				continue;
@@ -2116,7 +2149,9 @@ class TTarFileExtractor
 				}
 
 				$v_linkpath = trim($v_header['linkpath'] ?? '');
-				if (!$this->_validateLinkTarget($v_linkpath, dirname($extractedPath), $p_destPath)) {
+				$v_linkTarget = $this->_isAbsolutePath($v_linkpath) ? $v_linkpath : dirname($extractedPath) . DIRECTORY_SEPARATOR . $v_linkpath;
+				if (!$this->_validateLinkTarget($v_linkpath, dirname($extractedPath), $p_destPath)
+					|| !$this->_isPhysicallyInside($v_linkTarget, $v_realDest)) {
 					$message = "$linkType target outside extraction directory: $v_linkpath";
 					if ($this->getStrict()) {
 						$this->_error($message);
@@ -2148,12 +2183,19 @@ class TTarFileExtractor
 				if (!@$linkMethod($v_resolvedLinkpath, $extractedPath)) {
 					$this->_error('Unable to create ' . strtolower($linkType) . ": $extractedPath");
 				}
+				if ($isSymLink) {
+					$v_symlinks[$extractedPath] = $v_header;
+				}
 				$recordEntryDetail($v_header, $extractedPath);
 
 				// ---------------------------------------------------------------
 				// Write — regular file (also TYPE_CONTIGUOUS).
 				// ---------------------------------------------------------------
 			} else {
+				// Replace a symbolic link at the entry's path; writing would follow it.
+				if (@is_link($extractedPath)) {
+					@unlink($extractedPath);
+				}
 				$v_dest_file = @fopen($extractedPath, 'wb');
 				if ($v_dest_file === false) {
 					$this->_error("Error while opening {$extractedPath} in write binary mode");
@@ -2193,6 +2235,20 @@ class TTarFileExtractor
 				$recordEntryDetail($v_header, $extractedPath);
 			}
 		} // end while
+
+		// A later entry can replace a component of an earlier symlink's target, so each
+		// symlink is resolved again once every entry is in place.
+		foreach ($v_symlinks as $v_link => $v_linkHeader) {
+			if (!@is_link($v_link) || $this->_isPhysicallyInside($v_link, $v_realDest)) {
+				continue;
+			}
+			$message = 'Symlink target outside extraction directory: ' . trim($v_linkHeader['linkpath'] ?? '');
+			if ($this->getStrict()) {
+				$this->_error($message);
+			}
+			@unlink($v_link);
+			$recordEntryDetail($v_linkHeader, null, self::REASON_SYMLINK, self::SECURITY_LINKPATH_OUTSIDE_DESTINATION);
+		}
 
 		// Apply deferred directory permissions (after all files are in place).
 		if ($applyPermissions) {
@@ -2497,6 +2553,7 @@ class TTarFileExtractor
 		string $backupDir
 	): void {
 		$this->_dirCheck($destDir);
+		$realDest = $this->_resolvePhysicalPath($destDir);
 
 		$stagingDir = rtrim($stagingDir, '/\\');
 		$stagingDirLen = strlen($stagingDir);
@@ -2534,6 +2591,9 @@ class TTarFileExtractor
 			}
 			$relPath = substr($entry['extractedPath'], $stagingDirLen);
 			$destPath = $destDir . $relPath;
+			if (!$this->_isPhysicallyInside($destPath, $realDest)) {
+				$this->_error("Zip Slip path traversal attempt detected through a symbolic link: '$destPath'");
+			}
 			// Use WORKING_DIR_MODE (traversable during merge); deferred chmod applies the final mode.
 			$this->_dirCheck($destPath, self::WORKING_DIR_MODE);
 
@@ -2566,6 +2626,9 @@ class TTarFileExtractor
 			$stagingPath = $entry['extractedPath'];
 			$relPath = substr($stagingPath, $stagingDirLen);
 			$destPath = $destDir . $relPath;
+			if (!$this->_isPhysicallyInside(dirname($destPath), $realDest)) {
+				$this->_error("Zip Slip path traversal attempt detected through a symbolic link: '$destPath'");
+			}
 
 			$exists = file_exists($destPath) || is_link($destPath);
 			$shouldWrite = true;
@@ -2614,7 +2677,8 @@ class TTarFileExtractor
 				$rawLinkpath = trim($entry['linkpath'] ?? '');
 				if ($rawLinkpath !== '') {
 					$linkTargetDest = $destDir . DIRECTORY_SEPARATOR . ltrim($rawLinkpath, '/\\');
-					if (file_exists($linkTargetDest) && @link($linkTargetDest, $destPath)) {
+					if (file_exists($linkTargetDest) && $this->_isPhysicallyInside($linkTargetDest, $realDest)
+						&& @link($linkTargetDest, $destPath)) {
 						@unlink($stagingPath);  // best-effort cleanup of the staging copy
 						$moved = true;
 					}
@@ -3545,6 +3609,83 @@ class TTarFileExtractor
 			$v_linkpath = $v_dir . DIRECTORY_SEPARATOR . $v_linkpath;
 		}
 		return $this->_validatePathSecurity($v_linkpath, $p_destPath);
+	}
+
+	/**
+	 * Returns true when $path, after every symbolic link on disk is resolved, names
+	 * $realDest or a path below it.
+	 *
+	 * @param string  $path     Path to check (absolute, or relative to the working directory).
+	 * @param ?string $realDest Physical destination from {@see _resolvePhysicalPath()}; null fails every check.
+	 * @return bool
+	 * @since 4.4.0
+	 */
+	private function _isPhysicallyInside(string $path, ?string $realDest): bool
+	{
+		if ($realDest === null) {
+			return false;
+		}
+		$resolved = $this->_resolvePhysicalPath($path);
+		if ($resolved === null) {
+			return false;
+		}
+		return $resolved === $realDest || str_starts_with($resolved, rtrim($realDest, '/') . '/');
+	}
+
+	/**
+	 * Resolves $path to the physical path it names, following each symbolic link that
+	 * exists, dangling ones included.  Components below the deepest existing one are not
+	 * links, so they are joined lexically.  The result uses '/' separators.
+	 *
+	 * @param string $path  Path to resolve.
+	 * @param int    $depth Links followed so far.
+	 * @return ?string The physical path, or null for a link loop, an unreadable link,
+	 *   or a path that climbs above the root.
+	 * @since 4.4.0
+	 */
+	protected function _resolvePhysicalPath(string $path, int $depth = 0): ?string
+	{
+		if ($depth > self::MAX_LINK_DEPTH) {
+			return null;
+		}
+		$suffix = '';
+		$probe = $path;
+		while (!@file_exists($probe)) {
+			if (@is_link($probe)) {
+				$target = @readlink($probe);
+				if ($target === false) {
+					return null;
+				}
+				if (!$this->_isAbsolutePath($target)) {
+					$target = dirname($probe) . DIRECTORY_SEPARATOR . $target;
+				}
+				$resolved = $this->_resolvePhysicalPath($target, $depth + 1);
+				return $resolved === null ? null : $this->_normalizePath($resolved . $suffix);
+			}
+			$parent = dirname($probe);
+			if ($parent === $probe) {
+				return null;
+			}
+			$suffix = '/' . basename($probe) . $suffix;
+			$probe = $parent;
+		}
+		$real = @realpath($probe);
+		if ($real === false) {
+			return null;
+		}
+		return $this->_normalizePath($real . $suffix);
+	}
+
+	/**
+	 * Returns true when $path is absolute: it starts with a separator or a Windows drive letter.
+	 *
+	 * @param string $path
+	 * @return bool
+	 * @since 4.4.0
+	 */
+	private function _isAbsolutePath(string $path): bool
+	{
+		return str_starts_with($path, '/') || str_starts_with($path, '\\') || preg_match('/^[A-Za-z]:/', $path) === 1;
 	}
 
 	/**
