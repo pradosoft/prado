@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TCurlHttpHandler` sends the request path as given (`CURLOPT_PATH_AS_IS`); cURL removed its `.` and `..` segments, so it sent a request the other handlers did not. (belisoful)
 BUG: Issue #1497 - `TRestClient` refuses a path parameter of `.` or `..` with `restclient_path_param_dot_segment`; `rawurlencode()` kept it, so `users/{id}/sessions` with `id = '..'` reached `/sessions`. (belisoful)
 BUG: Issue #1497 - `TResourceUri::withHost()` throws `\InvalidArgumentException` for a host that is not an RFC 3986 host, and the constructor refuses one as unparsable; a host such as `a.test@evil.test` or `evil.test:81` passed a `getHost()` check while cURL connected elsewhere. (belisoful)
 ENH: Issue #1694 - `TReservedSpaceStream` documents that a Clip mode read at a reserved space returns `''` while `eof()` is false, so a read to the end stops at the first reserved space; `getReservedSpaceAt()` returns the reserved space at a position for the reader to seek past. (belisoful)

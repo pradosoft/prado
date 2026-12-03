@@ -23,6 +23,13 @@ if ($path === '/echo') {
 	return true;
 }
 
+// /raw/... — the request target as received, as plain text
+if (str_starts_with($path, '/raw/')) {
+	header('Content-Type: text/plain');
+	echo $_SERVER['REQUEST_URI'];
+	return true;
+}
+
 // /status/{code} — return the given status code with a small body
 if (preg_match('#^/status/(\d{3})$#', $path, $m)) {
 	$code = (int) $m[1];
