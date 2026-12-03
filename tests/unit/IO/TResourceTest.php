@@ -324,4 +324,132 @@ class TResourceTest extends \PHPUnit\Framework\TestCase
 		$r->detach();
 		proc_close($proc);
 	}
+
+	/**
+	 * Opens a process resource held without ownership, or skips the test.
+	 * @return array{0: TTestResource, 1: resource} The wrapper and the process.
+	 */
+	private function processResource(): array
+	{
+		$proc = proc_open([PHP_BINARY, '-r', 'usleep(1);'], [], $pipes);
+		if (!is_resource($proc)) {
+			self::markTestSkipped('proc_open unavailable.');
+		}
+		$r = new TTestResource();
+		$r->attachResource($proc, false);
+		return [$r, $proc];
+	}
+
+	public function testHandleOperationsOnAProcessReportNoStream()
+	{
+		[$r, $proc] = $this->processResource();
+		self::assertSame([], $r->getMetadata());
+		self::assertNull($r->getMetadata('mode'));
+		self::assertNull($r->getBlocking());
+		self::assertFalse($r->setTimeout(1));
+		self::assertFalse($r->setChunkSize(1024));
+		self::assertSame(-1, $r->setReadBuffer(0));
+		self::assertSame(-1, $r->setWriteBuffer(0));
+		self::assertNull($r->lock(LOCK_SH));
+		self::assertNull($r->unlock());
+		self::assertFalse($r->getIsLocal());
+		self::assertFalse($r->getIsTTY());
+		self::assertFalse($r->fflush());
+		$r->detach();
+		proc_close($proc);
+	}
+
+	public function testHandleOperationsOnAClosedResourceReportNoStream()
+	{
+		$r = new TTestResource();
+		self::assertFalse($r->setTimeout(1));
+		self::assertSame(-1, $r->setWriteBuffer(0));
+		self::assertFalse($r->getIsTTY());
+		self::assertFalse($r->fflush());
+		self::assertFalse($r->setBlocking(true));
+	}
+
+	public function testMetadataByKey()
+	{
+		$r = new TTestResource(TTestIOHelper::fileResource(TTestIOHelper::tempFile('', 'prado-tres'), 'rb'));
+		self::assertSame('rb', $r->getMetadata('mode'));
+		self::assertNull($r->getMetadata('no_such_key'));
+		self::assertTrue($r->getBlocking());
+		$r->closeStream();
+	}
+
+	public function testLockIsNullWithoutLockSupport()
+	{
+		$r = new TTestResource(TTestIOHelper::memoryResource());
+		self::assertNull($r->lock(LOCK_EX));
+		self::assertNull($r->unlock());
+		$r->closeStream();
+	}
+
+	public function testNonBlockingLockReportsWouldBlock()
+	{
+		$path = TTestIOHelper::tempFile('', 'prado-tres');
+		$holder = new TTestResource(TTestIOHelper::fileResource($path, 'r+b'));
+		$r = new TTestResource(TTestIOHelper::fileResource($path, 'r+b'));
+		self::assertTrue($holder->lock(LOCK_EX));
+		$wouldBlock = null;
+		self::assertFalse($r->lock(LOCK_EX, true, $wouldBlock));
+		self::assertSame(1, $wouldBlock);
+		self::assertTrue($holder->unlock());
+		self::assertTrue($r->lock(LOCK_SH, true, $wouldBlock));
+		self::assertTrue($r->unlock());
+		$holder->closeStream();
+		$r->closeStream();
+	}
+
+	public function testTimeoutOnASocketRaisesOnTimeout()
+	{
+		[$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+		$r = new TTestResource($a);
+		$log = (new TTestIOEventLog())->listenTo($r, ['onTimeout']);
+		self::assertTrue($r->setTimeout(0, 1000));
+		fread($a, 1);
+		self::assertTrue($r->getTimedOut());
+		self::assertSame([$a], $log->paramsOf('onTimeout'));
+		$r->closeStream();
+		fclose($b);
+	}
+
+	public function testWriteBufferAndTtyOnAFile()
+	{
+		$path = TTestIOHelper::tempFile('', 'prado-tres');
+		$r = new TTestResource(TTestIOHelper::fileResource($path, 'r+b'));
+		self::assertIsInt($r->setWriteBuffer(0));
+		self::assertFalse($r->getIsTTY());
+		self::assertTrue($r->fflush());
+		$r->closeStream();
+	}
+
+	public function testOnErrorRaisesTheEvent()
+	{
+		$r = new TTestResource();
+		$log = (new TTestIOEventLog())->listenTo($r, ['onError']);
+		$r->onError('read');
+		self::assertSame(['read'], $log->paramsOf('onError'));
+	}
+
+	public function testDestructorSkipsAnOwnedResourceClosedElsewhere()
+	{
+		$res = TTestIOHelper::tempResource();
+		$r = new TTestResource($res);
+		fclose($res);
+		$r->__destruct();
+		self::assertSame(0, $r->closeResourceCalls, 'A closed resource is not closed again.');
+	}
+
+	public function testReattachSameHandleKeepsItOpen()
+	{
+		$res = TTestIOHelper::tempResource();
+		$r = new TTestResource($res);
+		$r->attachResource($res, false);
+		self::assertTrue(is_resource($res));
+		self::assertSame(0, $r->closeResourceCalls);
+		self::assertFalse($r->getOwnsResource());
+		fclose($res);
+	}
 }

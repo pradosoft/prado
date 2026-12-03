@@ -314,6 +314,32 @@ class TStreamNotificationCallbackTest extends \PHPUnit\Framework\TestCase
 		self::assertEquals(404, $notification->getMessageCode());
 	}
 
+	public function testFilterStreamContextPassesANonArrayThrough()
+	{
+		$context = stream_context_create();
+		self::assertSame($context, TStreamNotificationCallback::filterStreamContext($context));
+		self::assertNull(TStreamNotificationCallback::filterStreamContext(null));
+	}
+
+	public function testFilterStreamContextWrapsACallable()
+	{
+		$closure = function ($nc, $s, $m, $mc, $t, $mb) {
+		};
+		$context = TStreamNotificationCallback::filterStreamContext($closure);
+		self::assertSame($closure, TStreamNotificationCallback::getContextNotificationCallback($context));
+	}
+
+	public function testFilterStreamContextOfOnlyEventsCreatesANotification()
+	{
+		$handler = function ($sender, $param) {
+		};
+		$context = TStreamNotificationCallback::filterStreamContext(['OnProgress' => $handler]);
+		$callback = TStreamNotificationCallback::getContextNotificationCallback($context);
+		self::assertInstanceOf(TStreamNotificationCallback::class, $callback);
+		self::assertSame($handler, $callback->onProgress[0]);
+		self::assertSame([], stream_context_get_options($context));
+	}
+
 	public function testFilterStreamContextOfOnRedirectedCreatesANotification()
 	{
 		$handler = function ($sender, $param) {
@@ -322,5 +348,19 @@ class TStreamNotificationCallbackTest extends \PHPUnit\Framework\TestCase
 		$callback = TStreamNotificationCallback::getContextNotificationCallback($context);
 		self::assertInstanceOf(TStreamNotificationCallback::class, $callback);
 		self::assertSame($handler, $callback->onRedirected[0]);
+	}
+
+	public function testInvokeOfAnUnknownCodeOnlyCallsTheCallbacks()
+	{
+		$calls = [];
+		$notification = new TStreamNotificationCallback(function (...$args) use (&$calls) {
+			$calls[] = $args;
+		});
+		$notification(99, STREAM_NOTIFY_SEVERITY_INFO, 'note', 0, 0, 0);
+		self::assertSame([[99, STREAM_NOTIFY_SEVERITY_INFO, 'note', 0, 0, 0]], $calls);
+		self::assertSame('note', $notification->getMessage());
+		self::assertSame(99, $notification->getParameter()->getNotificationCode());
+		self::assertFalse($notification->getIsCompleted());
+		self::assertFalse($notification->getIsFailure());
 	}
 }
