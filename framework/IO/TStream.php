@@ -331,7 +331,9 @@ class TStream extends TResource implements StreamInterface
 	}
 
 	/**
-	 * Returns the size of the stream in bytes.
+	 * Returns the size of the stream in bytes.  A regular file, a memory stream, and a temp
+	 * stream have a size.  A pipe, a socket, and a device have none: their `fstat()` size
+	 * is 0 whatever they hold.
 	 * @return ?int The size in bytes, or null when indeterminable.
 	 * @see StreamInterface::getSize()
 	 */
@@ -346,11 +348,22 @@ class TStream extends TResource implements StreamInterface
 			return null;
 		}
 		$stat = fstat($resource);
-		if ($stat !== false && isset($stat[7])) {
-			$this->setSizeDirect($stat[7]);
-			return $stat[7];
+		if ($stat === false || !isset($stat['size']) || !$this->isRegularFileMode($stat['mode'] ?? 0)) {
+			return null;
 		}
-		return null;
+		$this->setSizeDirect($stat['size']);
+		return $stat['size'];
+	}
+
+	/**
+	 * Indicates whether an `fstat()` mode is that of a regular file, the type whose `fstat()`
+	 * size is the byte length.
+	 * @param int $mode The `mode` of `fstat()`.
+	 * @return bool Whether the file type bits are `S_IFREG`.
+	 */
+	protected function isRegularFileMode(int $mode): bool
+	{
+		return ($mode & 0o170000) === 0o100000;
 	}
 
 	/**
@@ -661,7 +674,8 @@ class TStream extends TResource implements StreamInterface
 	 * @param string $name A registered filter name or a {@see TStreamFilter} subclass.
 	 * @param ?int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL; null uses the filter's default.
 	 * @param mixed $params Optional parameters passed to the filter.
-	 * @return mixed The {@see TStreamFilterHandle}, or false on failure.
+	 * @return mixed The {@see TStreamFilterHandle}, or false when the stream is detached or
+	 *   the filter is not attached ({@see TStreamFilter::attach()}).
 	 */
 	public function prependFilter(string $name, ?int $mode = null, mixed $params = null): mixed
 	{
@@ -670,9 +684,7 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		[$name, $mode] = $this->resolveFilter($name, $mode);
-		$filter = $params === null
-			? stream_filter_prepend($resource, $name, $mode)
-			: stream_filter_prepend($resource, $name, $mode, $params);
+		$filter = TStreamFilter::attach($resource, $name, $mode, $params, true);
 		if ($filter === false) {
 			return false;
 		}
@@ -691,7 +703,8 @@ class TStream extends TResource implements StreamInterface
 	 * @param string $name A registered filter name (e.g. 'zlib.inflate') or a {@see TStreamFilter} subclass.
 	 * @param ?int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL; null uses the filter's default.
 	 * @param mixed $params Optional parameters passed to the filter.
-	 * @return mixed The {@see TStreamFilterHandle}, or false on failure.
+	 * @return mixed The {@see TStreamFilterHandle}, or false when the stream is detached or
+	 *   the filter is not attached ({@see TStreamFilter::attach()}).
 	 */
 	public function appendFilter(string $name, ?int $mode = null, mixed $params = null): mixed
 	{
@@ -700,9 +713,7 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		[$name, $mode] = $this->resolveFilter($name, $mode);
-		$filter = $params === null
-			? stream_filter_append($resource, $name, $mode)
-			: stream_filter_append($resource, $name, $mode, $params);
+		$filter = TStreamFilter::attach($resource, $name, $mode, $params);
 		if ($filter === false) {
 			return false;
 		}

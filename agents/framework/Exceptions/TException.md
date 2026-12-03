@@ -32,7 +32,7 @@ db_query_failed=Database query failed: {0}
 cache_items_expired={0, plural, one{# item} other{# items}} expired.
 ```
 
-The constructor arguments, as strings (`getErrorArguments()`), are the `{0}`, `{1}`, … arguments. `formatErrorArgument()` converts each one with `TPropertyValue::ensureString()`; an array or an object without `__toString()` is rendered as its `get_debug_type()` name (`array`, `stdClass`). `formatErrorMessage()` formats a message defined in a file with `\MessageFormatter::formatMessage()` in the language of `getMessageFileLanguage()` (the file's `-xx` suffix, else `en`); ICU converts a string argument of a `plural`, `number`, or `date` argument. A code defined in no file, or a pattern ICU cannot parse, has its `{0}`, `{1}`, … replaced with `strtr()`.
+The constructor arguments, as strings (`getErrorArguments()`), are the `{0}`, `{1}`, … arguments. `formatErrorArgument()` converts each one with `TPropertyValue::ensureString()`; an array or an object without `__toString()` is rendered as its `get_debug_type()` name (`array`, `stdClass`), and each byte sequence that is not valid UTF-8 becomes U+FFFD (`"caf\xE9"` is `caf�`), because ICU formats no message with such an argument. `formatErrorMessage()` formats a message defined in a file with `\MessageFormatter::formatMessage()` in the language of `getMessageFileLanguage()` (the file's `-xx` suffix, else `en`); ICU converts a string argument of a `plural`, `number`, or `date` argument. A code defined in no file, or a file pattern ICU cannot format, has its `{0}`, `{1}`, … replaced with `strtr()`; the file pattern first has each doubled apostrophe reduced to one.
 
 ICU apostrophe quoting:
 

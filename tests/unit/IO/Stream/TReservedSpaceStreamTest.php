@@ -132,4 +132,90 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 		$s = $this->reserved(str_repeat('.', 20), [[8, 4]], TReservedSpaceMode::Fail);
 		self::assertSame(8, $s->write(str_repeat('A', 8)), 'A write ending exactly at the boundary does not overlap.');
 	}
+
+	// ---- Issue #1694: Clip mode at a reserved space ----
+
+	public function testGetContentsAcrossAReservedSpaceInClipMode()
+	{
+		$s = $this->reserved('0123456789ABCDEFGHIJ', [[8, 4]]);
+		self::assertSame('01234567', $s->getContents(), 'Clip stops at the first reserved space.');
+		self::assertFalse($s->eof(), 'The stream is not at its end.');
+		self::assertSame(8, $s->tell());
+		self::assertSame('', $s->read(10));
+		self::assertSame('', $s->read(10), 'Every read at the reserved space is empty.');
+		self::assertSame('01234567', (string) $s, 'A string cast is clipped the same way.');
+	}
+
+	public function testGetContentsAcrossAReservedSpaceInSkipMode()
+	{
+		$s = $this->reserved('0123456789ABCDEFGHIJ', [[8, 4]], TReservedSpaceMode::Skip);
+		self::assertSame('01234567CDEFGHIJ', $s->getContents());
+		self::assertTrue($s->eof());
+	}
+
+	public function testGetContentsAcrossAReservedSpaceInFailMode()
+	{
+		$s = $this->reserved('0123456789ABCDEFGHIJ', [[8, 4]], TReservedSpaceMode::Fail);
+		self::expectException(TIOException::class);
+		$s->getContents();
+	}
+
+	public function testClipReadInsideAReservedSpaceIsEmptyAndNotEof()
+	{
+		$s = $this->reserved('0123456789ABCDEFGHIJ', [[8, 4]]);
+		$s->seek(10);
+		self::assertSame('', $s->read(10));
+		self::assertFalse($s->eof());
+		self::assertSame(10, $s->tell(), 'The position does not move.');
+		self::assertSame(0, $s->write('xx'), 'A write inside the reserved space writes nothing.');
+	}
+
+	public function testGetReservedSpaceAt()
+	{
+		$s = $this->reserved('0123456789ABCDEFGHIJ', [[8, 4], [16, 2]]);
+		self::assertNull($s->getReservedSpaceAt(), 'Position 0 is free.');
+		self::assertNull($s->getReservedSpaceAt(7));
+		self::assertSame([8, 4], $s->getReservedSpaceAt(8));
+		self::assertSame([8, 4], $s->getReservedSpaceAt(11));
+		self::assertNull($s->getReservedSpaceAt(12), 'The end of a space is free.');
+		self::assertSame([16, 2], $s->getReservedSpaceAt(17));
+		$s->seek(9);
+		self::assertSame([8, 4], $s->getReservedSpaceAt(), 'Null asks about the current position.');
+	}
+
+	public function testClipEofLoopMakesNoProgressAtAReservedSpace()
+	{
+		$s = $this->reserved('0123456789ABCDEFGHIJ', [[8, 4]]);
+		$buffer = '';
+		$passes = 0;
+		while (!$s->eof() && $passes < 25) {
+			$buffer .= $s->read(8192);
+			$passes++;
+		}
+		self::assertSame(25, $passes, 'Only the counter ends a loop on eof() alone.');
+		self::assertSame('01234567', $buffer);
+		self::assertSame(8, $s->tell());
+	}
+
+	public function testClipReaderSeeksPastEachReservedSpace()
+	{
+		$s = $this->reserved('0123456789ABCDEFGHIJ', [[8, 4], [16, 2]]);
+		$buffer = '';
+		$passes = 0;
+		while (!$s->eof() && $passes++ < 25) {
+			$chunk = $s->read(8192);
+			if ($chunk !== '') {
+				$buffer .= $chunk;
+				continue;
+			}
+			$space = $s->getReservedSpaceAt();
+			if ($space === null) {
+				break;
+			}
+			$s->seek($space[0] + $space[1]);
+		}
+		self::assertSame('01234567CDEFIJ', $buffer, 'The reader collects every free byte.');
+		self::assertTrue($s->eof());
+		self::assertLessThan(25, $passes);
+	}
 }

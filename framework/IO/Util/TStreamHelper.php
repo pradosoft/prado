@@ -36,14 +36,18 @@ class TStreamHelper
 	/**
 	 * Reads a stream from its current position into a string, optionally size-bounded.
 	 * @param StreamInterface $stream The stream to read.
-	 * @param int $maxLength The maximum number of bytes to read, or -1 for all remaining. Default -1.
+	 * @param ?int $maxLength The maximum number of bytes to read, or null for all remaining. Default null.
+	 * @throws \InvalidArgumentException When $maxLength is negative.
 	 * @return string The bytes read.
 	 */
-	public static function copyToString(StreamInterface $stream, int $maxLength = -1): string
+	public static function copyToString(StreamInterface $stream, ?int $maxLength = null): string
 	{
+		if ($maxLength !== null && $maxLength < 0) {
+			throw new \InvalidArgumentException('copyToString length cannot be negative');
+		}
 		$buffer = '';
 		while (!$stream->eof()) {
-			$want = $maxLength === -1 ? static::CHUNK_SIZE : min(static::CHUNK_SIZE, $maxLength - strlen($buffer));
+			$want = $maxLength === null ? static::CHUNK_SIZE : min(static::CHUNK_SIZE, $maxLength - strlen($buffer));
 			if ($want <= 0) {
 				break;
 			}
@@ -62,15 +66,19 @@ class TStreamHelper
 	 * looping over short writes, so the destination never receives a torn copy.
 	 * @param StreamInterface $source The stream to read from.
 	 * @param StreamInterface $dest The stream to write to.
-	 * @param int $maxLength The maximum number of bytes to copy, or -1 for all remaining. Default -1.
+	 * @param ?int $maxLength The maximum number of bytes to copy, or null for all remaining. Default null.
+	 * @throws \InvalidArgumentException When $maxLength is negative.
 	 * @throws \RuntimeException When the destination stops accepting bytes mid-copy.
 	 * @return int The number of bytes copied.
 	 */
-	public static function copyToStream(StreamInterface $source, StreamInterface $dest, int $maxLength = -1): int
+	public static function copyToStream(StreamInterface $source, StreamInterface $dest, ?int $maxLength = null): int
 	{
+		if ($maxLength !== null && $maxLength < 0) {
+			throw new \InvalidArgumentException('copyToStream length cannot be negative');
+		}
 		$copied = 0;
 		while (!$source->eof()) {
-			$want = $maxLength === -1 ? static::CHUNK_SIZE : min(static::CHUNK_SIZE, $maxLength - $copied);
+			$want = $maxLength === null ? static::CHUNK_SIZE : min(static::CHUNK_SIZE, $maxLength - $copied);
 			if ($want <= 0) {
 				break;
 			}

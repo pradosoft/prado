@@ -3,9 +3,12 @@
 namespace Prado\Test\Unit\IO;
 
 use Prado\Exceptions\TIOException;
+use Prado\Exceptions\TPhpErrorException;
+use Prado\IO\Filter\TStreamFilter;
 use Prado\IO\TMemoryStream;
 use Prado\IO\TStream;
 use Prado\IO\TTempStream;
+use Prado\Prado;
 use Prado\Test\Unit\PradoUnit;
 use Psr\Http\Message\StreamInterface;
 use Prado\Test\Unit\Harness\IO\TTestIOEventLog;
@@ -377,6 +380,162 @@ class TStreamTest extends \PHPUnit\Framework\TestCase
 		$s = TStream::fromString('x');
 		$s->detach();
 		self::assertFalse($s->appendFilter('string.rot13'));
+	}
+
+	// ---- Issue #1693: a filter that cannot attach gives the documented false ----
+
+	/**
+	 * Runs a callback under {@see Prado::phpErrorHandler()}, which throws for a warning.
+	 * @param callable $callback The code to run.
+	 * @return mixed The callback's result.
+	 */
+	private function withThrowingErrorHandler(callable $callback): mixed
+	{
+		set_error_handler([Prado::class, 'phpErrorHandler']);
+		try {
+			return $callback();
+		} finally {
+			restore_error_handler();
+		}
+	}
+
+	public function testAppendAndPrependUnknownFilterReturnFalse()
+	{
+		$s = TStream::fromString('abc');
+		self::assertFalse($this->withThrowingErrorHandler(fn () => $s->appendFilter('no.such.filter')));
+		self::assertFalse($this->withThrowingErrorHandler(fn () => $s->prependFilter('no.such.filter')));
+		self::assertSame([], $s->getFilters(), 'No filter is tracked.');
+		self::assertSame('abc', $s->getContents(), 'The stream reads unfiltered.');
+		$s->close();
+	}
+
+	public function testAppendAndPrependFilterWithRefusedParametersReturnFalse()
+	{
+		if (!extension_loaded('zlib')) {
+			self::markTestSkipped('The zlib extension, which provides zlib.inflate, is not loaded.');
+		}
+		$s = TStream::fromString('abc');
+		self::assertFalse($this->withThrowingErrorHandler(fn () => $s->appendFilter('zlib.inflate', STREAM_FILTER_READ, ['window' => 99])));
+		self::assertFalse($this->withThrowingErrorHandler(fn () => $s->prependFilter('zlib.inflate', STREAM_FILTER_READ, ['window' => 99])));
+		self::assertSame([], $s->getFilters());
+		// PHP attaches zlib.inflate with its default window and warns; the filter is removed.
+		self::assertSame('abc', $s->getContents(), 'No filter is left on the stream.');
+		$s->close();
+
+		$resource = TTestIOHelper::memoryResource();
+		self::assertFalse($this->withThrowingErrorHandler(fn () => TStreamFilter::attach($resource, 'zlib.inflate', STREAM_FILTER_READ, ['window' => 99])));
+		self::assertFalse($this->withThrowingErrorHandler(fn () => TStreamFilter::attach($resource, 'zlib.inflate', STREAM_FILTER_READ, ['window' => 99], true)));
+		TTestIOHelper::closeAny($resource);
+	}
+
+	public function testAttachReturnsTheFilterResource()
+	{
+		$resource = TTestIOHelper::memoryResource();
+		$appended = TStreamFilter::attach($resource, 'string.rot13', STREAM_FILTER_WRITE);
+		self::assertIsResource($appended);
+		$prepended = TStreamFilter::attach($resource, 'string.toupper', STREAM_FILTER_WRITE, null, true);
+		self::assertIsResource($prepended);
+		fwrite($resource, 'abc');
+		rewind($resource);
+		self::assertSame('NOP', stream_get_contents($resource), 'The prepended filter runs first.');
+		TTestIOHelper::closeAny($resource);
+	}
+
+	public function testAttachLeavesOtherWarningsToTheErrorHandler()
+	{
+		TStreamTestWarningFilter::registerOnce();
+		$name = TStreamTestWarningFilter::getFilterName();
+		$before = set_error_handler(null);
+		restore_error_handler();
+
+		$resource = TTestIOHelper::memoryResource();
+		try {
+			$this->withThrowingErrorHandler(fn () => TStreamFilter::attach($resource, $name, STREAM_FILTER_READ));
+			self::fail('A warning the filter raises itself reaches the error handler.');
+		} catch (TPhpErrorException $e) {
+			self::assertStringContainsString('filter warning', $e->getMessage());
+		}
+		TTestIOHelper::closeAny($resource);
+
+		// Without a previous handler the warning goes to PHP, masked here by `@`.
+		$resource = TTestIOHelper::memoryResource();
+		set_error_handler(null);
+		try {
+			$filter = @TStreamFilter::attach($resource, $name, STREAM_FILTER_READ);
+		} finally {
+			restore_error_handler();
+		}
+		self::assertIsResource($filter, 'A filter that warns and succeeds is attached.');
+		TTestIOHelper::closeAny($resource);
+
+		$after = set_error_handler(null);
+		restore_error_handler();
+		self::assertSame($before, $after, 'The error handler in place before the call is restored.');
+	}
+
+	public function testAppendAndPrependFilterWhoseOnCreateFailsReturnFalse()
+	{
+		$s = TStream::fromString('abc');
+		self::assertFalse($this->withThrowingErrorHandler(fn () => $s->appendFilter(TStreamTestRefusingFilter::class)));
+		self::assertFalse($this->withThrowingErrorHandler(fn () => $s->prependFilter(TStreamTestRefusingFilter::class)));
+		self::assertSame([], $s->getFilters());
+		self::assertSame('abc', $s->getContents());
+		$s->close();
+	}
+
+	public function testStreamFilterAppendAndPrependToAResourceReturnFalseForAnUnknownFilter()
+	{
+		$resource = TTestIOHelper::memoryResource();
+		self::assertFalse($this->withThrowingErrorHandler(fn () => TStreamFilter::append($resource, 'no.such.filter', STREAM_FILTER_READ)));
+		self::assertFalse($this->withThrowingErrorHandler(fn () => TStreamFilter::prepend($resource, 'no.such.filter', STREAM_FILTER_READ)));
+		self::assertFalse($this->withThrowingErrorHandler(fn () => TStreamTestRefusingFilter::append($resource)));
+		TTestIOHelper::closeAny($resource);
+	}
+
+	// ---- Issue #1692: only a regular file, memory, or temp stream has a size ----
+
+	public function testGetSizeOfAPipeIsNull()
+	{
+		$pipe = TTestIOHelper::pipeResource('0123456789ABCDEF');
+		$s = TStream::fromResource($pipe, false);
+		self::assertNull($s->getSize(), 'fstat() reports 0 for a pipe; the size is unknown.');
+		self::assertSame('0123', $s->read(4));
+		self::assertNull($s->getSize());
+		self::assertSame('456789ABCDEF', $s->getContents());
+		self::assertNull($s->getSize());
+		$s->close();
+		TTestIOHelper::closeAny($pipe);
+	}
+
+	public function testGetSizeOfASocketIsNull()
+	{
+		$pair = @stream_socket_pair(DIRECTORY_SEPARATOR === '\\' ? STREAM_PF_INET : STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+		if ($pair === false) {
+			self::markTestSkipped('stream_socket_pair() is not available.');
+		}
+		fwrite($pair[1], 'hello');
+		$s = TStream::fromResource($pair[0], false);
+		self::assertNull($s->getSize());
+		$s->close();
+		fclose($pair[0]);
+		fclose($pair[1]);
+	}
+
+	public function testGetSizeOfFileMemoryAndTempStreams()
+	{
+		$file = TStream::fromFile(TTestIOHelper::tempFile('0123456789'));
+		self::assertSame(10, $file->getSize());
+		$file->close();
+
+		$memory = TStream::fromString('01234');
+		self::assertSame(5, $memory->getSize());
+		$memory->close();
+
+		$temp = TStream::fromTemp(4);
+		self::assertSame(0, $temp->getSize());
+		$temp->write('0123456789');
+		self::assertSame(10, $temp->getSize(), 'A temp stream spilled to a file keeps its size.');
+		$temp->close();
 	}
 
 	public function testRemoveFilterOnDetachedReturnsFalse()
@@ -762,6 +921,49 @@ class TStreamTestUpcaseFilter extends \Prado\IO\Filter\TStreamFilter
 	protected function convert(object $bucket, bool $closing): int
 	{
 		$bucket->data = strtoupper($bucket->data);
+		return PSFS_PASS_ON;
+	}
+}
+
+/**
+ * A filter whose {@see onCreate()} fails, so PHP cannot attach it.
+ */
+class TStreamTestRefusingFilter extends \Prado\IO\Filter\TStreamFilter
+{
+	public static function getFilterName(): string
+	{
+		return 'prado.test.stream.refusing';
+	}
+
+	public function onCreate(): bool
+	{
+		return false;
+	}
+
+	protected function convert(object $bucket, bool $closing): int
+	{
+		return PSFS_PASS_ON;
+	}
+}
+
+/**
+ * A filter whose {@see onCreate()} raises a warning of its own and succeeds.
+ */
+class TStreamTestWarningFilter extends \Prado\IO\Filter\TStreamFilter
+{
+	public static function getFilterName(): string
+	{
+		return 'prado.test.stream.warning';
+	}
+
+	public function onCreate(): bool
+	{
+		trigger_error('filter warning', E_USER_WARNING);
+		return true;
+	}
+
+	protected function convert(object $bucket, bool $closing): int
+	{
 		return PSFS_PASS_ON;
 	}
 }

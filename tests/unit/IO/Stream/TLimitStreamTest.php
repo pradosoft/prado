@@ -2,11 +2,19 @@
 
 namespace Prado\Test\Unit\IO\Stream;
 
+use Prado\IO\Stream\TBufferStream;
 use Prado\IO\Stream\TLimitStream;
+use Prado\IO\Stream\TNoSeekStream;
 use Prado\IO\TStream;
+use Prado\Test\Unit\Harness\IO\TTestIOHelper;
 
 class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 {
+	protected function tearDown(): void
+	{
+		TTestIOHelper::removeTempFiles();
+	}
+
 	private function whole(): TStream
 	{
 		return TStream::fromString('HEADER<payload>TRAILER');
@@ -26,7 +34,7 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 
 	public function testGetSizeUnlimitedIsRemainder()
 	{
-		$body = new TLimitStream($this->whole(), -1, 6);
+		$body = new TLimitStream($this->whole(), null, 6);
 		self::assertSame(strlen('HEADER<payload>TRAILER') - 6, $body->getSize());
 	}
 
@@ -99,5 +107,128 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 		$body = new TLimitStream($this->whole(), 9, 6);
 		self::expectException(\RuntimeException::class);
 		$body->seek(1, 99);
+	}
+
+	// ---- Issue #1689: the constructor positions the inner stream for every offset ----
+
+	public function testWindowAtOffsetZeroOverAMovedSeekableStreamReadsFromZero()
+	{
+		$s = TStream::fromString('0123456789ABCDEF');
+		$s->seek(7);
+		$w = new TLimitStream($s, 5, 0);
+		self::assertSame(0, $w->tell(), 'The window starts at its offset, not at the inner position.');
+		self::assertFalse($w->eof());
+		self::assertSame('01234', $w->getContents());
+		self::assertTrue($w->eof());
+	}
+
+	public function testDefaultWindowStartsAtZeroOfAMovedSeekableStream()
+	{
+		$s = TStream::fromString('0123456789ABCDEF');
+		$s->seek(7);
+		$w = new TLimitStream($s);
+		self::assertSame(0, $w->tell());
+		self::assertSame('0123456789ABCDEF', $w->getContents());
+	}
+
+	public function testWindowFromTheCurrentPositionPassesTell()
+	{
+		$s = TStream::fromString('0123456789ABCDEF');
+		$s->seek(7);
+		$w = new TLimitStream($s, 5, $s->tell());
+		self::assertSame(0, $w->tell());
+		self::assertSame('789AB', $w->getContents());
+	}
+
+	public function testNonSeekableSourceIsSkippedToTheAbsoluteOffset()
+	{
+		$p = new TNoSeekStream(TStream::fromString('0123456789ABCDEF'));
+		$p->read(3);
+		$w = new TLimitStream($p, 5, 6);
+		self::assertSame(0, $w->tell(), 'The bytes discarded are counted from the inner position.');
+		self::assertSame('6789A', $w->getContents());
+		self::assertTrue($w->eof());
+	}
+
+	public function testNonSeekablePipeIsSkippedToTheAbsoluteOffset()
+	{
+		$pipe = TTestIOHelper::pipeResource('0123456789ABCDEF');
+		$p = TStream::fromResource($pipe, false);
+		self::assertSame('012', $p->read(3));
+		$w = new TLimitStream($p, 5, 6);
+		self::assertSame(0, $w->tell());
+		self::assertSame('6789A', $w->getContents());
+		$p->close();
+		TTestIOHelper::closeAny($pipe);
+	}
+
+	public function testNonSeekableSourceSkipsMoreThanAChunk()
+	{
+		$offset = 2 * TLimitStream::CHUNK_SIZE + 5;
+		$p = new TNoSeekStream(TStream::fromString(str_repeat('.', $offset) . 'tail'));
+		$w = new TLimitStream($p, null, $offset);
+		self::assertSame(0, $w->tell());
+		self::assertSame('tail', $w->getContents());
+	}
+
+	public function testNonSeekableSourceAtTheOffsetIsLeftInPlace()
+	{
+		$p = new TNoSeekStream(TStream::fromString('0123456789ABCDEF'));
+		$p->read(6);
+		$w = new TLimitStream($p, 5, 6);
+		self::assertSame(0, $w->tell());
+		self::assertSame('6789A', $w->getContents());
+	}
+
+	public function testNonSeekableSourcePastTheOffsetThrows()
+	{
+		$p = new TNoSeekStream(TStream::fromString('0123456789ABCDEF'));
+		$p->read(8);
+		self::expectException(\RuntimeException::class);
+		self::expectExceptionMessage('offset 6');
+		new TLimitStream($p, 5, 6);
+	}
+
+	public function testNonSeekableSourceShorterThanTheOffsetIsAnEmptyWindow()
+	{
+		$p = new TNoSeekStream(TStream::fromString('0123'));
+		$w = new TLimitStream($p, 5, 6);
+		self::assertSame('', $w->getContents());
+		self::assertTrue($w->eof());
+	}
+
+	public function testSourceWithoutAPositionThrows()
+	{
+		self::expectException(\RuntimeException::class);
+		new TLimitStream(new TBufferStream(), 5);
+	}
+
+	// ---- Issue #1690: null is the remainder, a negative limit or offset throws ----
+
+	public function testNullLimitIsTheRemainder()
+	{
+		$body = new TLimitStream($this->whole(), null, 15);
+		self::assertSame('TRAILER', $body->getContents());
+		self::assertTrue($body->eof());
+	}
+
+	public function testZeroLimitIsAnEmptyWindow()
+	{
+		$body = new TLimitStream($this->whole(), 0, 6);
+		self::assertSame(0, $body->getSize());
+		self::assertTrue($body->eof());
+		self::assertSame('', $body->read(10));
+	}
+
+	public function testNegativeLimitThrows()
+	{
+		self::expectException(\InvalidArgumentException::class);
+		new TLimitStream($this->whole(), -1);
+	}
+
+	public function testNegativeOffsetThrows()
+	{
+		self::expectException(\InvalidArgumentException::class);
+		new TLimitStream($this->whole(), 5, -1);
 	}
 }

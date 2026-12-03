@@ -3,6 +3,9 @@
 namespace Prado\Test\Unit\IO\Stream;
 
 use Prado\IO\Stream\TCachingStream;
+use Prado\IO\Stream\TStreamDecorator;
+use Prado\IO\TStream;
+use Prado\Test\Unit\Harness\IO\TTestIOHelper;
 use Psr\Http\Message\StreamInterface;
 
 /**
@@ -99,6 +102,30 @@ class TNonSeekableSource implements StreamInterface
 
 class TCachingStreamTest extends \PHPUnit\Framework\TestCase
 {
+	protected function tearDown(): void
+	{
+		TTestIOHelper::removeTempFiles();
+	}
+
+	/**
+	 * @param string $data The bytes of the source.
+	 * @return TCachingStream A cache over a non-seekable source that does not know its size.
+	 */
+	private function cachingUnknownSize(string $data = '0123456789ABCDEF'): TCachingStream
+	{
+		return new TCachingStream(new class (TStream::fromString($data)) extends TStreamDecorator {
+			public function getSize(): ?int
+			{
+				return null;
+			}
+
+			public function isSeekable(): bool
+			{
+				return false;
+			}
+		});
+	}
+
 	private function caching(string $data = 'abcdefghij'): TCachingStream
 	{
 		return new TCachingStream(new TNonSeekableSource($data));
@@ -184,5 +211,64 @@ class TCachingStreamTest extends \PHPUnit\Framework\TestCase
 	{
 		$s = $this->caching('abcdefghij');
 		self::assertSame(10, $s->getSize());
+	}
+
+	// ---- Issue #1692: getSize() reports a size only when it is known ----
+
+	public function testGetSizeIsNullUntilASourceOfUnknownSizeEnds()
+	{
+		$c = $this->cachingUnknownSize();
+		self::assertNull($c->getSize(), 'Nothing is known before a read.');
+		self::assertSame(0, $c->getCachedSize());
+		self::assertSame('0123', $c->read(4));
+		self::assertNull($c->getSize(), 'A partial read does not give the size.');
+		self::assertSame(4, $c->getCachedSize());
+		self::assertSame('456789ABCDEF', $c->getContents());
+		self::assertSame(16, $c->getSize(), 'The source has ended, so the cache holds it all.');
+		self::assertSame(16, $c->getCachedSize());
+		$c->rewind();
+		self::assertSame(16, $c->getSize(), 'The size stays known after a seek back.');
+	}
+
+	public function testGetSizeIsKnownAfterASeekToTheEndOfASourceOfUnknownSize()
+	{
+		$c = $this->cachingUnknownSize();
+		$c->seek(0, SEEK_END);
+		self::assertSame(16, $c->tell());
+		self::assertSame(16, $c->getSize());
+	}
+
+	public function testGetSizeOfAnEmptySourceOfUnknownSize()
+	{
+		$c = $this->cachingUnknownSize('');
+		self::assertNull($c->getSize());
+		self::assertSame('', $c->getContents());
+		self::assertSame(0, $c->getSize());
+	}
+
+	public function testGetSizeIsTheSourceSizeThroughout()
+	{
+		$c = $this->caching('abcdefghij');
+		self::assertSame(10, $c->getSize());
+		self::assertSame(0, $c->getCachedSize());
+		$c->read(4);
+		self::assertSame(10, $c->getSize());
+		self::assertSame(4, $c->getCachedSize());
+		$c->getContents();
+		self::assertSame(10, $c->getSize());
+		self::assertSame(10, $c->getCachedSize());
+	}
+
+	public function testGetSizeOverAPipeIsNullUntilThePipeEnds()
+	{
+		$pipe = TTestIOHelper::pipeResource('0123456789ABCDEF');
+		$c = new TCachingStream(TStream::fromResource($pipe, false));
+		self::assertNull($c->getSize());
+		self::assertSame('0123', $c->read(4));
+		self::assertNull($c->getSize());
+		self::assertSame('456789ABCDEF', $c->getContents());
+		self::assertSame(16, $c->getSize());
+		$c->close();
+		TTestIOHelper::closeAny($pipe);
 	}
 }
