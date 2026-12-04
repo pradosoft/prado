@@ -2254,13 +2254,14 @@ class TTarFileExtractor
 				}
 
 				$n = (int) floor($v_header['size'] / 512);
+				// A truncated archive reads short; the size check below reports it.
 				for ($i = 0; $i < $n; $i++) {
 					$v_content = $this->_readBlock();
-					fwrite($v_dest_file, $v_content, 512);
+					fwrite($v_dest_file, (string) $v_content, 512);
 				}
 				if (($v_header['size'] % 512) !== 0) {
 					$v_content = $this->_readBlock();
-					fwrite($v_dest_file, $v_content, ($v_header['size'] % 512));
+					fwrite($v_dest_file, (string) $v_content, ($v_header['size'] % 512));
 				}
 				@fclose($v_dest_file);
 

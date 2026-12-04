@@ -523,6 +523,28 @@ class TTarFileExtractorFailureTest extends TestCase
 		$this->assertSame('Invalid block size : 88', $this->extractError(new TTarFileExtractor($this->tarFile)));
 	}
 
+	public static function truncatedDataProvider(): array
+	{
+		return ['at a block' => [1024, 512], 'inside a block' => [1212, 700]];
+	}
+
+	/**
+	 * @dataProvider truncatedDataProvider
+	 */
+	public function testTruncatedFileDataIsRefused(int $length, int $written)
+	{
+		file_put_contents($this->tarFile, substr(TarTestHelper::entry('big.txt', str_repeat('x', 1500)), 0, $length));
+		foreach ([false, true] as $atomic) {
+			$extractor = new TTarFileExtractor($this->tarFile);
+			$extractor->setAtomic($atomic);
+			$this->assertMatchesRegularExpression(
+				'/^Extracted file .*big\.txt has incorrect size ' . $written . ' \(1500 expected\)\. Archive may be corrupted\.$/',
+				$this->extractError($extractor)
+			);
+			$this->assertSame([], $this->listDir($this->dest));
+		}
+	}
+
 	public function testEmptyTypeflagIsARegularFile()
 	{
 		$extractor = $this->extractor([TarTestHelper::entry('a.txt', 'A', "\x00")]);
