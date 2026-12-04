@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Process;
 
+use Prado\Test\Unit\PradoUnit;
 use Prado\IO\Process\TPipeStream;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Process\TProcess;
@@ -470,4 +471,11 @@ class TProcessTest extends \PHPUnit\Framework\TestCase
 class TCustomProcess extends TProcess
 {
 	public const DEFAULT_STDOUT = ['file', '/dev/null', 'w'];
+
+	public function testAnEmptyFilePathIsNotTheWorkingDirectory()
+	{
+		$normalize = fn (int $fd, mixed $spec) => PradoUnit::invoke(TProcess::class, 'normalizeDescriptor', $fd, $spec);
+		self::assertSame(['file', '', 'w'], $normalize(1, ['file']), 'A file spec without a path stays empty.');
+		self::assertSame(['file', '', 'w'], $normalize(1, ''), 'An empty path stays empty.');
+	}
 }
