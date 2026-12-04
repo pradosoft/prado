@@ -179,4 +179,74 @@ class TTarFileExtractorLimitsTest extends TestCase
 		}
 		$this->assertSame(['.', '..'], scandir($this->dest), 'Nothing is extracted.');
 	}
+
+	/**
+	 * A GNU long-name ('L') or long-link ('K') header block carrying $data.
+	 */
+	private function longBlock(string $type, string $data): string
+	{
+		$data .= "\x00";
+		return TarTestHelper::header('././@LongLink', strlen($data), $type, '', 0, 0, 0, 0, '', '')
+			. str_pad($data, (int) ceil(strlen($data) / 512) * 512, "\x00");
+	}
+
+	public static function longNameAndLinkProvider(): array
+	{
+		$target = str_repeat('t', 130) . '.txt';
+		return [
+			'symlink, long link first' => ['2', '../' . $target, ['K', 'L']],
+			'symlink, long name first' => ['2', '../' . $target, ['L', 'K']],
+			'hard link, long link first' => ['1', $target, ['K', 'L']],
+			'hard link, long name first' => ['1', $target, ['L', 'K']],
+		];
+	}
+
+	/**
+	 * @dataProvider longNameAndLinkProvider
+	 */
+	public function testLongNameAndLongLinkApplyToOneEntry(string $typeflag, string $link, array $order): void
+	{
+		$target = str_repeat('t', 130) . '.txt';
+		$name = str_repeat('n', 120) . '/lnk';
+		$blocks = [$this->longBlock('L', $target), TarTestHelper::entry(substr($target, 0, 100), 'T')];
+		foreach ($order as $type) {
+			$blocks[] = $this->longBlock($type, $type === 'L' ? $name : $link);
+		}
+		$blocks[] = TarTestHelper::entry(substr($name, 0, 100), '', $typeflag, substr($link, 0, 100));
+
+		$extractor = $this->writeTar($blocks);
+		$this->assertEqualsCanonicalizing([$target, $name], array_keys($extractor->getManifest()));
+		$this->assertSame((int) $typeflag, $extractor->getManifestTypeFlag($name));
+		$this->assertSame($link, $extractor->getManifestTarLink($name));
+		$this->assertTrue($extractor->getManifestIsSafe($name));
+
+		if ($typeflag === '2' && DIRECTORY_SEPARATOR === '\\') {
+			return;	// Symlink creation requires elevated privileges on Windows.
+		}
+		$extractor = $this->writeTar($blocks);
+		$this->assertTrue($extractor->extract($this->dest));
+		$this->assertSame(['.', '..', str_repeat('n', 120), $target], scandir($this->dest));
+		$this->assertSame($typeflag === '2', is_link($this->dest . '/' . $name));
+		$this->assertSame('T', file_get_contents($this->dest . '/' . $name));
+	}
+
+	public function testLongLinkAfterALongNameIsLimited(): void
+	{
+		$extractor = $this->writeTar([
+			$this->longBlock('L', str_repeat('n', 120)),
+			TarTestHelper::header('././@LongLink', TTarFileExtractor::MAX_LONG_NAME_LENGTH + 1, 'K', '', 0, 0, 0, 0, '', ''),
+			TarTestHelper::entry('lnk', '', '2', 'a.txt'),
+		]);
+		$this->expectException(\Exception::class);
+		$this->expectExceptionMessage('exceeds the limit of ' . TTarFileExtractor::MAX_LONG_NAME_LENGTH);
+		$extractor->getManifest();
+	}
+
+	public function testLongNameAndLongLinkWithoutAFollowingEntryAreRefused(): void
+	{
+		$extractor = $this->writeTar([$this->longBlock('K', str_repeat('t', 130)), $this->longBlock('L', str_repeat('n', 120))]);
+		$this->expectException(\Exception::class);
+		$this->expectExceptionMessage('No entry follows the GNU long name');
+		$extractor->getManifest();
+	}
 }

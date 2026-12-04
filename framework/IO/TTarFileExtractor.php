@@ -173,7 +173,7 @@ class TTarFileExtractor
 
 	/**
 	 * @var int GNU long-filepath extension (typeflag 'L', ASCII 76).
-	 * Used internally by {@see _readLongHeader()} — not a real file entry.
+	 * Used internally by {@see processLongHeader()} — not a real file entry.
 	 * @since 4.3.3
 	 */
 	public const TYPE_GNU_LONG_NAME = 76;   // ord('L')
@@ -3490,84 +3490,111 @@ class TTarFileExtractor
 	}
 
 	/**
-	 * Reads a GNU long-name ('L') or long-link ('K') data block, then reads the
-	 * following real entry header and stores the long name in $v_header[$field].
-	 * An archive that ends, or reaches its end-of-archive blocks, before that entry
-	 * is refused, as is an empty long name.  An empty long link leaves a link
-	 * without a target.
+	 * Reads the data block of the GNU long-name ('L') or long-link ('K') header in
+	 * $v_header and returns it without its trailing NUL bytes.
 	 *
-	 * @param array  &$v_header
-	 * @param string $field     'filepath' or 'linkpath'.
+	 * @param array $v_header Parsed long header.
+	 * @throws \Exception When the declared size exceeds {@see MAX_LONG_NAME_LENGTH}.
+	 * @return string The long name or long link target.
+	 * @since 4.4.0
 	 */
-	private function _readLongHeader(array &$v_header, string $field): void
+	private function _readLongData(array $v_header): string
 	{
 		if ($v_header['size'] > self::MAX_LONG_NAME_LENGTH) {
 			$this->_error('GNU long name of ' . $v_header['size'] . ' bytes exceeds the limit of ' . self::MAX_LONG_NAME_LENGTH . ' bytes');
 		}
 		$v_data = '';
-		$n = (int) floor($v_header['size'] / 512);
+		$n = (int) ceil($v_header['size'] / 512);
 		for ($i = 0; $i < $n; $i++) {
 			$v_data .= $this->_readBlock();
 		}
-		if (($v_header['size'] % 512) !== 0) {
-			$v_data .= $this->_readBlock();
-		}
-
-		$v_binary_data = $this->_readBlock();
-		if (is_string($v_binary_data)) {
-			$this->_readHeader($v_binary_data, $v_header);
-		}
-		if (!is_string($v_binary_data) || $v_header['filepath'] === '') {
-			$this->_error('No entry follows the GNU long name');
-		}
-
-		$tarfile = rtrim($v_data, "\x00");
-
-		if ($field === 'filepath') {
-			if ($tarfile === '') {
-				$this->_error('The GNU long name is empty');
-			}
-			$tarpath_norm = $this->_normalizePath($tarfile) ?? $tarfile;
-			$filepath_norm = $this->_toSystemSpecificPath($tarpath_norm);
-			//	$filepath_norm doesn't need the trailing DIRECTORY_SEPARATOR.
-			if ($v_header['typeflag'] === self::TYPE_DIRECTORY) {	// But add it here
-				$tarpath_norm .= '/';
-			}
-			$v_header['tarpath'] = $tarfile;
-			$v_header['tarpath_norm'] = $tarpath_norm;
-			$v_header['filesafe'] = $this->_isRelativePathSafe($tarpath_norm);
-			$v_header['filepath'] = $this->_toSystemSpecificPath($tarfile);
-			$v_header['filepath_norm'] = $filepath_norm;
-			$v_header['filename'] = basename($filepath_norm);
-		} else {
-			$tarlink_norm = $this->_normalizePath($tarfile) ?? $tarfile;
-			$linkpath_norm = $this->_toSystemSpecificPath($tarlink_norm);
-			$v_header['tarlink'] = $tarfile;
-			$v_header['tarlink_norm'] = strlen($tarfile) ? $tarlink_norm : '';
-			$v_header['linksafe'] = $this->_isRelativePathSafe($tarlink_norm);
-			$v_header['linkpath'] = $this->_toSystemSpecificPath($tarfile);
-			$v_header['linkpath_norm'] = strlen($tarfile) ? $linkpath_norm : '';
-			$v_header['linkname'] = basename($linkpath_norm);
-		}
+		return rtrim($v_data, "\x00");
 	}
 
 	/**
-	 * Handles GNU long-name ('L') and long-link ('K') extension headers.
-	 * Mutates $v_header in place.  A read error throws.  A subclass returns true to
-	 * stop reading the archive.
+	 * Stores the GNU long name $tarfile as the entry path of $v_header.  An empty long
+	 * name is refused.
 	 *
-	 * @param array &$v_header
+	 * @param array  &$v_header Entry header that the long name applies to.
+	 * @param string $tarfile   Long name from the 'L' data block.
+	 * @since 4.4.0
+	 */
+	private function _applyLongName(array &$v_header, string $tarfile): void
+	{
+		if ($tarfile === '') {
+			$this->_error('The GNU long name is empty');
+		}
+		$tarpath_norm = $this->_normalizePath($tarfile) ?? $tarfile;
+		$filepath_norm = $this->_toSystemSpecificPath($tarpath_norm);
+		//	$filepath_norm doesn't need the trailing DIRECTORY_SEPARATOR.
+		if ($v_header['typeflag'] === self::TYPE_DIRECTORY) {	// But add it here
+			$tarpath_norm .= '/';
+		}
+		$v_header['tarpath'] = $tarfile;
+		$v_header['tarpath_norm'] = $tarpath_norm;
+		$v_header['filesafe'] = $this->_isRelativePathSafe($tarpath_norm);
+		$v_header['filepath'] = $this->_toSystemSpecificPath($tarfile);
+		$v_header['filepath_norm'] = $filepath_norm;
+		$v_header['filename'] = basename($filepath_norm);
+	}
+
+	/**
+	 * Stores the GNU long link $tarfile as the link target of $v_header.  An empty
+	 * long link leaves a link without a target.
+	 *
+	 * @param array  &$v_header Entry header that the long link applies to.
+	 * @param string $tarfile   Link target from the 'K' data block.
+	 * @since 4.4.0
+	 */
+	private function _applyLongLink(array &$v_header, string $tarfile): void
+	{
+		$tarlink_norm = $this->_normalizePath($tarfile) ?? $tarfile;
+		$linkpath_norm = $this->_toSystemSpecificPath($tarlink_norm);
+		$v_header['tarlink'] = $tarfile;
+		$v_header['tarlink_norm'] = strlen($tarfile) ? $tarlink_norm : '';
+		$v_header['linksafe'] = $this->_isRelativePathSafe($tarlink_norm);
+		$v_header['linkpath'] = $this->_toSystemSpecificPath($tarfile);
+		$v_header['linkpath_norm'] = strlen($tarfile) ? $linkpath_norm : '';
+		$v_header['linkname'] = basename($linkpath_norm);
+	}
+
+	/**
+	 * Handles GNU long-name ('L') and long-link ('K') extension headers.  The headers
+	 * before an entry are read in any order, then the next header is read into
+	 * $v_header and given the long name and long link.  GNU tar writes both for a link
+	 * whose name and target exceed 100 bytes.  A repeated header replaces the earlier
+	 * one.  An archive that ends, or reaches its end-of-archive blocks, before the
+	 * entry is refused, as is an empty long name.  An empty long link leaves a link
+	 * without a target.  A read error throws.  A subclass returns true to stop reading
+	 * the archive.
+	 *
+	 * @param array &$v_header Header just read; receives the entry the long headers describe.
 	 * @return bool True to stop reading the archive; false to continue.
 	 * @since 4.3.3
 	 */
 	protected function processLongHeader(array &$v_header): bool
 	{
-		$typeFlag = $v_header['typeflag'];
-
-		if ($typeFlag === self::TYPE_GNU_LONG_NAME) {
-			$this->_readLongHeader($v_header, 'filepath');
-		} elseif ($typeFlag === self::TYPE_GNU_LONG_LINK) {
-			$this->_readLongHeader($v_header, 'linkpath');
+		$longName = null;
+		$longLink = null;
+		while (in_array($v_header['typeflag'], [self::TYPE_GNU_LONG_NAME, self::TYPE_GNU_LONG_LINK], true)) {
+			if ($v_header['typeflag'] === self::TYPE_GNU_LONG_NAME) {
+				$longName = $this->_readLongData($v_header);
+			} else {
+				$longLink = $this->_readLongData($v_header);
+			}
+			$v_binary_data = $this->_readBlock();
+			if (is_string($v_binary_data)) {
+				$this->_readHeader($v_binary_data, $v_header);
+			}
+			if (!is_string($v_binary_data) || $v_header['filepath'] === '') {
+				$this->_error('No entry follows the GNU long name');
+			}
+		}
+		if ($longName !== null) {
+			$this->_applyLongName($v_header, $longName);
+		}
+		if ($longLink !== null) {
+			$this->_applyLongLink($v_header, $longLink);
 		}
 
 		return false;

@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1720 - `TTarFileExtractor` applies a GNU long name and long link that precede one entry, in either order, to that entry; the first was applied to the second header, which was listed as an entry. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` reports a header whose checksum field is not octal as an invalid checksum; it threw `TPhpErrorException` for a deprecation. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` removes the backup of a directory that a file entry replaces; the backup directory was left in the destination. (belisoful)
 BUG: Issue #1497 - A failed `TTarFileExtractor` extraction restores the original of a file the archive writes twice; it restored the archive's first version. (belisoful)

@@ -125,7 +125,7 @@ Protected methods that a subclass or test double overrides:
 | `_staging_directory(string)` / `_staging_dir_name(string)` | Staging beside the destination |
 | `_backup_dir_name()` / `_backup_filename(string)` | Unique backup directory, SHA-1 backup names |
 | `_onStagingReady(string, array)` | No-op between the atomic phases |
-| `processLongHeader(array &)` | Reads `L`/`K` entries; true stops the reading and `extract()` returns false |
+| `processLongHeader(array &)` | Reads the `L`/`K` headers before an entry and applies them to it; true stops the reading and `extract()` returns false |
 | `_dirCheck(string, ?int)` | Creates missing parents; false stops the extraction |
 
 ## Manifest Inspection (@since 4.3.3)
@@ -169,6 +169,7 @@ $skipped = $extractor->getSkippedFiles();  // entries not extracted
 - **Link bases differ** — a symlink target is relative to the link's directory; a hard link name is another archive member, relative to the archive root (as tar stores it).
 - **Symlinks keep their own metadata** — `touch()` and `chmod()` follow links, so the file-mode, mtime, and deferred directory-mode passes skip symlinks; a link entry's mode and mtime are not applied to its target.
 - **Long names are capped** — a GNU long name (`L`) or long link (`K`) above `MAX_LONG_NAME_LENGTH` (65536 bytes) throws before its data is read; the data is buffered in memory. An empty long name, or one that no entry follows, throws. An empty long link leaves a link without a target, which the link check refuses.
+- **Long names combine** — an `L` and a `K` header before one entry, in either order, both apply to it; GNU tar writes the pair for a link whose name and target exceed 100 bytes. A repeated header of one type replaces the earlier one.
 - **Dangling links exist** — a symbolic link at an entry's path counts as an existing entry even when its target is missing; the conflict mode applies and the entry replaces the link, since `symlink()` would follow it.
 - **Names above the root** — an entry name or link target that climbs above the root (`/../evil`) keeps its raw form in the manifest and is unsafe.
 - **Corrupt archives throw** — a short block reports `Invalid block size`, a corrupt header `Invalid checksum`, and a file cut short `has incorrect size`.
