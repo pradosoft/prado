@@ -219,6 +219,32 @@ class TTarFileExtractorFailureTest extends TestCase
 		}
 	}
 
+	/**
+	 * @dataProvider modeProvider
+	 */
+	public function testRepeatedSymlinkReplacesADanglingOne(bool $atomic)
+	{
+		$extractor = $this->extractor([
+			TarTestHelper::entry('b.txt', 'B'),
+			TarTestHelper::entry('lnk', '', '2', 'missing'),
+			TarTestHelper::entry('lnk', '', '2', 'b.txt'),
+		], $atomic);
+		$this->assertTrue($extractor->extract($this->dest));
+		$this->assertSame('b.txt', readlink($this->dest . '/lnk'));
+		$this->assertSame(['b.txt', 'lnk'], $this->listDir($this->dest));
+	}
+
+	public function testSymlinkOverADanglingSymlinkFollowsTheConflictMode()
+	{
+		symlink('missing', $this->dest . '/lnk');
+		$extractor = $this->extractor([TarTestHelper::entry('b.txt', 'B'), TarTestHelper::entry('lnk', '', '2', 'b.txt')]);
+		$extractor->setConflictMode(TTarFileExtractor::CONFLICT_SKIP);
+		$this->assertTrue($extractor->extract($this->dest));
+		$this->assertSame('missing', readlink($this->dest . '/lnk'));
+		$this->assertSame(TTarFileExtractor::REASON_CONFLICT_SKIP, $extractor->getExtractManifestInfo('lnk')['reason']);
+		$this->assertSame(['b.txt', 'lnk'], $this->listDir($this->dest));
+	}
+
 	public function testHardLinkToADirectoryStopsTheExtraction()
 	{
 		$extractor = $this->extractor([TarTestHelper::entry('dir', '', '5'), TarTestHelper::entry('hard', '', '1', 'dir')]);

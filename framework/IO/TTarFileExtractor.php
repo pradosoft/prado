@@ -2110,8 +2110,9 @@ class TTarFileExtractor
 				continue;
 			}
 
-			// Snapshot pre-existence before _dirCheck creates the directory.
-			$v_preexisted = @file_exists($extractedPath);
+			// Snapshot pre-existence before _dirCheck creates the directory.  A dangling
+			// symbolic link exists too; symlink() would follow it and write at its target.
+			$v_preexisted = @file_exists($extractedPath) || @is_link($extractedPath);
 
 			// ---------------------------------------------------------------
 			// Conflict resolution (non-directory entries only).
