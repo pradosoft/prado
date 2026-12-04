@@ -374,7 +374,8 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 	{
 		$port = (int) parse_url(self::url('/'), PHP_URL_PORT);
 		try {
-			(new TSocketHttpHandler())->handle(new TRequest('GET', "http://[::1]:{$port}/"), [THttpClientOption::TIMEOUT => 2.0]);
+			// Windows retries a refused connection for about 2 seconds before it fails.
+			(new TSocketHttpHandler())->handle(new TRequest('GET', "http://[::1]:{$port}/"), [THttpClientOption::TIMEOUT => 10.0]);
 			self::markTestSkipped('Something answers on the IPv6 loopback.');
 		} catch (THttpNetworkException $e) {
 			self::assertStringContainsString("tcp://[::1]:{$port}", $e->getMessage());
