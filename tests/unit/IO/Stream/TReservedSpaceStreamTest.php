@@ -264,4 +264,38 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(TIOException::class);
 		$s->read(100);   // without a size, the whole requested length counts toward the overlap
 	}
+
+	public static function malformedSpaces(): array
+	{
+		return [
+			'end past PHP_INT_MAX' => [[[PHP_INT_MAX, 5]]],
+			'huge length' => [[[2, PHP_INT_MAX]]],
+			'one element' => [[[1]]],
+			'three elements' => [[[1, 2, 3]]],
+			'floats' => [[[1.5, 2.5]]],
+			'letters' => [[['a', 'b']]],
+			'not an array' => [[5]],
+			'null' => [[[null, 2]]],
+			'string past PHP_INT_MAX' => [[['99999999999999999999', '1']]],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('malformedSpaces')]
+	public function testMalformedSpaceThrows(array $spaces): void
+	{
+		try {
+			new TReservedSpaceStream(TStream::fromString('abcdefgh'), $spaces);
+			self::fail('The constructor must refuse a malformed space.');
+		} catch (TInvalidDataValueException) {
+		}
+		$stream = new TReservedSpaceStream(TStream::fromString('abcdefgh'));
+		$this->expectException(TInvalidDataValueException::class);
+		$stream->setReservedSpaces($spaces);
+	}
+
+	public function testSpaceEndingAtPhpIntMaxAndDigitStringsAreAccepted(): void
+	{
+		$stream = new TReservedSpaceStream(TStream::fromString('abcdefgh'), [[PHP_INT_MAX - 5, 5], ['1', '2']]);
+		self::assertSame([[1, 2], [PHP_INT_MAX - 5, 5]], $stream->getReservedSpaces());
+	}
 }

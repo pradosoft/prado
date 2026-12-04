@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1711 - `TReservedSpaceStream` and `TFreeSpaceStream` throw `TInvalidDataValueException` for a reserved space that is not a pair of integers or decimal-digit strings, or that ends past `PHP_INT_MAX`; such a space was accepted with a length of 0 or a float end, or failed with a warning, a deprecation, or a `TypeError`. (belisoful)
 BUG: Issue #1712 - `TFreeSpaceStream::seek()` throws `\RuntimeException` for a target whose physical offset is past `PHP_INT_MAX`; the sum was a float and a `TypeError`. (belisoful)
 ENH: Issue #1714 - `TLimitStream::seek()` resolves `SEEK_END` against the end of the window and throws only for a window of unknown size; it refused `SEEK_END`. (belisoful)
 BUG: Issue #1709 - `TLimitStream::tell()` is 0 for a window over a non-seekable stream that ended before the window start; it was negative. (belisoful)
