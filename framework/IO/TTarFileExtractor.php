@@ -1861,7 +1861,8 @@ class TTarFileExtractor
 	 * Extracts the archive to $p_destPath, optionally stripping a path prefix.
 	 * On failure, any newly-written files are removed and pre-existing files that
 	 * were overwritten are restored from backup, leaving the destination in its
-	 * pre-extraction state.
+	 * pre-extraction state.  A destination that climbs above the root, such as
+	 * `/../tmp`, names the path below the root (`/tmp`), as the filesystem resolves it.
 	 *
 	 * @param string  $p_destPath      Destination directory.
 	 * @param ?string $p_remove_path   Path prefix to strip from each entry's path.
@@ -1869,6 +1870,7 @@ class TTarFileExtractor
 	 */
 	protected function extractModify(string $p_destPath, ?string $p_remove_path = null): bool
 	{
+		$p_destPath = $this->_normalizeDestination($p_destPath);
 		if ($p_destPath !== '') {
 			$p_checkPath = rtrim($p_destPath, '/\\');
 
@@ -3796,6 +3798,31 @@ class TTarFileExtractor
 
 		// An absolute result holds at least '/'.
 		return $result === '' ? '.' : $result;
+	}
+
+	/**
+	 * Returns $path with its '.' and '..' segments resolved lexically when it climbs
+	 * above the root; a '..' at the root stays at the root, as the filesystem resolves
+	 * it.  Any other path is returned unchanged, since the entry checks normalize it.
+	 *
+	 * @param string $path Extraction destination.
+	 * @return string The destination, below the root.
+	 * @since 4.4.0
+	 */
+	private function _normalizeDestination(string $path): string
+	{
+		if ($this->_normalizePath($path) !== null) {
+			return $path;
+		}
+		$stack = [];
+		foreach (explode('/', str_replace('\\', '/', $path)) as $part) {
+			if ($part === '..') {
+				array_pop($stack);
+			} elseif ($part !== '' && $part !== '.') {
+				$stack[] = $part;
+			}
+		}
+		return '/' . implode('/', $stack);
 	}
 
 	/**

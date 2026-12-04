@@ -214,6 +214,50 @@ class TTarFileExtractorZipSlipTest extends TestCase
 		}
 	}
 
+	public static function destinationAboveTheRootProvider(): array
+	{
+		return [
+			'direct, one level' => [false, '/..'],
+			'atomic, one level' => [true, '/..'],
+			'direct, two levels' => [false, '/../../.'],
+			'atomic, two levels' => [true, '/../../.'],
+		];
+	}
+
+	/**
+	 * @dataProvider destinationAboveTheRootProvider
+	 */
+	public function testDestinationAboveTheRootNamesThePathBelowTheRoot(bool $atomic, string $prefix): void
+	{
+		if (DIRECTORY_SEPARATOR === '\\') {
+			$this->markTestSkipped('A destination that climbs above the POSIX root.');
+		}
+		$dest = $prefix . $this->extractDir . '/dest';
+		$tarFile = $this->extractDir . '/archive.tar';
+		TarTestHelper::writeTar($tarFile, [
+			TarTestHelper::entry('a.txt', 'A'),
+			TarTestHelper::entry('sub/b.txt', 'B'),
+			TarTestHelper::entry('lnk', '', '2', 'sub/b.txt'),
+		]);
+		$extractor = new TTarFileExtractor($tarFile);
+		$extractor->setAtomic($atomic);
+		$this->assertTrue($extractor->extract($dest));
+		$this->assertSame('A', file_get_contents($this->extractDir . '/dest/a.txt'));
+		$this->assertSame('B', file_get_contents($this->extractDir . '/dest/sub/b.txt'));
+		$this->assertSame('B', file_get_contents($this->extractDir . '/dest/lnk'));
+
+		TarTestHelper::writeTar($tarFile, [TarTestHelper::entry('../malicious.txt', 'M')]);
+		$extractor = new TTarFileExtractor($tarFile);
+		$extractor->setAtomic($atomic);
+		try {
+			$extractor->extract($dest);
+			$this->fail('An entry above the destination was extracted.');
+		} catch (\Exception $e) {
+			$this->assertStringStartsWith('Zip Slip path traversal attempt detected', $e->getMessage());
+		}
+		$this->assertFileDoesNotExist($this->extractDir . '/malicious.txt');
+	}
+
 	public function testExtractAllowedWithinDestination(): void
 	{
 		$tarFile = $this->createSafeTar();
