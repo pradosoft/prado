@@ -38,12 +38,21 @@ use Prado\IO\TStream;
  * $stream->appendFilter('prado.rot13', STREAM_FILTER_WRITE);
  * ```
  *
+ * A subclass sets itself up in {@see create()}, which may throw to refuse its parameters.
+ * {@see onCreate()} turns the exception into the false PHP acts on, so the filter is not
+ * attached, and {@see attach()} rethrows it.  A subclass that overrides `onCreate()`
+ * itself must not throw from it: PHP leaves such a filter on the stream, never set up,
+ * with no handle to remove it.
+ *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
  * @see https://www.php.net/manual/en/class.php-user-filter.php
  */
 abstract class TStreamFilter extends \php_user_filter
 {
+	/** @var ?\Throwable The exception {@see create()} threw in the last {@see onCreate()}, for {@see attach()} to rethrow. */
+	private static ?\Throwable $_refusal = null;
+
 	/**
 	 * Returns the name this filter registers under.  Subclasses override it.
 	 * @return string The filter name (e.g. 'prado.rot13').
@@ -113,16 +122,19 @@ abstract class TStreamFilter extends \php_user_filter
 	 * |---|---|
 	 * | the filter resource | the filter resource |
 	 * | false: the filter is not registered or its `onCreate()` fails | false |
+	 * | false: the filter's {@see create()} throws | the exception is rethrown; the filter is not attached |
 	 * | the filter resource and a warning: a built-in filter refuses a parameter and uses its default | the filter is removed; false |
 	 * @param resource $resource The stream resource.
 	 * @param string $name The registered filter name.
 	 * @param int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL.
 	 * @param mixed $params Optional parameters passed to the filter.
 	 * @param bool $prepend Whether to prepend the filter. Default false, which appends it.
+	 * @throws \Throwable The exception the filter's {@see create()} threw.
 	 * @return false|resource The filter resource, or false when the filter is not attached.
 	 */
 	public static function attach($resource, string $name, int $mode, mixed $params = null, bool $prepend = false): mixed
 	{
+		self::$_refusal = null;
 		$function = $prepend ? 'stream_filter_prepend' : 'stream_filter_append';
 		$refused = false;
 		$previous = null;
@@ -137,6 +149,10 @@ abstract class TStreamFilter extends \php_user_filter
 			$filter = $params === null ? $function($resource, $name, $mode) : $function($resource, $name, $mode, $params);
 		} finally {
 			restore_error_handler();
+			$refusal = self::takeRefusal();
+		}
+		if ($refusal !== null) {
+			throw $refusal;
 		}
 		if ($filter !== false && $refused) {
 			@stream_filter_remove($filter);
@@ -251,10 +267,38 @@ abstract class TStreamFilter extends \php_user_filter
 	abstract protected function convert(object $bucket, bool $closing): int;
 
 	/**
-	 * Initializes the filter when PHP creates it.  Subclasses may override it.
+	 * Returns and clears the exception {@see create()} threw during the last attach.
+	 * @return ?\Throwable The held exception, or null when the filter did not throw.
+	 */
+	private static function takeRefusal(): ?\Throwable
+	{
+		$refusal = self::$_refusal;
+		self::$_refusal = null;
+		return $refusal;
+	}
+
+	/**
+	 * Initializes the filter when PHP creates it by calling {@see create()}.  An exception
+	 * from {@see create()} is held for {@see attach()} to rethrow, and the filter reports
+	 * false, so PHP does not attach it.
 	 * @return bool Whether initialization succeeded.
 	 */
 	public function onCreate(): bool
+	{
+		try {
+			return $this->create();
+		} catch (\Throwable $e) {
+			self::$_refusal = $e;
+			return false;
+		}
+	}
+
+	/**
+	 * Sets the filter up from `$this->params`.  Subclasses override it, and may throw to
+	 * refuse their parameters ({@see onCreate()}).
+	 * @return bool Whether setup succeeded; false refuses the filter without a reason.
+	 */
+	protected function create(): bool
 	{
 		return true;
 	}

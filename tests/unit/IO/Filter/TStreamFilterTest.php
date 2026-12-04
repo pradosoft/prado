@@ -241,6 +241,41 @@ class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 			$s->close();
 		}
 	}
+
+	public function testFilterWhoseCreateThrowsIsNotAttachedAndTheExceptionIsRethrown(): void
+	{
+		TRefusingTestFilter::registerOnce();
+		foreach (['appendFilter', 'prependFilter'] as $method) {
+			$stream = TStream::fromString('payload');
+			try {
+				$stream->{$method}('prado.test.refusing', STREAM_FILTER_READ);
+				self::fail('The filter\'s exception must reach the caller.');
+			} catch (\InvalidArgumentException $e) {
+				self::assertSame('prado.test.refusing needs a prefix', $e->getMessage());
+			}
+			self::assertSame([], $stream->getFilters());
+			self::assertSame('payload', $stream->getContents(), 'The refused filter is not on the stream.');
+		}
+
+		$stream = TStream::fromString('payload');
+		self::assertNotFalse($stream->appendFilter('prado.test.refusing', STREAM_FILTER_READ, ['prefix' => '>']));
+		self::assertSame('>payload', $stream->getContents());
+	}
+
+	public function testAttachOnAResourceRethrowsTheRefusalOfAWriteFilter(): void
+	{
+		TRefusingTestFilter::registerOnce();
+		$resource = fopen('php://memory', 'w+');
+		try {
+			TStreamFilter::attach($resource, 'prado.test.refusing', STREAM_FILTER_WRITE);
+			self::fail('The filter\'s exception must reach the caller.');
+		} catch (\InvalidArgumentException) {
+		}
+		fwrite($resource, 'payload');
+		rewind($resource);
+		self::assertSame('payload', stream_get_contents($resource));
+		fclose($resource);
+	}
 }
 
 /**
@@ -333,6 +368,38 @@ class TNoticeTestFilter extends TStreamFilter
 
 	protected function convert(object $bucket, bool $closing): int
 	{
+		return PSFS_PASS_ON;
+	}
+}
+
+/**
+ * Filter that refuses to be created without a 'prefix' parameter by throwing from create().
+ */
+class TRefusingTestFilter extends TStreamFilter
+{
+	private string $_prefix;
+
+	public static function getFilterName(): string
+	{
+		return 'prado.test.refusing';
+	}
+
+	protected function create(): bool
+	{
+		if (!is_array($this->params) || !isset($this->params['prefix'])) {
+			throw new \InvalidArgumentException('prado.test.refusing needs a prefix');
+		}
+		$this->_prefix = $this->params['prefix'];
+		return true;
+	}
+
+	protected function convert(object $bucket, bool $closing): int
+	{
+		if ($bucket->datalen > 0) {
+			$bucket->data = $this->_prefix . $bucket->data;
+			$this->_prefix = '';
+			$bucket->datalen = strlen($bucket->data);
+		}
 		return PSFS_PASS_ON;
 	}
 }
