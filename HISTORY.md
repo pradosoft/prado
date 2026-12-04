@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+ENH: Issue #1714 - `TLimitStream::seek()` resolves `SEEK_END` against the end of the window and throws only for a window of unknown size; it refused `SEEK_END`. (belisoful)
 BUG: Issue #1709 - `TLimitStream::tell()` is 0 for a window over a non-seekable stream that ended before the window start; it was negative. (belisoful)
 BUG: Issue #1708 - `TLimitStream::seek()` throws the documented `\RuntimeException` for a target past `PHP_INT_MAX` in the inner stream; the sum was a float and a `TypeError`. (belisoful)
 BUG: Issue #1497 - `TDeflateStream` and `TInflateStream` throw the documented `TIOException` for an encoding that is not a `ZLIB_ENCODING_*` constant; it was a `ValueError`. (belisoful)

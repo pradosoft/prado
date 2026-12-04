@@ -82,10 +82,28 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(2, $body->tell());
 	}
 
-	public function testSeekEndThrows()
+	public function testSeekEndIsRelativeToTheWindowEnd()
 	{
-		$body = new TLimitStream($this->whole(), 9, 6);
+		foreach ([false, true] as $reportInnerSize) {
+			$body = new TLimitStream($this->whole(), 9, 6, $reportInnerSize);
+			$body->seek(0, SEEK_END);
+			self::assertSame(9, $body->tell());
+			$body->seek(-3, SEEK_END);
+			self::assertSame('ad>', $body->read(10));
+		}
+		$open = new TLimitStream($this->whole(), null, 6);
+		$open->seek(-7, SEEK_END);
+		self::assertSame('TRAILER', $open->getContents());
+	}
+
+	public function testSeekEndOfAWindowOfUnknownSizeThrows()
+	{
+		if (DIRECTORY_SEPARATOR === '\\') {
+			self::markTestSkipped('popen() of printf needs a POSIX shell.');
+		}
+		$body = new TLimitStream(TStream::fromResource(popen('printf abcdef', 'r'), true), null, 0);
 		$this->expectException(\RuntimeException::class);
+		$this->expectExceptionMessage('unknown size');
 		$body->seek(0, SEEK_END);
 	}
 
