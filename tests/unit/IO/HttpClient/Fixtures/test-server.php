@@ -149,6 +149,13 @@ if ($path === '/slow') {
 	return true;
 }
 
+// /short — declares a Content-Length of 100 and sends 5 bytes
+if ($path === '/short') {
+	header('Content-Length: 100');
+	echo 'short';
+	return true;
+}
+
 // default — 200 hello
 header('Content-Type: text/plain');
 echo 'hello';
