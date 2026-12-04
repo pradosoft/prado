@@ -647,6 +647,7 @@ dbconnection_active_transaction			= TDbConnection cannot begin a new transaction
 dbconnection_transaction_class_invalid	= TDbConnection.TransactionClass must create a {1}, but it created ''{0}''.
 dbconnection_unsupported_driver_charset	= Database driver ''{0}'' doesn't support setting charset.
 dbconnection_charset_unchangeable		= Database driver ''{0}'' cannot change the charset after opening. Charset is a DSN parameter.
+dbconnection_sqlite_directory_readonly	= TDbConnection failed to open the SQLite database ''{0}'' in the read-only directory ''{1}'': {2}. A new database, and a WAL database without its -wal and -shm files, need a writable directory.
 
 dbcommand_prepare_failed				= TDbCommand failed to prepare the SQL statement "{1}": {0}
 dbcommand_execute_failed				= TDbCommand failed to execute the SQL statement "{1}": {0}

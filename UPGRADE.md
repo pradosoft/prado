@@ -36,6 +36,14 @@ Upgrading from v4.3.3
     then `CREATE INDEX IX_pradocache_expire ON pradocache (expire)`
   - IBM DB2: `ALTER TABLE pradocache ALTER COLUMN expire SET DATA TYPE BIGINT`, then
     `CALL SYSPROC.ADMIN_CMD('REORG TABLE pradocache')`
+- The SQLite database a DB module creates in the runtime directory when it has no `ConnectionID` (`TDbCronManager`,
+  `TDbCache`, `TDbLogRoute`, `TDbParameterModule`, `TDbMutex`, and `TDbTableMutex`) switches to WAL when it opens. In
+  4.3 it used the rollback journal. The database file stores WAL, and SQLite keeps `-wal` and `-shm` files beside it
+  while a connection is open; copy all three, or close the connections, to back it up. WAL needs a runtime directory
+  on a local filesystem, and a writable directory to open a WAL database that has no `-wal` and `-shm` files. To keep
+  the rollback journal, set `SqliteJournalMode="Delete"` on the module; a WAL database changes back when it opens with
+  no other connection to it. A connection configured with `ConnectionID` or `ConnectionString` keeps its journal mode
+  unless its `TDbConnection` sets `SqliteJournalMode`.
 - Issue #1497 - A `TTableGateway` dynamic finder (`findBy...`, `findAllBy...`, `deleteBy...`, `deleteAllBy...`) throws
   `dbtablegateway_mismatch_column_name` unless its whole condition is column names joined by `And` or `Or`. In 4.3 the
   text that matched no column was ignored, so `findByFooAndName($a, $b)` searched by `Name` alone, and `deleteBy...`

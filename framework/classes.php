@@ -140,6 +140,7 @@ return [
 'TDbDriverCapabilities' => 'Prado\Data\TDbDriverCapabilities',
 'TDbNullConversionMode' => 'Prado\Data\TDbNullConversionMode',
 'TDbPropertiesTrait' => 'Prado\Data\TDbPropertiesTrait',
+'TDbSqliteJournalMode' => 'Prado\Data\TDbSqliteJournalMode',
 'TDataTransaction' => 'Prado\Data\TDataTransaction',
 'TDbTransaction' => 'Prado\Data\TDbTransaction',
 'TApplicationException' => 'Prado\Exceptions\TApplicationException',
