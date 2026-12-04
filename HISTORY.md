@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TStreamHttpHandler` throws the `httpclient_timeout` exception for a response that does not arrive within `timeout`; it threw a transport error that did not say the request timed out. (belisoful)
 BUG: Issue #1497 - `THttpClient::setVerify()` turns TLS verification on for `on`, `yes`, and `1`; `TPropertyValue::ensureBoolean()` read `on` and `yes` as false, so they turned verification off. (belisoful)
 BUG: Issue #1497 - `TMessage`, `TRequest`, and `TResponse` refuse a header name, method, or protocol version with a trailing line feed and a reason phrase with a control character; HTTP handlers drop such a reason phrase from a response. (belisoful)
 ENH: The TLS clients refuse a server below a minimum TLS version, `1.2` by default: `THttpClient::MinTlsVersion` and `THttpClientOption::MIN_TLS_VERSION` for every HTTP handler, `TCronWakeRedis::MinTlsVersion`, and the default handshake of `TSocketStream::enableCryptoAsync()`. `TTlsVersion` names the versions. (belisoful)

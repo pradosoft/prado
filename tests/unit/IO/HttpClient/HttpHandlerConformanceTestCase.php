@@ -284,6 +284,7 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 	public function testTimeoutThrowsNetworkException(): void
 	{
 		$this->expectException(THttpNetworkException::class);
+		$this->expectExceptionMessage('timed out after 0.3 seconds');
 		$this->send('GET', '/slow?delay=2', [], null, [THttpClientOption::TIMEOUT => 0.3]);
 	}
 
