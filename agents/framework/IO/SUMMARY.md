@@ -1,6 +1,6 @@
 # IO/SUMMARY.md
 
-Input/output utilities: text writer abstractions, archive extraction, and stream notifications.
+Input/output utilities: text writer abstractions, archive extraction, stream notifications, the PSR-7 stream and URI layer (`TStream`, `TResourceUri`), and, in subdirectories, the PSR-7 messages (`Http/`) and the synchronous PSR-18 HTTP client (`HttpClient/`), back-ported from PRADO 4.4 in 4.3.3.
 
 ## Classes
 

@@ -39,7 +39,7 @@ jobs:
         with:
           php-version: ${{ matrix.php-versions }}
           extensions: ctype, dom, intl, json, mbstring, memcached, pdo_mysql, pdo_pgsql, pdo_sqlite, openssl, pcre, spl, zlib
-          tools: php-cs-fixer, phpstan, cs2pr
+          tools: php-cs-fixer, cs2pr
 
       - name: Validate composer.json and composer.lock
         run: composer validate --strict
@@ -70,7 +70,7 @@ jobs:
         run: composer stantest
 
       - name: Validate code using phpstan
-        run: phpstan analyse --error-format=checkstyle | cs2pr
+        run: vendor/bin/phpstan analyse --error-format=checkstyle | cs2pr
 
       - name: Setup mysql service
         run: |
@@ -188,7 +188,7 @@ jobs:
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: ctype, dom, intl, json, mbstring, memcached, pdo_mysql, pdo_pgsql, pdo_sqlite, openssl, pcre, spl, zlib
-          tools: php-cs-fixer, phpstan, cs2pr
+          tools: php-cs-fixer, cs2pr
 
       - name: Validate composer.json and composer.lock
         run: composer validate --strict
@@ -216,7 +216,7 @@ jobs:
         run: composer install --no-progress --prefer-dist --optimize-autoloader
 
       - name: Validate code using phpstan
-        run: phpstan analyse --error-format=checkstyle | cs2pr
+        run: vendor/bin/phpstan analyse --error-format=checkstyle | cs2pr
 
       - name: Setup MySQL service
         run: |
@@ -262,7 +262,7 @@ jobs:
           php-version: ${{ env.PHP_VERSION }}
           # memcached extension omitted: libmemcached is not available on Windows
           extensions: ctype, dom, intl, json, mbstring, pdo_mysql, pdo_pgsql, pdo_sqlite, openssl, pcre, spl, bz2, xsl, zip, zlib
-          tools: php-cs-fixer, phpstan, cs2pr
+          tools: php-cs-fixer, cs2pr
 
       - name: Validate composer.json and composer.lock
         run: composer validate --strict
@@ -293,7 +293,7 @@ jobs:
         run: composer install --no-progress --prefer-dist --optimize-autoloader
 
       - name: Validate code using phpstan
-        run: phpstan analyse --error-format=checkstyle | cs2pr
+        run: vendor/bin/phpstan analyse --error-format=checkstyle | cs2pr
 
       - name: Setup MySQL service
         uses: shogo82148/actions-setup-mysql@v1
