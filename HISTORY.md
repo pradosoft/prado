@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TStreamHttpHandler` throws the `httpclient_timeout` exception for a response that does not arrive within `timeout`; it threw a transport error that did not say the request timed out. (belisoful)
 BUG: Issue #1497 - `THttpClient::setVerify()` turns TLS verification on for `on`, `yes`, and `1`; `TPropertyValue::ensureBoolean()` read `on` and `yes` as false, so they turned verification off. (belisoful)
 BUG: Issue #1497 - `TMessage`, `TRequest`, and `TResponse` refuse a header name, method, or protocol version with a trailing line feed and a reason phrase with a control character; HTTP handlers drop such a reason phrase from a response. (belisoful)
 BUG: Issue #1497 - `TCachedHttpClient` has `MaxBodySize` (4 MiB; 0 for no limit) and returns a longer response without storing it; it read every cacheable body into memory, so a large response exhausted the memory limit. (belisoful)

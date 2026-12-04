@@ -24,7 +24,9 @@ use Psr\Http\Message\ResponseInterface;
  * follows no redirect and reads 4xx and 5xx bodies.  The wrapper sends the request body
  * from memory, so the whole body is read first.  {@see THttpClientOption::TIMEOUT}
  * applies to the connect and to each read, and a transfer that runs past it in total is
- * stopped between reads; {@see THttpClientOption::CONNECT_TIMEOUT} is not separate.  The
+ * stopped between reads.  A transfer that fails or stops once the timeout has passed
+ * throws the `httpclient_timeout` network exception.
+ * {@see THttpClientOption::CONNECT_TIMEOUT} is not separate.  The
  * wrapper does not decode compressed bodies, so the handler sends no `Accept-Encoding`
  * of its own.  Protocol versions other than 1.0 are sent as 1.1.
  *
@@ -66,11 +68,10 @@ class TStreamHttpHandler extends THttpHandler
 		error_clear_last();
 		$source = @fopen($uri, 'rb', false, $this->createContext($request, $options));
 		if ($source === false) {
-			$message = error_get_last()['message'] ?? "Failed to open '{$uri}'.";
-			if (stripos($message, 'timed out') !== false && $timeout > 0) {
+			if ($deadline !== null && hrtime(true) >= $deadline) {
 				throw $this->createTimeoutException($request, $timeout);
 			}
-			throw new THttpNetworkException($request, 'httpclient_transport_error', 0, $message);
+			throw new THttpNetworkException($request, 'httpclient_transport_error', 0, error_get_last()['message'] ?? "Failed to open '{$uri}'.");
 		}
 		try {
 			$meta = stream_get_meta_data($source);
