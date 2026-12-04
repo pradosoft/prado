@@ -355,7 +355,7 @@ class TStream extends TResource implements StreamInterface
 			return null;
 		}
 		$stat = fstat($resource);
-		if ($stat === false || !isset($stat['size']) || !$this->isRegularFileMode($stat['mode'] ?? 0)) {
+		if ($stat === false || !$this->isRegularFileMode($stat['mode'])) {
 			return null;
 		}
 		$this->setSizeDirect($stat['size']);
@@ -618,8 +618,9 @@ class TStream extends TResource implements StreamInterface
 	}
 
 	/**
-	 * Returns the remaining contents of the stream from the current position.
-	 * @throws \RuntimeException When the stream is unreadable or the read fails.
+	 * Returns the remaining contents of the stream from the current position.  A failed
+	 * read ends the contents.
+	 * @throws \RuntimeException When the stream is not readable or is detached.
 	 * @return string The remaining contents.
 	 * @see StreamInterface::getContents()
 	 */
@@ -632,12 +633,8 @@ class TStream extends TResource implements StreamInterface
 		if (!is_resource($resource)) {
 			throw new \RuntimeException('Cannot read from a detached stream');
 		}
-		$contents = stream_get_contents($resource);
-		if ($contents === false) {
-			$this->onError('getContents');
-			throw new \RuntimeException('Unable to read stream contents');
-		}
-		return $contents;
+		// Without an offset, stream_get_contents() returns '' for a failed read, never false.
+		return (string) stream_get_contents($resource);
 	}
 
 	// =========================================================================
