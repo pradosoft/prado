@@ -6,6 +6,7 @@ use Prado\Exceptions\TConfigurationException;
 use Prado\IO\Compression\TCompression;
 use Prado\IO\Compression\ICompressionConfigurable;
 use Prado\IO\Compression\TCompressionConfig;
+use Prado\Test\Unit\Harness\IO\TTestCompressionBomb;
 use Prado\Web\UI\IPageStatePersister;
 use Prado\Web\UI\TCachePageStatePersister;
 use Prado\Web\UI\TPage;
@@ -299,6 +300,55 @@ class TPageStateFormatterTest extends \PHPUnit\Framework\TestCase
 		$state = TPageStateFormatter::serialize($page, $data);
 
 		$this->assertEquals($data, TPageStateFormatter::unserialize($page, $state));
+	}
+
+	// -----------------------------------------------------------------------
+	// MaxStateSize
+	// -----------------------------------------------------------------------
+
+	/**
+	 * A posted state that expands past the memory limit of this run is rejected at
+	 * MaxStateSize under the default page settings, before its HMAC is checked.  Without
+	 * the cap, decompression ends the run with a fatal out-of-memory error.
+	 */
+	public function testUnserializeRejectsACompressionBombUnderDefaultSettings(): void
+	{
+		$page = new TPage();
+		$posted = base64_encode(TTestCompressionBomb::zlib(TTestCompressionBomb::pastMemoryLimit()));
+		$this->assertLessThan(2 * TTestCompressionBomb::MIB, strlen($posted), 'The posted state is small.');
+
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
+		$this->assertNull(TPageStateFormatter::unserialize($page, $posted));
+		$this->assertLessThan(32 * TTestCompressionBomb::MIB, memory_get_peak_usage() - $before, 'Decompression stops near MaxStateSize.');
+	}
+
+	public function testUnserializeRejectsACompressedStateLargerThanMaxStateSize(): void
+	{
+		$page = new TPage();
+		$data = ['large' => str_repeat('state ', 2000)];
+		$state = TPageStateFormatter::serialize($page, $data);
+		$size = strlen(gzuncompress(base64_decode($state)));
+
+		$page->setMaxStateSize($size);
+		$this->assertEquals($data, TPageStateFormatter::unserialize($page, $state), 'A state as large as MaxStateSize is restored.');
+		$page->setMaxStateSize($size - 1);
+		$this->assertNull(TPageStateFormatter::unserialize($page, $state), 'A larger state is rejected as corrupted.');
+		$page->setMaxStateSize(0);
+		$this->assertEquals($data, TPageStateFormatter::unserialize($page, $state), 'A MaxStateSize of 0 is no limit.');
+	}
+
+	public function testUnserializeRejectsAnUncompressedStateLargerThanMaxStateSize(): void
+	{
+		$page = $this->newPage();
+		$data = ['large' => str_repeat('state ', 2000)];
+		$state = TPageStateFormatter::serialize($page, $data);
+		$size = strlen(base64_decode($state));
+
+		$page->setMaxStateSize($size);
+		$this->assertEquals($data, TPageStateFormatter::unserialize($page, $state), 'A state as large as MaxStateSize is restored.');
+		$page->setMaxStateSize($size - 1);
+		$this->assertNull(TPageStateFormatter::unserialize($page, $state), 'A larger state is rejected as corrupted.');
 	}
 
 	// -----------------------------------------------------------------------

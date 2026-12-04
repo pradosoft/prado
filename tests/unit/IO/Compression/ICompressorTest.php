@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Compression;
 
+use Prado\Exceptions\TIOException;
 use Prado\IO\Compression\ICompressor;
 
 /** A trivial codec (byte-reversal) that only exists to exercise the ICompressor contract. */
@@ -12,8 +13,11 @@ class ReverseCompressor implements ICompressor
 		return strrev($data);
 	}
 
-	public static function decompress(string $data): string
+	public static function decompress(string $data, int $maxLength = 0): string
 	{
+		if ($maxLength > 0 && strlen($data) > $maxLength) {
+			throw new TIOException('compression_output_too_large', 'reverse', $maxLength);
+		}
 		return strrev($data);
 	}
 }
@@ -36,6 +40,16 @@ class ICompressorTest extends \PHPUnit\Framework\TestCase
 	public function testEmptyStringRoundTrips()
 	{
 		self::assertSame('', ReverseCompressor::decompress(ReverseCompressor::compress('')));
+	}
+
+	public function testDecompressTakesAnOptionalMaxLength()
+	{
+		$parameter = (new \ReflectionMethod(ICompressor::class, 'decompress'))->getParameters()[1];
+		self::assertSame('maxLength', $parameter->getName());
+		self::assertSame(0, $parameter->getDefaultValue(), 'The default is no limit.');
+		self::assertSame('olleh', ReverseCompressor::decompress('hello', 5));
+		$this->expectException(TIOException::class);
+		ReverseCompressor::decompress('hello', 4);
 	}
 
 	public function testMethodsAreStatic()

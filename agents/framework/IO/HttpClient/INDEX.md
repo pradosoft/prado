@@ -14,7 +14,7 @@ The PSR-18 HTTP client (`Prado\IO\HttpClient`). `THttpClient` sends a PSR-7 requ
 - **`IHttpHandler`** — `handle($request, $options): ResponseInterface`, `getIsAvailable()`. A handler sends exactly the request it gets and follows no redirect.
 - **`IAsyncHttpHandler`** — Adds `handleAsync(): TFuture`.
 - **`THttpHandler`** — Abstract base: option defaults, the http/https scheme check, request header lines, the sink, header-block parsing, progress. Extends `TApplicationComponent`, so handlers hear `fx` events.
-- **`TCurlHttpHandler`** — cURL easy handle; blocks. Bodies up to `POSTFIELDS_MAX` (1 MiB) from memory, larger or unsized ones streamed (`Transfer-Encoding: chunked` when unsized). `CURLOPT_PROTOCOLS` limited to http/https; `Expect:` off; `CURLOPT_ACCEPT_ENCODING` for `decode_content`.
+- **`TCurlHttpHandler`** — cURL easy handle; blocks. Bodies up to `POSTFIELDS_MAX` (1 MiB) from memory, larger or unsized ones streamed (`Transfer-Encoding: chunked` when unsized). `CURLOPT_PROTOCOLS` limited to http/https; `CURLOPT_PATH_AS_IS` sends the path's dot segments; `Expect:` off; `CURLOPT_ACCEPT_ENCODING` for `decode_content`.
 - **`TCurlMultiHttpHandler`** — cURL multi handle pumped by a loop timer (`PollInterval`, 10 ms; `MaxConnections`); yields in a fiber; `fxPrepareForFork` releases an idle multi handle.
 - **`TCurlTransfer`** — State of one cURL transfer (request, options, handle, sink, header lines, callback error).
 - **`TSocketHttpHandler`** — HTTP/1.1 over `TSocketStream::connectAsync()`, `enableCryptoAsync()`, and `TAsyncStream`; yields in a fiber. `Connection: close`; chunked request and response bodies; skips `1xx`; decodes `gzip`/`deflate` with zlib and renames `Content-Encoding`/`Content-Length` to `X-Encoded-*`. `MAX_HEADER_SIZE` 64 KiB.

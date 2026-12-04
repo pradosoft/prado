@@ -123,6 +123,10 @@ Upgrading from v4.3.3
 - A page with `EnableStateValidation="false"` restores its state without objects; an object in the state becomes
   `__PHP_Incomplete_Class`. Such a page enables validation (the default) or uses a server-side persister such as
   `TSessionPageStatePersister`. igbinary serializes only validated state.
+- Issue #1497 - A page state larger than `TPage::MaxStateSize`, 4 MiB by default, measured after decompression, is
+  rejected as corrupted (HTTP 400). The posted state is decompressed before its HMAC is checked, so in 4.3 a small
+  posted state could expand until the request ran out of memory. A page with a larger state sets `MaxStateSize`
+  in the page directive or the `<pages>` configuration; 0 is no limit.
 - `TAuthManager::getUserKey()`, the session variable and auto-login cookie name, is an HMAC keyed by the
   security manager's `ValidationKey`; it was a SHA-1 of the application ID. Users are signed out once after the
   upgrade, and existing auto-login cookies are ignored. Keep `ValidationKey` stable across servers and deployments.
@@ -221,6 +225,8 @@ Upgrading from v4.3.3
   or load the file with the page.
 - `Prado\Web\TUri` is now a PSR-7 `UriInterface`: scheme/host are lower-cased, path/query/fragment are
   percent-encoded, and `getPort()` returns `?int` (`null` when absent or scheme default).
+  A host that is not an RFC 3986 host, such as one with a space, `<`, or a non-ASCII byte, throws
+  `uri_format_invalid`; give an internationalized host name in its punycode form.
 - TDatePicker::InputMode changed to TDatePicker::DateInputMode - due to conflict with TWebControl::InputMode
 - TActiveFileUpload now validates by default: attached validators run client side before the upload starts, and the page
   validates the ValidationGroup during the upload callback before OnFileUpload is raised. Set CausesValidation=false to

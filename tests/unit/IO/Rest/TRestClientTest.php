@@ -522,6 +522,43 @@ class TRestClientTest extends \PHPUnit\Framework\TestCase
 		);
 	}
 
+	public static function provideDotSegmentValues(): array
+	{
+		return [['.'], ['..']];
+	}
+
+	/**
+	 * @dataProvider provideDotSegmentValues
+	 */
+	public function testBuildUrlRefusesADotSegmentPlaceholder(string $value): void
+	{
+		try {
+			$this->client->exposeBuildUrl('users/{id}/sessions', ['id' => $value]);
+			$this->fail('A dot-segment path parameter must be refused.');
+		} catch (TInvalidDataValueException $e) {
+			$this->assertSame('restclient_path_param_dot_segment', $e->getErrorCode());
+			$this->assertStringContainsString("'id'", $e->getMessage());
+		}
+	}
+
+	public function testBuildUrlEncodesDotsInsideAValue(): void
+	{
+		$this->assertSame(
+			'https://api.example.test/users/...%2F../a.b',
+			$this->client->exposeBuildUrl('users/{a}/{b}', ['a' => '.../..', 'b' => 'a.b'])
+		);
+	}
+
+	public function testDotSegmentPlaceholderSendsNoRequest(): void
+	{
+		try {
+			$this->client->deleteUser('..');
+			$this->fail('A dot-segment path parameter must be refused.');
+		} catch (TInvalidDataValueException $e) {
+			$this->assertSame([], $this->http->calls);
+		}
+	}
+
 	// ── encodeBody edge cases ──────────────────────────────────────────────────
 
 	public function testEncodeBodyNullReturnsNullAndAddsNoContentType(): void

@@ -3,6 +3,7 @@
 namespace Prado\Test\Unit\IO\Socket;
 
 use Prado\Exceptions\TConfigurationException;
+use Prado\Exceptions\TInvalidDataValueException;
 use Prado\IO\Async\IEventLoop;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Async\TRevoltEventLoop;
@@ -146,7 +147,7 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 		$loop->tick(1.0);   // the loop dispatches the readable connection through dispatchClient()
 		self::assertSame($conn, $data, 'A readable connection with data raises onClientData.');
 		self::assertFalse($disconnected, 'Data does not raise onClientDisconnect.');
-		self::assertCount(1, $loop->getIdentifiers(), 'The connection stays watched after data.');
+		self::assertCount(2, $loop->getIdentifiers(), 'The connection stays watched for data and idleness after data.');
 
 		$conn->close();
 		$client->close();
@@ -440,7 +441,7 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 		[$server, $client, $connected] = $this->acceptOne($module, $loop);
 
 		self::assertInstanceOf(TSocketStream::class, $connected, 'acceptClient raises onClientConnect with the connection.');
-		self::assertCount(1, $loop->getIdentifiers(), 'The accepted connection is watched on the loop.');
+		self::assertCount(2, $loop->getIdentifiers(), 'The accepted connection is watched on the loop for data and idleness.');
 
 		$connected->close();
 		$client->close();
@@ -574,5 +575,203 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 				TSignalsDispatcher::singleton(false)?->detach();
 			}
 		}
+	}
+
+	public function testConnectionLimitsDefaultAndValidate()
+	{
+		$module = new TSocketServerModule();
+		self::assertSame(TSocketServerModule::DEFAULT_MAX_CONNECTIONS, $module->getMaxConnections());
+		self::assertSame(512, $module->getMaxConnections(), 'The default cap is below the 1,024 descriptors select() handles.');
+		self::assertSame(60.0, $module->getIdleTimeout());
+
+		self::assertSame(0, $module->setMaxConnections('0')->getMaxConnections(), 'Zero, unlimited, is accepted.');
+		self::assertSame(0.25, $module->setIdleTimeout('0.25')->getIdleTimeout());
+		self::assertSame(0.0, $module->setIdleTimeout(0)->getIdleTimeout(), 'Zero disables the idle timeout.');
+
+		try {
+			$module->setMaxConnections(-1);
+			self::fail('A negative MaxConnections is rejected.');
+		} catch (TInvalidDataValueException $e) {
+			self::assertSame(0, $module->getMaxConnections(), 'A rejected value leaves the cap unchanged.');
+		}
+		$this->expectException(TInvalidDataValueException::class);
+		$module->setIdleTimeout(-0.5);
+	}
+
+	/**
+	 * The loops a module serves on, for the connection-limit tests.
+	 * @return array<string, array{0: \Closure(): IEventLoop}> The loop factories.
+	 */
+	public static function servedLoopProvider(): array
+	{
+		return [
+			'TSocketReactor' => [fn () => new TSocketReactor()],
+			'TRevoltEventLoop' => [fn () => new TRevoltEventLoop()],
+		];
+	}
+
+	/**
+	 * Serves the module on a loopback endpoint and the loop until the scenario stops it, or a 5 s
+	 * guard does.  The scenario runs deferred with the bound port; the timers it lists in $timers
+	 * are cancelled afterward, as the Revolt driver is process-wide.
+	 * @param TSocketServerModule $module The module to serve.
+	 * @param IEventLoop $loop The loop to serve on.
+	 * @param callable $scenario Called as `(int $port, array &$timers)` once the server listens.
+	 */
+	private function serveScenario(TSocketServerModule $module, IEventLoop $loop, callable $scenario): void
+	{
+		$createdSignals = TSignalsDispatcher::singleton(false) === null;
+		$priorLoop = TAsync::getLoop();
+		$module->setEndpoint('tcp://127.0.0.1:0')->setEventLoop($loop);
+		$timers = [];
+		$timers[] = $loop->defer(function () use ($module, $scenario, &$timers): void {
+			$scenario($module->getServer()->getPort(), $timers);
+		});
+		$timers[] = $loop->delay(5.0, fn () => $module->stop());
+		try {
+			self::assertTrue($module->serve(), 'serve() ran.');
+		} finally {
+			foreach ($timers as $id) {
+				$loop->cancel($id);
+			}
+			TAsync::setLoop($priorLoop);
+			$module->unlisten();
+			if ($createdSignals) {
+				TSignalsDispatcher::singleton(false)?->detach();
+			}
+		}
+	}
+
+	/**
+	 * @dataProvider servedLoopProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 */
+	public function testMaxConnectionsStopsAcceptingUntilAConnectionCloses(\Closure $createLoop)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$module->setMaxConnections(2)->setIdleTimeout(0);
+		$connected = 0;
+		$countAtCap = null;
+		$clients = [];
+		$module->attachEventHandler('onClientConnect', function () use (&$connected, $module): void {
+			if (++$connected === 3) {
+				$module->stop();
+			}
+		});
+
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, &$clients, &$connected, &$countAtCap): void {
+			for ($i = 0; $i < 3; $i++) {
+				$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			}
+			$timers[] = $loop->delay(0.3, function () use (&$clients, &$connected, &$countAtCap): void {
+				$countAtCap = $connected;
+				$clients[0]->close();   // frees a slot, so the listener is watched again
+			});
+		});
+		foreach ($clients as $client) {
+			$client->close();
+		}
+
+		self::assertSame(2, $countAtCap, 'The server holds no more than MaxConnections open connections.');
+		self::assertSame(3, $connected, 'A closed connection lets the waiting client in.');
+	}
+
+	public function testMaxConnectionsSetToZeroAtTheCapResumesAccepting()
+	{
+		$loop = new TSocketReactor();
+		$module = new TSocketServerModule();
+		$module->setMaxConnections(1)->setIdleTimeout(0);
+		$connected = 0;
+		$countAtCap = null;
+		$clients = [];
+		$module->attachEventHandler('onClientConnect', function () use (&$connected, $module): void {
+			if (++$connected === 2) {
+				$module->stop();
+			}
+		});
+
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, $module, &$clients, &$connected, &$countAtCap): void {
+			for ($i = 0; $i < 3; $i++) {
+				$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			}
+			$timers[] = $loop->delay(0.3, function () use ($module, &$clients, &$connected, &$countAtCap): void {
+				$countAtCap = $connected;
+				$module->setMaxConnections(0);
+				$clients[0]->close();
+			});
+		});
+		foreach ($clients as $client) {
+			$client->close();
+		}
+
+		self::assertSame(1, $countAtCap, 'The server holds one connection at a cap of one.');
+		self::assertSame(2, $connected, 'An unlimited cap watches the listener again once a connection closes.');
+	}
+
+	/**
+	 * @dataProvider servedLoopProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 */
+	public function testIdleTimeoutClosesAQuietConnection(\Closure $createLoop)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$module->setIdleTimeout(0.2);
+		$accepted = null;
+		$disconnected = null;
+		$client = null;
+		$module->attachEventHandler('onClientConnect', function ($sender, $connection) use (&$accepted): void {
+			$accepted = $connection;
+		});
+		$module->attachEventHandler('onClientDisconnect', function ($sender, $connection) use (&$disconnected, $module): void {
+			$disconnected = $connection;
+			$module->stop();
+		});
+
+		$this->serveScenario($module, $loop, function (int $port) use (&$client): void {
+			$client = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+		});
+
+		self::assertInstanceOf(TSocketStream::class, $accepted, 'The connection was accepted.');
+		self::assertSame($accepted, $disconnected, 'A connection that sends nothing is disconnected at IdleTimeout.');
+		self::assertFalse($accepted->isOpen(), 'The idle connection is closed.');
+		self::assertSame('', $client->read(16), 'The client reads end of stream.');
+		$client->close();
+	}
+
+	public function testClientDataRestartsTheIdleTimer()
+	{
+		$loop = new TSocketReactor();
+		$module = new TSocketServerModule();
+		$module->setIdleTimeout(0.5);
+		$accepted = null;
+		$openAfterTimeout = null;
+		$disconnected = false;
+		$client = null;
+		$module->attachEventHandler('onClientConnect', function ($sender, $connection) use (&$accepted): void {
+			$accepted = $connection;
+		});
+		$module->attachEventHandler('onClientData', function ($sender, $connection): void {
+			$connection->read(16);
+		});
+		$module->attachEventHandler('onClientDisconnect', function () use (&$disconnected): void {
+			$disconnected = true;
+		});
+
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, $module, &$client, &$accepted, &$openAfterTimeout): void {
+			$client = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			foreach ([0.2, 0.4, 0.6, 0.8] as $at) {
+				$timers[] = $loop->delay($at, fn () => $client->write('x'));
+			}
+			$timers[] = $loop->delay(0.9, function () use ($module, &$accepted, &$openAfterTimeout): void {
+				$openAfterTimeout = $accepted?->isOpen();
+				$module->stop();
+			});
+		});
+		$client->close();
+
+		self::assertTrue($openAfterTimeout, 'A connection that keeps sending stays open past IdleTimeout.');
+		self::assertFalse($disconnected, 'An active connection is not disconnected.');
 	}
 }

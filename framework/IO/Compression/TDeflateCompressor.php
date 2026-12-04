@@ -20,8 +20,9 @@ namespace Prado\IO\Compression;
  * chunk, a ZIP entry, a WebSocket permessage-deflate frame).  Its streaming counterpart is
  * {@see \Prado\IO\Stream\TDeflateStream} with `ZLIB_ENCODING_RAW`.
  *
- * With no checksum, corrupt input is caught only when it cannot be inflated.  The
- * header-and-checksum variants are {@see TZlibCompressor} and {@see TGzipCompressor}.
+ * With no checksum, corrupt input is caught only when it cannot be inflated, and input
+ * that ends before the final block does is rejected.  The header-and-checksum variants
+ * are {@see TZlibCompressor} and {@see TGzipCompressor}.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
@@ -47,12 +48,14 @@ class TDeflateCompressor extends TBuiltinCompressor
 	}
 
 	/**
-	 * Decompresses with gzinflate.
+	 * Inflates the raw DEFLATE stream, ignoring any bytes after its final block.
 	 * @param string $data The raw DEFLATE bytes.
-	 * @return false|string The raw bytes, or false on failure.
+	 * @param int $maxLength The largest decompressed length in bytes, or 0 for no limit.
+	 * @throws \Prado\Exceptions\TIOException When the output passes $maxLength.
+	 * @return false|string The raw bytes, or false when the stream is corrupt or incomplete.
 	 */
-	protected static function decode(string $data): string|false
+	protected static function decode(string $data, int $maxLength): string|false
 	{
-		return @gzinflate($data);
+		return static::inflate($data, ZLIB_ENCODING_RAW, $maxLength);
 	}
 }
