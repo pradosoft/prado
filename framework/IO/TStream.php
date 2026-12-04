@@ -738,6 +738,8 @@ class TStream extends TResource implements StreamInterface
 	 * is the source of truth for removal, paired with {@see appendFilter()}/{@see prependFilter()};
 	 * {@see TStreamFilterHandle::remove()} routes here.  The filter is identified by
 	 * {@see TStreamFilterHandle}, by name (the first filter that bears it), or by raw resource.
+	 * PHP keeps a filter whose final flush fails attached; it stays tracked, its handle stays
+	 * active, and this returns false.
 	 * @param mixed $filter A {@see TStreamFilterHandle}, a filter name, or a raw filter resource.
 	 * @return bool Whether a live filter was detached.
 	 */
@@ -748,10 +750,13 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		$resource = $handle->getResource();
-		$removed = is_resource($resource) && stream_filter_remove($resource);
+		$live = is_resource($resource);
+		if ($live && !@stream_filter_remove($resource)) {
+			return false;
+		}
 		$handle->markRemoved();
 		$this->forgetFilter($handle);
-		return $removed;
+		return $live;
 	}
 
 	/**

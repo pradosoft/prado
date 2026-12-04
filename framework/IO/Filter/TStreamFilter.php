@@ -138,7 +138,7 @@ abstract class TStreamFilter extends \php_user_filter
 			restore_error_handler();
 		}
 		if ($filter !== false && $refused) {
-			stream_filter_remove($filter);
+			@stream_filter_remove($filter);
 			return false;
 		}
 		return $filter;
@@ -194,7 +194,8 @@ abstract class TStreamFilter extends \php_user_filter
 
 	/**
 	 * Removes a previously attached filter ({@see stream_filter_remove()}), by
-	 * {@see TStreamFilterHandle} or raw resource.
+	 * {@see TStreamFilterHandle} or raw resource.  PHP keeps a filter whose final flush fails
+	 * attached, and this returns false.
 	 * @param mixed $filter A handle from {@see append()}/{@see prepend()}, or a raw resource.
 	 * @return bool Whether the filter was removed.
 	 */
@@ -203,7 +204,7 @@ abstract class TStreamFilter extends \php_user_filter
 		if ($filter instanceof TStreamFilterHandle) {
 			return $filter->remove();
 		}
-		return is_resource($filter) && stream_filter_remove($filter);
+		return is_resource($filter) && @stream_filter_remove($filter);
 	}
 
 	/**

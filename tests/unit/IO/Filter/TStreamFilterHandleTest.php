@@ -3,6 +3,7 @@
 namespace Prado\Test\Unit\IO\Filter;
 
 use Prado\IO\TStream;
+use Prado\Test\Unit\Harness\IO\TTestFlushFailFilter;
 use Prado\IO\Filter\TStreamFilterHandle;
 use Prado\IO\Filter\TStreamFilter;
 
@@ -102,6 +103,16 @@ class TStreamFilterHandleTest extends \PHPUnit\Framework\TestCase
 		self::assertCount(1, $other->getFilters(), 'The other stream keeps its filter.');
 		$s->close();
 		$other->close();
+	}
+
+	public function testOwnerlessRemoveOfAFilterWhoseFlushFailsKeepsTheHandleActive()
+	{
+		TTestFlushFailFilter::registerOnce();
+		$s = TStream::fromMemory();
+		$handle = TTestFlushFailFilter::append($s->getResource(), null, STREAM_FILTER_WRITE);
+		self::assertFalse($handle->remove(), 'PHP keeps a filter whose final flush fails.');
+		self::assertTrue($handle->isActive(), 'The handle stays active.');
+		$s->close();
 	}
 
 	public function testOwnerlessHandleFromStaticAppend()

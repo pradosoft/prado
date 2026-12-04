@@ -5,6 +5,7 @@ namespace Prado\Test\Unit\IO\Filter;
 use Prado\Exceptions\TIOException;
 use Prado\IO\TStream;
 use Prado\IO\Filter\TStreamFilter;
+use Prado\Test\Unit\Harness\IO\TTestFlushFailFilter;
 
 class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 {
@@ -98,6 +99,16 @@ class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(['k' => 'v'], TLifecycleTestFilter::$seenParams, 'params reached onCreate.');
 		TLifecycleTestFilter::remove($handle);
 		self::assertSame($closed + 1, TLifecycleTestFilter::$closed, 'onClose ran on remove.');
+		$s->close();
+	}
+
+	public function testRemoveOfARawFilterWhoseFlushFailsReturnsFalse()
+	{
+		TTestFlushFailFilter::registerOnce();
+		$s = TStream::fromMemory();
+		$filter = TStreamFilter::attach($s->getResource(), TTestFlushFailFilter::getFilterName(), STREAM_FILTER_WRITE);
+		self::assertFalse(TStreamFilter::remove($filter), 'PHP keeps a filter whose final flush fails.');
+		self::assertIsResource($filter, 'The filter is still attached.');
 		$s->close();
 	}
 

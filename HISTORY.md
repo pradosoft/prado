@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TStream::removeFilter()`, `TStreamFilter::remove()` and `TStreamFilterHandle::remove()` return false for a filter whose final flush fails, which PHP keeps attached, and the filter stays tracked; the PHP warning threw `TPhpErrorException`. (belisoful)
 BUG: Issue #1710 - `TStreamHelper::readLine()` reads at most `$maxLength - 1` bytes, as `fgets()` does, and throws `InvalidArgumentException` for a maximum below 1; a maximum of 1 read one byte, and 0 read the whole line. (belisoful)
 BUG: Issue #1497 - `TStreamWrapper::stream_set_option()` accepts the null third argument PHP passes for `stream_set_blocking()`, which threw a `TypeError`. (belisoful)
 BUG: Issue #1497 - `TStreamWrapper::register()` throws `TIOException` for a protocol PHP rejects, and `unregister()` and `restore()` return false for an unknown protocol; the PHP warning threw `TPhpErrorException`. (belisoful)
