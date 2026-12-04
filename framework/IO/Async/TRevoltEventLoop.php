@@ -209,8 +209,9 @@ class TRevoltEventLoop extends TComponent implements IEventLoop
 	{
 		try {
 			$id = EventLoop::onSignal($signal, static::wrap($callback));
-		} catch (UnsupportedFeatureException $e) {
-			throw new TNotSupportedException('eventloop_signals_unsupported');
+		} catch (UnsupportedFeatureException $e) { // @codeCoverageIgnore
+			// Only a PHP build without pcntl reaches this.
+			throw new TNotSupportedException('eventloop_signals_unsupported'); // @codeCoverageIgnore
 		}
 		if (!isset(self::$_signalIds[$signal])) {
 			self::$_priorSignalHandlers[$signal] = pcntl_signal_get_handler($signal);
@@ -262,8 +263,7 @@ class TRevoltEventLoop extends TComponent implements IEventLoop
 	public function cancel(string $callbackId): void
 	{
 		EventLoop::cancel($callbackId);
-		if ($this->isSignalCallback($callbackId)) {
-			$this->forgetSignalCallback($callbackId);
+		if ($this->forgetSignalCallback($callbackId)) {
 			static::dropOrphanSignals();
 		}
 	}
@@ -287,8 +287,9 @@ class TRevoltEventLoop extends TComponent implements IEventLoop
 	 * Drops a cancelled callback from the signal registry and restores the prior handler of a
 	 * signal that has no callback of this class left.
 	 * @param string $callbackId The cancelled callback identifier.
+	 * @return bool Whether the callback was a signal callback registered through this class.
 	 */
-	private function forgetSignalCallback(string $callbackId): void
+	private function forgetSignalCallback(string $callbackId): bool
 	{
 		foreach (self::$_signalIds as $signal => $ids) {
 			if (!isset($ids[$callbackId])) {
@@ -303,8 +304,9 @@ class TRevoltEventLoop extends TComponent implements IEventLoop
 					pcntl_signal($signal, $prior);
 				}
 			}
-			return;
+			return true;
 		}
+		return false;
 	}
 
 	/**

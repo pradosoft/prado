@@ -405,10 +405,7 @@ class TProcess extends TResource implements \ArrayAccess, \IteratorAggregate, \C
 			if ($this->getExitCodeDirect() !== null) {
 				$status['exitcode'] = $this->getExitCodeDirect();
 			}
-			$term = $this->getTermInfoDirect();
-			if ($term !== null) {
-				$status = array_merge($status, $term);
-			}
+			$status = array_merge($status, (array) $this->getTermInfoDirect());
 		}
 		return Prado::createComponent(TProcessStatus::class, $status);
 	}
@@ -508,8 +505,7 @@ class TProcess extends TResource implements \ArrayAccess, \IteratorAggregate, \C
 		if (!is_resource($this->getResourceDirect())) {
 			return null;
 		}
-		$pid = $this->getStatus()->getPid();
-		return $pid > 0 ? $pid : null;
+		return $this->getStatus()->getPid();
 	}
 
 	/**

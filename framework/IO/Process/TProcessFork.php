@@ -166,7 +166,8 @@ class TProcessFork extends TComponent
 	protected static function forkProcess(?callable $body, bool $channel, bool $captureForkLog, bool $runBody): static
 	{
 		if (!TProcessHelper::isForkable()) {
-			throw new TNotSupportedException('processhelper_no_forking');
+			// The platform has no pcntl fork.
+			throw new TNotSupportedException('processhelper_no_forking'); // @codeCoverageIgnore
 		}
 		$fork = Prado::createComponent(static::class);
 		$fork->_body = $body;
@@ -174,9 +175,10 @@ class TProcessFork extends TComponent
 
 		$pid = TProcessHelper::fork($captureForkLog);
 		if ($pid === -1) {
-			$parentEnd?->close();
-			$childEnd?->close();
-			throw new TIOException('processfork_failed');
+			// The system refused the fork (process or memory limit).
+			$parentEnd?->close(); // @codeCoverageIgnore
+			$childEnd?->close(); // @codeCoverageIgnore
+			throw new TIOException('processfork_failed'); // @codeCoverageIgnore
 		}
 		if ($pid === 0) {
 			$fork->_pid = (int) getmypid();
@@ -239,7 +241,8 @@ class TProcessFork extends TComponent
 			return;
 		}
 		$this->_channel?->close();
-		exit($code);
+		// Ends the child process.
+		exit($code); // @codeCoverageIgnore
 	}
 
 	/**
@@ -265,13 +268,7 @@ class TProcessFork extends TComponent
 		$this->register($this->_loop);
 		$this->watchExit();
 		$suspension = $this->_loop->suspension();
-		$settled = false;
-		$this->_exitWaiters[] = static function () use (&$settled, $suspension): void {
-			if (!$settled) {
-				$settled = true;
-				$suspension->resume();
-			}
-		};
+		$this->_exitWaiters[] = static fn () => $suspension->resume();
 		$suspension->suspend();
 		return $this->_exitCode;
 	}

@@ -52,7 +52,8 @@ class TPipeStream extends TStream
 	{
 		$resource = @popen($command, $mode);
 		if ($resource === false) {
-			throw new TIOException('pipe_popen_failed', $command, $mode);
+			// popen() fails only when the process cannot fork or open a pipe.
+			throw new TIOException('pipe_popen_failed', $command, $mode); // @codeCoverageIgnore
 		}
 		$pipe = Prado::createComponent(self::class);
 		$pipe->setIsCommandPipeDirect(true);
