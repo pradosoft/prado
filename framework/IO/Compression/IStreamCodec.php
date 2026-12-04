@@ -72,7 +72,7 @@ namespace Prado\IO\Compression;
  *         return 'prado.upperpair';
  *     }
  *
- *     public function onCreate(): bool
+ *     protected function create(): bool
  *     {
  *         $this->_codec = new TUpperPairCodec();
  *         return true;
