@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Stream;
 
+use Prado\Exceptions\TIOException;
 use Prado\IO\Stream\IStreamDecoratorPooling;
 use Prado\IO\Stream\TDeflateStream;
 use Prado\IO\Stream\TInflateStream;
@@ -158,6 +159,17 @@ class TDeflateStreamTest extends \PHPUnit\Framework\TestCase
 		@unlink($path);
 		self::assertNotSame('', $out, 'Closing emits the empty gzip member.');
 		self::assertSame('', gzdecode($out));
+	}
+
+	public function testAnInvalidEncodingThrowsInitFailed()
+	{
+		$d = new TDeflateStream(TStream::fromMemory(), 99);
+		try {
+			$d->write('data');
+			self::fail('An encoding outside ZLIB_ENCODING_* cannot create a context.');
+		} catch (TIOException $e) {
+			self::assertSame('deflatestream_init_failed', $e->getErrorCode());
+		}
 	}
 
 	public function testWriteAfterCloseThrows()

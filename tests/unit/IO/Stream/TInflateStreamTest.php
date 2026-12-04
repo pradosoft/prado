@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Stream;
 
+use Prado\Exceptions\TIOException;
 use Prado\IO\Stream\IStreamDecoratorPooling;
 use Prado\IO\Stream\TDeflateStream;
 use Prado\IO\Stream\TInflateStream;
@@ -52,6 +53,17 @@ class TInflateStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertTrue($s->eof());
 		self::assertSame(strlen($this->plain), $s->tell());
 		self::assertNull($s->getSize(), 'The decompressed size is not known ahead of time.');
+	}
+
+	public function testAnInvalidEncodingThrowsInitFailed()
+	{
+		$i = new TInflateStream(TStream::fromString(gzcompress('data')), 99);
+		try {
+			$i->read(4);
+			self::fail('An encoding outside ZLIB_ENCODING_* cannot create a context.');
+		} catch (TIOException $e) {
+			self::assertSame('inflatestream_init_failed', $e->getErrorCode());
+		}
 	}
 
 	public function testForwardOnly()
