@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1725 - `TSocketServerModule` stops watching a server or connection that any code closes during `serve()`, so the slot is freed and Revolt no longer throws a `TypeError`. (belisoful)
 BUG: Issue #1721 - `TSocketReactor` instances watching one signal restore the prior handlers in any release order, and a reactor keeps a handler installed over its own; releasing out of creation order installed the wrong handler. (belisoful)
 BUG: Issue #1497 - The `TSocketReactor` signal handler holds the reactor weakly, so a released reactor restores the prior signal handlers; the handler kept the reactor alive and its handler installed. (belisoful)
 BUG: Issue #1497 - `TRevoltEventLoop::disable()` throws `TInvalidDataValueException` for an unknown callback identifier, as `IEventLoop` documents; Revolt ignored it. (belisoful)

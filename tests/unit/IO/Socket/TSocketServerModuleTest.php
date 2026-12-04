@@ -826,13 +826,69 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
-	public function testServeOnTheReactorEndsWhenTheServerCloses()
+	/**
+	 * @dataProvider servedLoopProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 */
+	public function testServeEndsWhenTheServerClosesWithoutStop(\Closure $createLoop)
 	{
-		$loop = new TSocketReactor();   // the reactor drops a closed listener; Revolt requires stop()
+		$loop = $createLoop();
 		$module = new TSocketServerModule();
+		$start = microtime(true);
 		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($module): void {
-			$module->getServer()->close();   // the pump stops the loop once the server no longer listens
+			$module->getServer()->close();   // closed directly, without stop()
 		});
+		self::assertLessThan(4.0, microtime(true) - $start, 'serve() ended at the close, before the guard timer.');
 		self::assertNull($module->getServer(), 'serve() returned after the server closed.');
+	}
+
+	/**
+	 * @dataProvider servedLoopProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 */
+	public function testAConnectionClosedByOtherCodeIsForgotten(\Closure $createLoop)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$module->setMaxConnections(2)->setIdleTimeout(0);
+		$connections = [];
+		$clients = [];
+		$module->attachEventHandler('onClientConnect', function ($sender, $connection) use (&$connections, $module): void {
+			$connections[] = $connection;
+			if (count($connections) === 2) {
+				$connections[0]->close();   // closed by another client's handler, not its own
+			} elseif (count($connections) === 3) {
+				$module->stop();
+			}
+		});
+
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use (&$clients): void {
+			for ($i = 0; $i < 3; $i++) {
+				$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			}
+		});
+		foreach ($clients as $client) {
+			$client->close();
+		}
+
+		self::assertCount(3, $connections, 'The closed connection freed its slot below MaxConnections, so the third client was accepted.');
+	}
+
+	/**
+	 * @dataProvider servedLoopProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 */
+	public function testServeEndsWhenTheServerIsDetached(\Closure $createLoop)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$resource = null;
+		$start = microtime(true);
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($module, &$resource): void {
+			$resource = $module->getServer()->detach();   // the pump stops the loop once the server no longer listens
+		});
+		self::assertLessThan(4.0, microtime(true) - $start, 'serve() ended at the next pump, before the guard timer.');
+		self::assertIsResource($resource, 'The detached listener stays open.');
+		fclose($resource);
 	}
 }
