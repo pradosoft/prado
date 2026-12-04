@@ -2395,12 +2395,8 @@ class TTarFileExtractor
 
 		if ($backupDir !== null) {
 			if ($v_result && $v_exception === null) {
-				// Success: discard all backups and clean up the backup directory.
-				foreach ($backups as $backupPath) {
-					if (file_exists($backupPath) || is_link($backupPath)) {
-						@unlink($backupPath);
-					}
-				}
+				// Success: discard all backups, a replaced directory too, and the backup directory.
+				$this->_removeDirectory($backupDir);
 			} else {
 				// Failure: remove newly-written files and restore original backups.
 				foreach ($written as $writtenPath => $unused) {

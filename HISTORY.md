@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TTarFileExtractor` removes the backup of a directory that a file entry replaces; the backup directory was left in the destination. (belisoful)
 BUG: Issue #1497 - A failed `TTarFileExtractor` extraction restores the original of a file the archive writes twice; it restored the archive's first version. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` treats a dangling symbolic link at an entry's path as an existing entry; atomic extraction and the conflict modes ignored it, and `symlink()` wrote at the link's target. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` refuses an empty GNU long name; it listed the entry under an empty name and refused the extraction as a Zip Slip. (belisoful)
