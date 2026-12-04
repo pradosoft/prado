@@ -123,7 +123,12 @@ abstract class TStreamFilter extends \php_user_filter
 	 * | the filter resource | the filter resource |
 	 * | false: the filter is not registered or its `onCreate()` fails | false |
 	 * | false: the filter's {@see create()} throws | the exception is rethrown; the filter is not attached |
-	 * | the filter resource and a warning: a built-in filter refuses a parameter and uses its default | the filter is removed; false |
+	 * | a `zlib.*` or `bzip2.*` filter refuses a parameter | false; the stream is not touched |
+	 *
+	 * PHP attaches a `zlib.*` or `bzip2.*` filter with its default for a refused parameter and
+	 * warns.  Removing that filter flushes it, which puts its end block into the stream.  So
+	 * `attach()` first appends such a filter with parameters to a throwaway memory stream, and
+	 * attaches it to $resource only when PHP accepts the parameters there.
 	 * @param resource $resource The stream resource.
 	 * @param string $name The registered filter name.
 	 * @param int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL.
@@ -134,29 +139,17 @@ abstract class TStreamFilter extends \php_user_filter
 	 */
 	public static function attach($resource, string $name, int $mode, mixed $params = null, bool $prepend = false): mixed
 	{
+		if ($params !== null && self::refusesParameters($name, $mode, $params)) {
+			return false;
+		}
 		self::$_refusal = null;
-		$function = $prepend ? 'stream_filter_prepend' : 'stream_filter_append';
-		$refused = false;
-		$previous = null;
-		$previous = set_error_handler(static function (int $errno, string $errstr, string $errfile = '', int $errline = 0) use (&$refused, &$previous, $function): bool {
-			if (str_starts_with($errstr, $function . '()')) {
-				$refused = true;
-				return true;
-			}
-			return $previous !== null && $previous($errno, $errstr, $errfile, $errline) !== false;
-		});
 		try {
-			$filter = $params === null ? $function($resource, $name, $mode) : $function($resource, $name, $mode, $params);
+			$filter = self::callFilterFunction($prepend ? 'stream_filter_prepend' : 'stream_filter_append', $resource, $name, $mode, $params);
 		} finally {
-			restore_error_handler();
 			$refusal = self::takeRefusal();
 		}
 		if ($refusal !== null) {
 			throw $refusal;
-		}
-		if ($filter !== false && $refused) {
-			@stream_filter_remove($filter);
-			return false;
 		}
 		return $filter;
 	}
@@ -265,6 +258,59 @@ abstract class TStreamFilter extends \php_user_filter
 	 * @return int PSFS_PASS_ON, PSFS_FEED_ME, or PSFS_ERR_FATAL.
 	 */
 	abstract protected function convert(object $bucket, bool $closing): int;
+
+	/**
+	 * Indicates whether PHP refuses a parameter of a `zlib.*` or `bzip2.*` filter, by appending
+	 * the filter to a throwaway memory stream.  PHP attaches these filters with a default for a
+	 * refused parameter, so {@see attach()} checks them before touching the target stream.
+	 * @param string $name The filter name.
+	 * @param int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL.
+	 * @param mixed $params The filter parameters.
+	 * @return bool Whether PHP warns while creating the filter; false for other filter names.
+	 */
+	private static function refusesParameters(string $name, int $mode, mixed $params): bool
+	{
+		if (!str_starts_with($name, 'zlib.') && !str_starts_with($name, 'bzip2.')) {
+			return false;
+		}
+		$refused = false;
+		$probe = fopen('php://memory', 'w+');
+		try {
+			self::callFilterFunction('stream_filter_append', $probe, $name, $mode, $params, $refused);
+		} finally {
+			fclose($probe);
+		}
+		return $refused;
+	}
+
+	/**
+	 * Calls {@see stream_filter_append()} or {@see stream_filter_prepend()} and keeps the warnings
+	 * of that function from being raised.  Other warnings go to the previous error handler.
+	 * @param string $function 'stream_filter_append' or 'stream_filter_prepend'.
+	 * @param resource $resource The stream resource.
+	 * @param string $name The filter name.
+	 * @param int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL.
+	 * @param mixed $params The filter parameters, or null for none.
+	 * @param bool $warned Set to whether the function warned.
+	 * @return false|resource The filter resource, or false when PHP does not attach the filter.
+	 */
+	private static function callFilterFunction(string $function, $resource, string $name, int $mode, mixed $params, bool &$warned = false): mixed
+	{
+		$warned = false;
+		$previous = null;
+		$previous = set_error_handler(static function (int $errno, string $errstr, string $errfile = '', int $errline = 0) use (&$warned, &$previous, $function): bool {
+			if (str_starts_with($errstr, $function . '()')) {
+				$warned = true;
+				return true;
+			}
+			return $previous !== null && $previous($errno, $errstr, $errfile, $errline) !== false;
+		});
+		try {
+			return $params === null ? $function($resource, $name, $mode) : $function($resource, $name, $mode, $params);
+		} finally {
+			restore_error_handler();
+		}
+	}
 
 	/**
 	 * Returns and clears the exception {@see create()} threw during the last attach.

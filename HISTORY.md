@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1717 - `TStreamFilter::attach()` checks the parameters of a `zlib.*` or `bzip2.*` filter on a throwaway stream; removing a refused filter wrote its end block into the target stream. (belisoful)
 BUG: Issue #1713 - A `TStreamFilter` subclass sets itself up in the new `create()`, which may throw to refuse its parameters; the filter is not attached and `TStreamFilter::attach()`, `TStream::appendFilter()` and `prependFilter()` rethrow the exception. An exception from `onCreate()` left the filter on the stream, never set up, with no handle to remove it. (belisoful)
 BUG: Issue #1711 - `TReservedSpaceStream` and `TFreeSpaceStream` throw `TInvalidDataValueException` for a reserved space that is not a pair of integers or decimal-digit strings, or that ends past `PHP_INT_MAX`; such a space was accepted with a length of 0 or a float end, or failed with a warning, a deprecation, or a `TypeError`. (belisoful)
 BUG: Issue #1712 - `TFreeSpaceStream::seek()` throws `\RuntimeException` for a target whose physical offset is past `PHP_INT_MAX`; the sum was a float and a `TypeError`. (belisoful)
