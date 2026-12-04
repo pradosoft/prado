@@ -27,6 +27,10 @@ use Prado\Exceptions\TIOException;
  * back to the command when its PHP extension is absent.  The `cli`-prefixed methods stay clear
  * of the {@see TBuiltinCompressor} surface so the two compose without collision.
  *
+ * A maximum length passed to {@see cliDecompress()} is checked against the size of the
+ * staged output before it is read, so a longer output never enters memory.  The command
+ * still writes its whole output to the staging file.
+ *
  * The command runs through {@see https://www.php.net/proc_open proc_open} with an argument
  * vector, so no shell parses the arguments and untrusted data cannot inject a command.  The
  * standard streams are staged through temporary files, so a large transfer never blocks on a
@@ -82,12 +86,14 @@ trait TCliCompressorTrait
 	/**
 	 * Decompresses a byte string by running the command over a pipe.
 	 * @param string $data The compressed bytes.
-	 * @throws TIOException When the command is missing, the data is corrupt, or the command fails.
+	 * @param int $maxLength The largest decompressed length in bytes, or 0 or less for no limit.
+	 * @throws TIOException When the command is missing, the data is corrupt, the command
+	 *   fails, or the output is longer than $maxLength.
 	 * @return string The decompressed bytes.
 	 */
-	protected static function cliDecompress(string $data): string
+	protected static function cliDecompress(string $data, int $maxLength = 0): string
 	{
-		return static::cliRun(static::decompressArgs(), $data);
+		return static::cliRun(static::decompressArgs(), $data, $maxLength);
 	}
 
 	/**
@@ -99,10 +105,12 @@ trait TCliCompressorTrait
 	 * ends, including the ones already created when a later one cannot be.
 	 * @param string[] $args The argument vector after the command name.
 	 * @param string $input The bytes to feed to the command.
-	 * @throws TIOException When the command is missing, cannot start, or exits non-zero.
+	 * @param int $maxLength The largest output in bytes, or 0 or less for no limit.
+	 * @throws TIOException When the command is missing, cannot start, or exits non-zero, or
+	 *   its output is longer than $maxLength.
 	 * @return string The command's standard output.
 	 */
-	protected static function cliRun(array $args, string $input): string
+	protected static function cliRun(array $args, string $input, int $maxLength = 0): string
 	{
 		$command = static::cliResolveCommand();
 		if ($command === null) {
@@ -122,6 +130,9 @@ trait TCliCompressorTrait
 			$exit = proc_close($process);   // blocks until the command finishes; the file descriptors need no draining
 			if ($exit !== 0) {
 				throw new TIOException('clicompressor_command_failed', static::NAME, $command, $exit, trim((string) file_get_contents($stderr)));
+			}
+			if ($maxLength > 0 && filesize($stdout) > $maxLength) {
+				throw new TIOException('compression_output_too_large', static::NAME, $maxLength);
 			}
 			return (string) file_get_contents($stdout);
 		} finally {

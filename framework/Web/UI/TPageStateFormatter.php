@@ -39,6 +39,11 @@ use Prado\Exceptions\TIOException;
  * that wrote it: the setting names the coding for both directions, and its length
  * threshold plays no part.
  *
+ * The state is decompressed before its HMAC is checked, so a client controls what is
+ * decompressed.  The page's {@see \Prado\Web\UI\TPage::getMaxStateSize() MaxStateSize}
+ * caps it: decompression stops once the state passes the size, and the state is rejected
+ * as corrupted.  An uncompressed state longer than the size is rejected the same way.
+ *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @since 3.1
  */
@@ -66,7 +71,8 @@ class TPageStateFormatter
 	/**
 	 * Restores the state data from the string produced by {@see self::serialize()}.
 	 * A missing or empty state is treated as a corrupted state, as is a state that
-	 * fails to decrypt or to decompress.
+	 * fails to decrypt or to decompress, or that is larger than the page's
+	 * {@see \Prado\Web\UI\TPage::getMaxStateSize() MaxStateSize}.
 	 * @param TPage $page
 	 * @param ?string $data serialized data
 	 * @return mixed unserialized state data, null if the data is missing or corrupted
@@ -132,8 +138,10 @@ class TPageStateFormatter
 
 	/**
 	 * Decompresses the state under the page's state content coding, the inverse of
-	 * {@see compress()}. A state that is corrupt, or written under another coding,
-	 * fails to decode and is reported as corrupted.
+	 * {@see compress()}. A state that is corrupt, written under another coding, or
+	 * larger than the page's {@see \Prado\Web\UI\TPage::getMaxStateSize() MaxStateSize}
+	 * fails to decode and is reported as corrupted.  Decompression stops once the state
+	 * passes the size.
 	 * @param TPage $page the page the state belongs to.
 	 * @param string $str the compressed state.
 	 * @return false|string the decompressed state, or false when it cannot be decoded.
@@ -141,12 +149,13 @@ class TPageStateFormatter
 	 */
 	protected static function decompress($page, string $str): false|string
 	{
+		$maxSize = $page->getMaxStateSize();
 		$compression = $page->getStateCompression();
 		if (!$compression->getShouldCompress()) {
-			return $str;
+			return ($maxSize > 0 && strlen($str) > $maxSize) ? false : $str;
 		}
 		try {
-			return $compression->decompress($str);
+			return $compression->decompress($str, $maxSize);
 		} catch (TIOException $e) {
 			return false;
 		}

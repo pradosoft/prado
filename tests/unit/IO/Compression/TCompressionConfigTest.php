@@ -157,6 +157,20 @@ class TCompressionConfigTest extends \PHPUnit\Framework\TestCase
 		self::assertEquals($data, $this->config->decompress($small));
 	}
 
+	public function testDecompressPassesTheMaxLength()
+	{
+		$data = str_repeat('prado bounds this. ', 100);
+		$this->config->setMethod('deflate');
+		$encoded = $this->config->compress($data);
+		self::assertSame($data, $this->config->decompress($encoded, strlen($data)));
+		try {
+			$this->config->decompress($encoded, strlen($data) - 1);
+			self::fail('Data longer than the maximum is rejected.');
+		} catch (TIOException $e) {
+			self::assertSame('compression_output_too_large', $e->getErrorCode());
+		}
+	}
+
 	public function testDecompressCorruptData()
 	{
 		$this->config->setMethod('gzip');

@@ -13,6 +13,31 @@ use Prado\IO\Compression\TZlibCompressor;
 use Prado\IO\Compression\TZstdCompressor;
 use Prado\IO\Stream\TInflateStream;
 use Prado\IO\TStream;
+use Prado\Test\Unit\Harness\IO\TTestCompressionBomb;
+
+/** A core codec (no extension) whose native calls fail, for the base class's failure reporting. */
+class FailingCoreCompressor extends TBuiltinCompressor
+{
+	public const NAME = 'failing';
+
+	protected static function encode(string $data, int $level): string|int|false
+	{
+		return false;
+	}
+
+	protected static function decode(string $data, int $maxLength): string|int|false
+	{
+		return -1;
+	}
+}
+
+/** A codec whose backing extension is never loaded. */
+class MissingExtensionCompressor extends FailingCoreCompressor
+{
+	public const NAME = 'missing';
+
+	protected const EXTENSION = 'prado_no_such_extension';
+}
 
 class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 {
@@ -231,6 +256,220 @@ class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 		$this->skipIfUnavailable(TBzip2Compressor::class);
 		foreach ([-1, 1, 9] as $level) {
 			self::assertSame('', TBzip2Compressor::decompress(TBzip2Compressor::compress('', $level)), "The empty stream at level {$level} decodes to nothing.");
+		}
+	}
+
+	/**
+	 * @dataProvider codecProvider
+	 * @param class-string<TBuiltinCompressor> $codec
+	 * @param string $name
+	 */
+	public function testMaxLengthAcceptsDataUpToIt(string $codec, string $name): void
+	{
+		$this->skipIfUnavailable($codec);
+		$data = str_repeat('bounded payload ', 2000) . random_bytes(6000);
+		$packed = $codec::compress($data);
+		self::assertSame($data, $codec::decompress($packed, strlen($data)), "{$name} decodes data exactly as long as the maximum.");
+		self::assertSame($data, $codec::decompress($packed, 0), "{$name} has no limit at 0.");
+		self::assertSame($data, $codec::decompress($packed, -1), "{$name} has no limit below 0.");
+	}
+
+	/**
+	 * @dataProvider codecProvider
+	 * @param class-string<TBuiltinCompressor> $codec
+	 * @param string $name
+	 */
+	public function testMaxLengthRejectsLongerData(string $codec, string $name): void
+	{
+		$this->skipIfUnavailable($codec);
+		$data = str_repeat('bounded payload ', 2000) . random_bytes(6000);
+		try {
+			$codec::decompress($codec::compress($data), strlen($data) - 1);
+			self::fail("{$name} rejects data one byte longer than the maximum.");
+		} catch (TIOException $e) {
+			self::assertSame('compression_output_too_large', $e->getErrorCode());
+		}
+	}
+
+	/** @return array<string, array{0: class-string<TBuiltinCompressor>, 1: \Closure(int): string}> */
+	public static function bombProvider(): array
+	{
+		return [
+			'gzip' => [TGzipCompressor::class, fn (int $mib) => TTestCompressionBomb::gzip($mib)],
+			'zlib' => [TZlibCompressor::class, fn (int $mib) => TTestCompressionBomb::zlib($mib)],
+			'deflate' => [TDeflateCompressor::class, fn (int $mib) => TTestCompressionBomb::deflate($mib)],
+			'zstd' => [TZstdCompressor::class, fn (int $mib) => zstd_compress(str_repeat("\0", $mib * TTestCompressionBomb::MIB), 1)],
+			'brotli' => [TBrotliCompressor::class, fn (int $mib) => brotli_compress(str_repeat("\0", $mib * TTestCompressionBomb::MIB), 1)],
+		];
+	}
+
+	/**
+	 * A small input that expands to 256 MiB stops at the maximum: the codec decodes
+	 * incrementally and holds little past it.
+	 * @dataProvider bombProvider
+	 * @param class-string<TBuiltinCompressor> $codec
+	 * @param \Closure(int): string $bomb
+	 */
+	public function testMaxLengthStopsABombEarly(string $codec, \Closure $bomb): void
+	{
+		$this->skipIfUnavailable($codec);
+		$packed = $bomb(256);
+		self::assertLessThan(300000, strlen($packed), 'The bomb is small.');
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
+		try {
+			$codec::decompress($packed, TTestCompressionBomb::MIB);
+			self::fail('The bomb is rejected.');
+		} catch (TIOException $e) {
+			self::assertSame('compression_output_too_large', $e->getErrorCode());
+		}
+		self::assertLessThan(48 * TTestCompressionBomb::MIB, memory_get_peak_usage() - $before, 'Decoding stops near the maximum.');
+	}
+
+	public function testBzip2ChecksTheMaxLengthAfterDecoding(): void
+	{
+		$this->skipIfUnavailable(TBzip2Compressor::class);
+		$packed = TBzip2Compressor::compress(str_repeat("\0", 2 * TTestCompressionBomb::MIB));
+		try {
+			TBzip2Compressor::decompress($packed, TTestCompressionBomb::MIB);
+			self::fail('bzip2 rejects data longer than the maximum.');
+		} catch (TIOException $e) {
+			self::assertSame('compression_output_too_large', $e->getErrorCode());
+		}
+	}
+
+	/**
+	 * The zlib codecs decode in steps of 4096 input bytes; data spanning many steps, and
+	 * gzip members that end inside a step, decode whole.
+	 */
+	public function testInflateSpansManySteps(): void
+	{
+		$this->skipIfUnavailable(TZlibCompressor::class);
+		$data = random_bytes(20000);
+		self::assertSame($data, TZlibCompressor::decompress(TZlibCompressor::compress($data), strlen($data)));
+		self::assertSame($data, TDeflateCompressor::decompress(TDeflateCompressor::compress($data), strlen($data)));
+		$members = TGzipCompressor::compress($data) . TGzipCompressor::compress('middle') . TGzipCompressor::compress($data);
+		self::assertSame($data . 'middle' . $data, TGzipCompressor::decompress($members, 40006));
+	}
+
+	public function testZlibIgnoresBytesAfterTheStream(): void
+	{
+		$this->skipIfUnavailable(TZlibCompressor::class);
+		self::assertSame('hello', TZlibCompressor::decompress(TZlibCompressor::compress('hello') . 'trailing'), 'gzuncompress ignores them too.');
+		self::assertSame('hello', TDeflateCompressor::decompress(TDeflateCompressor::compress('hello') . 'trailing'), 'gzinflate ignores them too.');
+	}
+
+	/**
+	 * @return array<string, array{0: class-string<TBuiltinCompressor>}>
+	 */
+	public static function zlibFamilyProvider(): array
+	{
+		return [
+			'gzip' => [TGzipCompressor::class],
+			'zlib' => [TZlibCompressor::class],
+			'deflate' => [TDeflateCompressor::class],
+		];
+	}
+
+	/**
+	 * A stream cut off before its end is rejected, raw DEFLATE included.
+	 * @dataProvider zlibFamilyProvider
+	 * @param class-string<TBuiltinCompressor> $codec
+	 */
+	public function testInflateRejectsATruncatedStream(string $codec): void
+	{
+		$this->skipIfUnavailable($codec);
+		foreach (['hello', random_bytes(9000)] as $data) {
+			$packed = $codec::compress($data);
+			try {
+				$codec::decompress(substr($packed, 0, -1));
+				self::fail('A stream missing its last byte is rejected.');
+			} catch (TIOException $e) {
+				self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode());
+			}
+		}
+	}
+
+	/**
+	 * Under a maximum, zstd and brotli first decode incrementally; data that decoder
+	 * rejects is rejected without the whole-string decode.
+	 * @return array<string, array{0: class-string<TBuiltinCompressor>}>
+	 */
+	public static function measuredProvider(): array
+	{
+		return [
+			'zstd' => [TZstdCompressor::class],
+			'brotli' => [TBrotliCompressor::class],
+		];
+	}
+
+	/**
+	 * @dataProvider measuredProvider
+	 * @param class-string<TBuiltinCompressor> $codec
+	 */
+	public function testMeasureRejectsCorruptData(string $codec): void
+	{
+		$this->skipIfUnavailable($codec);
+		try {
+			$codec::decompress('not compressed data at all', 1000);
+			self::fail('Corrupt data is rejected under a maximum.');
+		} catch (TIOException $e) {
+			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode());
+		}
+	}
+
+	public function testACodecWithoutAnExtensionIsAvailable(): void
+	{
+		self::assertTrue(FailingCoreCompressor::isAvailable(), 'An empty EXTENSION is part of the PHP core.');
+	}
+
+	public function testAFailedNativeCompressThrows(): void
+	{
+		try {
+			FailingCoreCompressor::compress('data');
+			self::fail('A native call returning false throws.');
+		} catch (TIOException $e) {
+			self::assertSame('builtincompressor_compress_failed', $e->getErrorCode());
+		}
+	}
+
+	public function testAFailedNativeDecompressThrows(): void
+	{
+		try {
+			FailingCoreCompressor::decompress('data');
+			self::fail('A native call returning an error number throws.');
+		} catch (TIOException $e) {
+			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode());
+		}
+	}
+
+	public function testAMissingExtensionThrowsBeforeTheNativeCall(): void
+	{
+		self::assertFalse(MissingExtensionCompressor::isAvailable());
+		foreach (['compress', 'decompress'] as $method) {
+			try {
+				MissingExtensionCompressor::$method('data');
+				self::fail("{$method} throws without the extension.");
+			} catch (TIOException $e) {
+				self::assertSame('builtincompressor_extension_required', $e->getErrorCode());
+			}
+		}
+	}
+
+	/**
+	 * Empty data under a maximum measures nothing, and the whole-string decoder then
+	 * rejects it.
+	 * @dataProvider measuredProvider
+	 * @param class-string<TBuiltinCompressor> $codec
+	 */
+	public function testMeasureOfEmptyDataLeavesTheRejectionToTheDecoder(string $codec): void
+	{
+		$this->skipIfUnavailable($codec);
+		try {
+			$codec::decompress('', 1000);
+			self::fail('Empty data is not a stream.');
+		} catch (TIOException $e) {
+			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode());
 		}
 	}
 
