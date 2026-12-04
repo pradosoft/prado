@@ -765,7 +765,8 @@ class TTarFileExtractor
 		if (defined('PRADO_TAR_DIR_DEFAULT') && constant('PRADO_TAR_DIR_DEFAULT') && class_exists('\Prado\Prado')) {
 			return \Prado\Prado::getDefaultDirPermissions();
 		}
-		return null;
+		// Only PRADO_TAR_DIR_DEFAULT defined false before this file loads, or use outside Prado, reaches this.
+		return null; // @codeCoverageIgnore
 	}
 
 	/**
@@ -1295,7 +1296,7 @@ class TTarFileExtractor
 	public function getExtractManifestInfo(string $path): ?array
 	{
 		$key = $this->_findExtractManifestKey($path);
-		return $key !== null ? ($this->_tarExtractManifest[$key] ?? null) : null;
+		return $key !== null ? $this->_tarExtractManifest[$key] : null;
 	}
 
 	/**
@@ -1388,7 +1389,8 @@ class TTarFileExtractor
 	 */
 	public function getManifest(): array
 	{
-		if (!$this->hasManifest() && $this->_openRead()) {
+		if (!$this->hasManifest()) {
+			$this->_openRead();
 			// Retain the temp file (URL download / LZMA) so a following
 			// extract() can reuse it without re-downloading.
 			if ($this->getTempPath() !== null) {
@@ -1982,9 +1984,7 @@ class TTarFileExtractor
 				&& strlen($v_binary_data) !== 0) {
 
 			$v_header = [];
-			if (!$this->_readHeader($v_binary_data, $v_header)) {
-				return false;
-			}
+			$this->_readHeader($v_binary_data, $v_header);
 			if (empty($v_header['filepath'])) {
 				continue;
 			}
@@ -2369,9 +2369,7 @@ class TTarFileExtractor
 			};
 		}
 
-		if (!$this->_openRead()) {
-			return false;
-		}
+		$this->_openRead();
 
 		$extractionManifest = [];
 		$v_exception = null;
@@ -2506,14 +2504,10 @@ class TTarFileExtractor
 		$stagingManifest = [];
 
 		try {
-			$v_opened = $this->_openRead();
+			$this->_openRead();
 		} catch (\Throwable $e) {
 			$this->_removeDirectory($stagingDir);
 			throw $e;
-		}
-		if (!$v_opened) {
-			$this->_removeDirectory($stagingDir);
-			return false;
 		}
 
 		$v_exception = null;
@@ -2895,13 +2889,11 @@ class TTarFileExtractor
 	protected function _error($p_message): never
 	{
 		$cls = $this->getExceptionClass();
-		if (!empty($cls) && $cls !== '\Exception' && $cls !== 'Exception') {
-			if (class_exists($cls)) {
-				try {
-					throw new $cls($p_message);
-				} catch (\TypeError) {
-					// Class exists but constructor is incompatible; fall through.
-				}
+		if (class_exists($cls)) {
+			try {
+				throw new $cls($p_message);
+			} catch (\TypeError) {
+				// Class exists but constructor is incompatible; fall through.
 			}
 		}
 		throw new \Exception($p_message);
@@ -2914,10 +2906,9 @@ class TTarFileExtractor
 	 * decompression writes, for a local archive too, becomes the temp file, so it is
 	 * deleted at the close or, when retained, by the destructor.
 	 *
-	 * @param ?string $p_tempDir
-	 * @return bool True on success.
+	 * @throws \Exception When the archive cannot be downloaded, decompressed, or opened.
 	 */
-	private function _openRead(?string $p_tempDir = null): bool
+	private function _openRead(): void
 	{
 		$isTemporary = false;
 
@@ -2931,7 +2922,7 @@ class TTarFileExtractor
 
 			$v_temppath = $this->getTempPath();
 			if ($v_temppath === null) {
-				$v_temppath = $this->_new_local_temppath($p_tempDir, 'tar');
+				$v_temppath = $this->_new_local_temppath(null, 'tar');
 
 				$ctx = stream_context_create([
 					'http' => ['timeout' => $timeout = $this->getUrlTimeout()],
@@ -2961,9 +2952,6 @@ class TTarFileExtractor
 
 		$v_opened = $v_filepath;
 		$fileHandle = $this->_openFile($v_filepath, $this->getCompression(), $isTemporary);
-		if ($fileHandle === false) {
-			return false;
-		}
 		if (is_string($fileHandle)) {
 			$this->_error($fileHandle);
 		}
@@ -2972,8 +2960,6 @@ class TTarFileExtractor
 		if ($isTemporary || $v_filepath !== $v_opened) {
 			$this->setTempPath($v_filepath);
 		}
-
-		return true;
 	}
 
 	/**
@@ -3032,8 +3018,9 @@ class TTarFileExtractor
 	 * Opens a (possibly compressed) file for reading and returns the stream handle.
 	 *
 	 * For gzip and bzip2 the PHP extension is tried first (`gzopen` / `bzopen`).
-	 * When the extension is unavailable the method falls back to CLI decompression
-	 * via {@see _decompressViaCli()}, identical to the strategy always used for LZMA.
+	 * When the extension is unavailable ({@see _hasDecompressExtension()}) the method
+	 * falls back to CLI decompression via {@see _decompressViaCli()}, identical to the
+	 * strategy always used for LZMA.
 	 * After CLI decompression the resulting plain tar is opened with `fopen` and
 	 * `_workingCompression` is set to `COMPRESSION_NONE` so that subsequent read,
 	 * seek, and close calls use the plain-file variants.
@@ -3046,8 +3033,7 @@ class TTarFileExtractor
 	 *                             decompressed temp file when CLI decompression is used.
 	 * @param int    $compression  One of the COMPRESSION_* constants.
 	 * @param bool   $isTemporary  True when $filepath is a downloaded/decompressed temp file.
-	 * @return false|resource|string Resource handle on success; string error message on
-	 *                               recoverable failure; false for an unknown compression type.
+	 * @return resource|string Resource handle on success; string error message on failure.
 	 */
 	private function _openFile(string &$filepath, int $compression, bool $isTemporary)
 	{
@@ -3060,7 +3046,7 @@ class TTarFileExtractor
 				break;
 
 			case self::COMPRESSION_GZIP:
-				if (!function_exists('gzopen')) {
+				if (!$this->_hasDecompressExtension($compression)) {
 					// PHP zlib extension unavailable — fall back to CLI decompression.
 					return $this->_openViaCli($filepath, $compression, $isTemporary);
 				}
@@ -3071,7 +3057,7 @@ class TTarFileExtractor
 				break;
 
 			case self::COMPRESSION_BZIP2:
-				if (!function_exists('bzopen')) {
+				if (!$this->_hasDecompressExtension($compression)) {
 					// PHP bz2 extension unavailable — fall back to CLI decompression.
 					return $this->_openViaCli($filepath, $compression, $isTemporary);
 				}
@@ -3081,15 +3067,31 @@ class TTarFileExtractor
 				}
 				break;
 
-			case self::COMPRESSION_LZMA:
+			default: // COMPRESSION_LZMA
 				return $this->_openViaCli($filepath, $compression, $isTemporary);
-
-			default:
-				return false;
 		}
 
 		$this->_workingCompression = $compression;
 		return $handle;
+	}
+
+	/**
+	 * Indicates whether a PHP extension reads the compression: zlib for gzip and bz2 for
+	 * bzip2.  LZMA has none.  Without the extension the archive is decompressed by a
+	 * command line tool ({@see _decompressViaCli()}).  Override in a subclass or test
+	 * double to select the command line tool.
+	 *
+	 * @param int $compression One of the COMPRESSION_* constants.
+	 * @return bool Whether the PHP extension for the compression is loaded.
+	 * @since 4.4.0
+	 */
+	protected function _hasDecompressExtension(int $compression): bool
+	{
+		return match ($compression) {
+			self::COMPRESSION_GZIP => function_exists('gzopen'),
+			self::COMPRESSION_BZIP2 => function_exists('bzopen'),
+			default => false,
+		};
 	}
 
 	/**
@@ -3148,10 +3150,7 @@ class TTarFileExtractor
 	 */
 	private function _decompressViaCli(int $compression, string $filepath, bool $isTemporary, string &$outpath): ?string
 	{
-		$candidates = self::CLI_DECOMPRESS_CANDIDATES[$compression] ?? null;
-		if ($candidates === null) {
-			return "No CLI decompression candidates defined for compression type $compression";
-		}
+		$candidates = self::CLI_DECOMPRESS_CANDIDATES[$compression];
 
 		$cmdPath = null;
 		$cmdFlags = null;
@@ -3176,8 +3175,7 @@ class TTarFileExtractor
 			$label = match ($compression) {
 				self::COMPRESSION_GZIP => 'gzip',
 				self::COMPRESSION_BZIP2 => 'bzip2',
-				self::COMPRESSION_LZMA => 'LZMA/xz',
-				default => "compression type $compression",
+				default => 'LZMA/xz', // COMPRESSION_LZMA
 			};
 			return 'CLI decompression of ' . $label . ' requires one of: ' . implode(', ', $names);
 		}
@@ -3185,8 +3183,7 @@ class TTarFileExtractor
 		$prefix = match ($compression) {
 			self::COMPRESSION_GZIP => 'gz',
 			self::COMPRESSION_BZIP2 => 'bz2',
-			self::COMPRESSION_LZMA => 'lzma',
-			default => 'dec',
+			default => 'lzma', // COMPRESSION_LZMA
 		};
 		$tempFile = $this->_new_local_temppath(null, $prefix, 'tar');
 
@@ -3200,7 +3197,7 @@ class TTarFileExtractor
 		$returnVar = -1;
 		exec($cmd, $output, $returnVar);
 
-		if ($returnVar !== 0 || !file_exists($tempFile) || filesize($tempFile) === 0) {
+		if ($returnVar !== 0 || filesize($tempFile) === 0) {
 			@unlink($tempFile);
 			return $returnVar !== 0
 				? "Unable to decompress archive via CLI: command failed (exit $returnVar)"
@@ -3285,24 +3282,13 @@ class TTarFileExtractor
 	}
 
 	/**
-	 * Skips $p_len data blocks (512 bytes each) in the archive stream.
+	 * Skips $p_len data blocks (512 bytes each) in the open archive stream.
 	 *
-	 * @param ?int $p_len Number of blocks to skip (default 1).
-	 * @return bool
+	 * @param int $p_len Number of blocks to skip.
 	 */
-	private function _jumpBlock($p_len = null)
+	private function _jumpBlock(int $p_len): void
 	{
-		if ($this->_file === null) {
-			return true;
-		}
-
-		$p_len ??= 1;
 		$bytesToSkip = $p_len * 512;
-
-		if ($bytesToSkip <= 0) {
-			return true;
-		}
-
 		if ($this->_workingCompression === self::COMPRESSION_GZIP) {
 			@gzread($this->_file, $bytesToSkip);
 		} elseif ($this->_workingCompression === self::COMPRESSION_BZIP2) {
@@ -3310,8 +3296,6 @@ class TTarFileExtractor
 		} else {
 			@fseek($this->_file, @ftell($this->_file) + $bytesToSkip);
 		}
-
-		return true;
 	}
 
 	// =========================================================================
@@ -3377,18 +3361,15 @@ class TTarFileExtractor
 	/**
 	 * Reads and parses a 512-byte tar header block into $v_header.
 	 *
+	 * The end-of-archive block leaves `filepath` empty.
+	 *
 	 * @param string $v_binary_data 512-byte header block.
 	 * @param array  &$v_header     Receives parsed fields.
-	 * @return bool True on success; false on checksum mismatch or format error.
+	 * @throws \Exception On a block that is not 512 bytes or a checksum mismatch.
 	 */
-	private function _readHeader($v_binary_data, &$v_header)
+	private function _readHeader(string $v_binary_data, array &$v_header): void
 	{
-		if (strlen($v_binary_data) === 0) {
-			$v_header['filepath'] = '';
-			return true;
-		}
 		if (strlen($v_binary_data) !== 512) {
-			$v_header['filepath'] = '';
 			$this->_error('Invalid block size : ' . strlen($v_binary_data));
 		}
 
@@ -3414,7 +3395,7 @@ class TTarFileExtractor
 			$v_header['filepath'] = '';
 			// Last two 512-byte blocks are all-NUL (end-of-archive marker).
 			if ($v_checksum === 256 && $v_header['checksum'] === 0) {
-				return true;
+				return;
 			}
 			$this->_error(
 				'Invalid checksum for file "' . $v_data['tarpath']
@@ -3479,7 +3460,6 @@ class TTarFileExtractor
 				$v_header['linksafe'] = $this->_isRelativePathSafe((string) ($tarlink_norm ?? ''));
 				$v_header['linkpath'] = $linkpath;  // OS-native link target for filesystem ops.
 				$v_header['linkpath_norm'] = strlen($linkpath) ? $linkpath_norm : '';
-				;
 				$v_header['linkname'] = basename($linkpath_norm);  // Link target basename.
 				break;
 		}
@@ -3493,8 +3473,6 @@ class TTarFileExtractor
 			self::TYPE_FIFO => 'fifo',
 			default => 'file',
 		};
-
-		return true;
 	}
 
 	/**
@@ -3519,9 +3497,8 @@ class TTarFileExtractor
 	 *
 	 * @param array  &$v_header
 	 * @param string $field     'filepath' or 'linkpath'.
-	 * @return bool True on success.
 	 */
-	private function _readLongHeader(array &$v_header, string $field = 'filepath'): bool
+	private function _readLongHeader(array &$v_header, string $field): void
 	{
 		if ($v_header['size'] > self::MAX_LONG_NAME_LENGTH) {
 			$this->_error('GNU long name of ' . $v_header['size'] . ' bytes exceeds the limit of ' . self::MAX_LONG_NAME_LENGTH . ' bytes');
@@ -3536,8 +3513,8 @@ class TTarFileExtractor
 		}
 
 		$v_binary_data = $this->_readBlock();
-		if (is_string($v_binary_data) && !$this->_readHeader($v_binary_data, $v_header)) {
-			return false;
+		if (is_string($v_binary_data)) {
+			$this->_readHeader($v_binary_data, $v_header);
 		}
 		if (!is_string($v_binary_data) || $v_header['filepath'] === '') {
 			$this->_error('No entry follows the GNU long name');
@@ -3557,9 +3534,8 @@ class TTarFileExtractor
 			$v_header['filesafe'] = $this->_isRelativePathSafe((string) ($tarpath_norm ?? ''));
 			$v_header['filepath'] = $this->_toSystemSpecificPath($tarfile);
 			$v_header['filepath_norm'] = strlen($tarfile) ? $filepath_norm : '';
-			;
 			$v_header['filename'] = basename($filepath_norm);
-		} elseif ($field === 'linkpath') {
+		} else {
 			$tarlink_norm = $this->_normalizePath($tarfile);
 			$linkpath_norm = $this->_toSystemSpecificPath($tarlink_norm);
 			$v_header['tarlink'] = $tarfile;
@@ -3568,19 +3544,16 @@ class TTarFileExtractor
 			$v_header['linkpath'] = $this->_toSystemSpecificPath($tarfile);
 			$v_header['linkpath_norm'] = strlen($tarfile) ? $linkpath_norm : '';
 			$v_header['linkname'] = basename($linkpath_norm);
-		} else {
-			$v_header[$field] = $tarfile;
 		}
-
-		return true;
 	}
 
 	/**
 	 * Handles GNU long-name ('L') and long-link ('K') extension headers.
-	 * Mutates $v_header in place.
+	 * Mutates $v_header in place.  A read error throws.  A subclass returns true to
+	 * stop reading the archive.
 	 *
 	 * @param array &$v_header
-	 * @return bool True if a fatal read error occurred (caller should abort).
+	 * @return bool True to stop reading the archive; false to continue.
 	 * @since 4.3.3
 	 */
 	protected function processLongHeader(array &$v_header): bool
@@ -3588,13 +3561,9 @@ class TTarFileExtractor
 		$typeFlag = $v_header['typeflag'];
 
 		if ($typeFlag === self::TYPE_GNU_LONG_NAME) {
-			if (!$this->_readLongHeader($v_header, 'filepath')) {
-				return true;
-			}
+			$this->_readLongHeader($v_header, 'filepath');
 		} elseif ($typeFlag === self::TYPE_GNU_LONG_LINK) {
-			if (!$this->_readLongHeader($v_header, 'linkpath')) {
-				return true;
-			}
+			$this->_readLongHeader($v_header, 'linkpath');
 		}
 
 		return false;
@@ -3633,20 +3602,16 @@ class TTarFileExtractor
 
 	/**
 	 * Returns true when $v_filepath is contained within $p_destPath after
-	 * normalisation.  Prevents Zip Slip attacks.
-	 * Returns true unconditionally when $p_destPath is null (scan mode).
+	 * normalisation.  Prevents Zip Slip attacks.  A path that climbs above the
+	 * root is not contained.
 	 *
-	 * @param ?string $v_filepath
-	 * @param ?string $p_destPath
+	 * @param string $v_filepath
+	 * @param string $p_destPath
 	 * @return bool
 	 * @since 4.3.3
 	 */
-	private function _validatePathSecurity(?string $v_filepath, ?string $p_destPath): bool
+	private function _validatePathSecurity(string $v_filepath, string $p_destPath): bool
 	{
-		if ($p_destPath === null || $p_destPath === '') {
-			return true;
-		}
-
 		$normalizedFilePath = $this->_normalizePath($v_filepath);
 		$normalizedDestPath = $this->_normalizePath($p_destPath);
 
@@ -3663,16 +3628,16 @@ class TTarFileExtractor
 	 *
 	 * @param string  $v_linkpath  Link target (absolute or relative).
 	 * @param string  $v_dir       Directory where the link file lives.
-	 * @param ?string $p_destPath  Extraction root.
+	 * @param string  $p_destPath  Extraction root.
 	 * @return bool
 	 * @since 4.3.3
 	 */
-	private function _validateLinkTarget(string $v_linkpath, string $v_dir, ?string $p_destPath): bool
+	private function _validateLinkTarget(string $v_linkpath, string $v_dir, string $p_destPath): bool
 	{
 		if ($v_linkpath === '') {
 			return false;
 		}
-		if (!str_starts_with($v_linkpath, '/') && !str_starts_with($v_linkpath, DIRECTORY_SEPARATOR)) {
+		if (!in_array($v_linkpath[0], ['/', DIRECTORY_SEPARATOR], true)) {
 			$v_linkpath = $v_dir . DIRECTORY_SEPARATOR . $v_linkpath;
 		}
 		return $this->_validatePathSecurity($v_linkpath, $p_destPath);
@@ -3752,7 +3717,7 @@ class TTarFileExtractor
 	 */
 	private function _isAbsolutePath(string $path): bool
 	{
-		return str_starts_with($path, '/') || str_starts_with($path, '\\') || preg_match('/^[A-Za-z]:/', $path) === 1;
+		return preg_match('/^(?:[\/\\\\]|[A-Za-z]:)/', $path) === 1;
 	}
 
 	/**
@@ -3798,7 +3763,8 @@ class TTarFileExtractor
 			$result = '/' . $result;
 		}
 
-		return $result === '' ? ($isAbsolute ? '/' : '.') : $result;
+		// An absolute result holds at least '/'.
+		return $result === '' ? '.' : $result;
 	}
 
 	/**
@@ -3845,9 +3811,6 @@ class TTarFileExtractor
 	{
 		if ($this->_tarManifest === null) {
 			$this->getManifest();
-		}
-		if ($this->_tarManifest === null) {
-			return null;
 		}
 		// Manifest keys always use POSIX forward-slash; normalise Windows backslashes.
 		$path = str_replace('\\', '/', $path);

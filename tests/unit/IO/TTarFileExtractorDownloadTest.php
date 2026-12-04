@@ -114,8 +114,66 @@ class TTarFileExtractorDownloadTest extends TestCase
 	{
 		$extractor = new TTarFileExtractor(self::serve('zero.bin', '0'));
 		$extractor->setRetainTempFile(true);
-		$this->assertTrue(PradoUnit::invoke($extractor, '_openRead'));
+		PradoUnit::invoke($extractor, '_openRead');
 		$this->assertSame('0', file_get_contents($extractor->getTempPath()));
 		PradoUnit::invoke($extractor, '_close', true);
+	}
+
+	public function testMissingRemoteArchiveIsRefused()
+	{
+		$url = 'http://127.0.0.1:' . self::$port . '/missing.tar';
+		$extractor = new TTarFileExtractor($url);
+		try {
+			$extractor->extract($this->dest);
+			$this->fail('A missing remote archive was extracted.');
+		} catch (\Exception $e) {
+			$this->assertSame("Unable to open in read mode '{$url}'", $e->getMessage());
+		}
+		$this->assertNull($extractor->getTempPath());
+	}
+
+	public function testDownloadThatCannotBeWrittenIsRefused()
+	{
+		$extractor = new TTarDownloadTestExtractor(self::serve('archive.tar', TarTestHelper::archive([TarTestHelper::entry('a.txt', 'A')])));
+		TTarDownloadTestExtractor::$tempDir = $this->dest . '/missing';
+		try {
+			$extractor->extract($this->dest);
+			$this->fail('A download without a temporary file was extracted.');
+		} catch (\Exception $e) {
+			$this->assertStringStartsWith("Unable to open in write mode '{$this->dest}/missing/", $e->getMessage());
+		} finally {
+			TTarDownloadTestExtractor::$tempDir = null;
+		}
+		$this->assertSame([], array_values(array_diff(scandir($this->dest), ['.', '..'])));
+	}
+
+	public function testManifestOfACorruptDownloadKeepsTheDownload()
+	{
+		$extractor = new TTarFileExtractor(self::serve('corrupt.tar', str_repeat('x', 100)));
+		try {
+			$extractor->getManifest();
+			$this->fail('A corrupt archive was read.');
+		} catch (\Exception $e) {
+			$this->assertSame('Invalid block size : 100', $e->getMessage());
+		}
+		$temp = $extractor->getTempPath();
+		$this->assertNotNull($temp);
+		$this->assertFileExists($temp, 'The download is kept for the next read.');
+		$this->assertTrue($extractor->clearTempFile());
+		$this->assertFileDoesNotExist($temp);
+	}
+}
+
+/**
+ * A TTarFileExtractor whose temporary files go to a directory chosen by the test.
+ */
+class TTarDownloadTestExtractor extends TTarFileExtractor
+{
+	/** @var ?string The directory of temporary files; null uses the default. */
+	public static ?string $tempDir = null;
+
+	protected function _local_temp_directory(?string $p_tempDir = null): string
+	{
+		return self::$tempDir ?? parent::_local_temp_directory($p_tempDir);
 	}
 }
