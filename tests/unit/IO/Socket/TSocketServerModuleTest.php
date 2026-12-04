@@ -9,10 +9,12 @@ use Prado\IO\Async\TAsync;
 use Prado\IO\Async\TRevoltEventLoop;
 use Prado\IO\Socket\TSocketReactor;
 use Prado\IO\Socket\TSocketServer;
+use Prado\IO\Socket\TSocketServerAction;
 use Prado\IO\Socket\TSocketServerModule;
 use Prado\IO\Socket\TSocketStream;
 use Prado\IO\TUriScheme;
 use Prado\Security\Permissions\TPermissionEvent;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Util\Helpers\TProcessHelper;
 use Prado\Util\TBehavior;
 use Prado\Util\TSignalParameter;
@@ -250,6 +252,24 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 
 		$module->setEndpoint('')->setPort(9000);   // cleared, so it composes again
 		self::assertSame('tcp://0.0.0.0:9000', $module->getEndpoint());
+
+		$module->setEndpoint('unix:///tmp/app.sock')->setEndpoint(null);
+		self::assertSame('tcp://0.0.0.0:9000', $module->getEndpoint(), 'Null clears the endpoint as well.');
+	}
+
+	public function testAZeroIdleTimeoutCancelsTheTimerWithoutArmingAnother()
+	{
+		$loop = new TSocketReactor();
+		$module = new TSocketServerModule();
+		[$a, $b] = TSocketStream::pair();
+		$module->setIdleTimeout(10);
+		PradoUnit::invoke($module, 'armIdleTimer', $a, $loop);
+		self::assertCount(1, $loop->getIdentifiers());
+		$module->setIdleTimeout(0);
+		PradoUnit::invoke($module, 'armIdleTimer', $a, $loop);
+		self::assertSame([], $loop->getIdentifiers(), 'The earlier timer is cancelled and none is armed.');
+		$a->close();
+		$b->close();
 	}
 
 	public function testServerClassDefaultsAndAcceptsAServerClass()
@@ -773,5 +793,46 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 
 		self::assertTrue($openAfterTimeout, 'A connection that keeps sending stays open past IdleTimeout.');
 		self::assertFalse($disconnected, 'An active connection is not disconnected.');
+	}
+
+	public function testRegisterShellActionAddsTheActionInAShell()
+	{
+		$shell = new \Prado\Test\Unit\Harness\TTestShellApplication();
+		try {
+			$module = new TSocketServerModule();
+			$module->registerShellAction(null, null);
+			$actions = $shell->getShellActions();
+			self::assertArrayHasKey(TSocketServerAction::class, $actions);
+			self::assertSame($module, $actions[TSocketServerAction::class]->getSocketServerModule(), 'The action drives the registering module.');
+		} finally {
+			$shell->restoreApplication();
+		}
+	}
+
+	public function testRegisterShellActionOutsideAShellOrWhenDenied()
+	{
+		$module = new TSocketServerModule();
+		$module->registerShellAction(null, null);
+		self::assertNotInstanceOf(\Prado\Shell\TShellApplication::class, \Prado::getApplication(), 'Outside a shell nothing is registered.');
+
+		$shell = new \Prado\Test\Unit\Harness\TTestShellApplication();
+		try {
+			$module = new TSocketServerModule();
+			$module->attachBehavior('deny', new DenyServeBehavior());
+			$module->registerShellAction(null, null);
+			self::assertArrayNotHasKey(TSocketServerAction::class, $shell->getShellActions(), 'A denied permission registers no action.');
+		} finally {
+			$shell->restoreApplication();
+		}
+	}
+
+	public function testServeOnTheReactorEndsWhenTheServerCloses()
+	{
+		$loop = new TSocketReactor();   // the reactor drops a closed listener; Revolt requires stop()
+		$module = new TSocketServerModule();
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($module): void {
+			$module->getServer()->close();   // the pump stops the loop once the server no longer listens
+		});
+		self::assertNull($module->getServer(), 'serve() returned after the server closed.');
 	}
 }

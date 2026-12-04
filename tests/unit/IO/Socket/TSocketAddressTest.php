@@ -83,5 +83,65 @@ class TSocketAddressTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('example.com', $a->getHost());
 		self::assertSame(1234, $a->getPort());
 		self::assertNull($a->getPath());
+
+		foreach (['tcp://example.com/p' => 'tcp', '//example.com/p' => null] as $text => $scheme) {
+			$both = TSocketAddress::fromUri(new TResourceUri($text));
+			self::assertSame($scheme, $both->getScheme());
+			self::assertSame('example.com', $both->getHost(), 'A URI with a host and a path keeps both.');
+			self::assertSame('/p', $both->getPath());
+		}
+	}
+
+	public function testParseOfAnAddressParseUrlRefuses()
+	{
+		$a = TSocketAddress::parse('tcp://:80');
+		self::assertSame('tcp', $a->getScheme());
+		self::assertSame(':80', $a->getHost(), 'An address parse_url() refuses is kept as the host.');
+		self::assertNull($a->getPort());
+		self::assertNull(TSocketAddress::parse('tcp://')->getHost(), 'An empty address has no host.');
+	}
+
+	public function testParseWithoutAPort()
+	{
+		$a = TSocketAddress::parse('tcp://example.com');
+		self::assertSame('example.com', $a->getHost());
+		self::assertNull($a->getPort());
+	}
+
+	public static function componentProvider(): array
+	{
+		$cases = [];
+		foreach ([null, 'tcp'] as $scheme) {
+			foreach ([null, 'example.com'] as $host) {
+				foreach ([null, 80] as $port) {
+					foreach ([null, '/run/app.sock'] as $path) {
+						$cases[implode(',', array_map(fn ($v) => var_export($v, true), [$scheme, $host, $port, $path]))] = [$scheme, $host, $port, $path];
+					}
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * @dataProvider componentProvider
+	 */
+	public function testEveryComponentCombinationRendersAndBridges(?string $scheme, ?string $host, ?int $port, ?string $path)
+	{
+		$address = new TSocketAddress($scheme, $host, $port, $path);
+		$prefix = $scheme === null ? '' : $scheme . '://';
+		$expected = $prefix . ($path ?? ((string) $host . ($port === null ? '' : ':' . $port)));
+		self::assertSame($expected, (string) $address, 'A path wins over the host and port.');
+
+		$uri = $address->getUri();
+		self::assertSame((string) $scheme, $uri->getScheme());
+		self::assertSame($path === null ? (string) $host : '', $uri->getHost(), 'A path address has no URI host.');
+		self::assertSame($path === null ? $port : null, $uri->getPort());
+		self::assertSame((string) $path, $uri->getPath());
+
+		$back = TSocketAddress::fromUri($uri);
+		self::assertSame($scheme, $back->getScheme(), 'An empty URI component becomes null.');
+		self::assertSame($path === null ? $host : null, $back->getHost());
+		self::assertSame($path, $back->getPath());
 	}
 }

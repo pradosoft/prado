@@ -261,7 +261,8 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	public function onSignal(int $signal, callable $callback): string
 	{
 		if (!function_exists('pcntl_signal')) {
-			throw new TNotSupportedException('eventloop_signals_unsupported');
+			// Only a PHP build without pcntl reaches this.
+			throw new TNotSupportedException('eventloop_signals_unsupported'); // @codeCoverageIgnore
 		}
 		$id = $this->add(self::TYPE_SIGNAL, $callback, ['signal' => $signal]);
 		if (!isset($this->_signals[$signal])) {
@@ -659,14 +660,8 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		$count = count($this->_deferQueue);
 		while ($count-- > 0 && $this->_deferQueue !== []) {
 			$id = array_shift($this->_deferQueue);
-			$callback = $this->_callbacks[$id] ?? null;
-			if ($callback === null) {
-				continue;
-			}
+			$callback = $this->_callbacks[$id];   // cancel() and disable() remove the id from the queue
 			unset($this->_callbacks[$id]);
-			if (!$callback['enabled']) {
-				continue;
-			}
 			try {
 				($callback['callback'])($id);
 			} catch (\Throwable $e) {
@@ -809,16 +804,14 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	}
 
 	/**
-	 * Returns a signal to the handler in place before {@see onSignal()}.
+	 * Returns a signal to the handler in place before {@see onSignal()}, which recorded it.
 	 * @param int $signal The signal number.
 	 */
 	private function restoreSignalHandler(int $signal): void
 	{
 		unset($this->_signals[$signal], $this->_pendingSignals[$signal]);
-		if (array_key_exists($signal, $this->_priorSignalHandlers) && function_exists('pcntl_signal')) {
-			pcntl_signal($signal, $this->_priorSignalHandlers[$signal]);
-			unset($this->_priorSignalHandlers[$signal]);
-		}
+		pcntl_signal($signal, $this->_priorSignalHandlers[$signal]);
+		unset($this->_priorSignalHandlers[$signal]);
 	}
 
 	/**

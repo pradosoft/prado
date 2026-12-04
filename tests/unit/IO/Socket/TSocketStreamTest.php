@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Socket;
 
+use Prado\Test\Unit\PradoUnit;
 use Prado\Exceptions\TSocketException;
 use Prado\IO\Socket\TSocketAddress;
 use Prado\IO\Socket\TSocketServer;
@@ -208,5 +209,87 @@ class TSocketStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertNull($client->getLocalAddress());
 
 		$server->close();
+	}
+
+	public function testPairFailureThrows()
+	{
+		$this->expectException(TSocketException::class);
+		TSocketStream::pair(-1);
+	}
+
+	public function testAPairHasNoAddresses()
+	{
+		[$a, $b] = TSocketStream::pair();
+		self::assertNull($a->getLocalAddress(), 'An unnamed socket has no local address.');
+		self::assertNull($a->getRemoteAddress());
+		$a->close();
+		$b->close();
+	}
+
+	public function testSendToAnAddress()
+	{
+		$receiver = TSocketStream::bind('udp://127.0.0.1:0');
+		$sender = TSocketStream::bind('udp://127.0.0.1:0');
+		$address = (string) $receiver->getLocalAddress()->getHost() . ':' . $receiver->getLocalAddress()->getPort();
+		self::assertSame(4, $sender->sendTo('ping', 0, $address));
+		self::assertSame('ping', $receiver->recvFrom(16));
+		$receiver->close();
+		$sender->close();
+	}
+
+	public function testOutOfBandData()
+	{
+		$server = TSocketServer::bind('tcp://127.0.0.1:0');
+		$client = TSocketStream::connect('tcp://127.0.0.1:' . $server->getPort(), 1.0);
+		$conn = $server->accept(1.0);
+		self::assertSame(1, $client->sendOOB('!'));
+		$read = null;
+		$write = null;
+		$except = [$conn];
+		TSocketServer::select($read, $write, $except, 1);
+		self::assertSame('!', $conn->recvOOB(1), 'The urgent byte is read out of band.');
+		$client->close();
+		$conn->close();
+		$server->close();
+	}
+
+	public function testEnableCryptoWithoutAMethod()
+	{
+		[$a, $b] = TSocketStream::pair();
+		$result = @$a->enableCrypto(false);   // a plain socket has no TLS to turn off
+		self::assertTrue(is_bool($result) || $result === 0);
+		$a->close();
+		$b->close();
+	}
+
+	public function testPrivateChecksOfAClosedSocketThrow()
+	{
+		[$a, $b] = TSocketStream::pair();
+		$a->close();
+		$b->close();
+		try {
+			PradoUnit::invoke($a, 'attemptCrypto', true, null);
+			self::fail('A handshake step on a closed socket throws.');
+		} catch (TSocketException $e) {
+			self::assertStringContainsString('no open socket', $e->getMessage());
+		}
+		try {
+			PradoUnit::invoke($a, 'assertConnected', 'tcp://127.0.0.1:1');
+			self::fail('A closed socket has no peer.');
+		} catch (TSocketException $e) {
+			self::assertSame(0, $e->getCode());
+		}
+	}
+
+	public function testShutdownOfAnUnconnectedSocketFails()
+	{
+		$socket = TSocketStream::bind('udp://127.0.0.1:0');
+		$raised = false;
+		$socket->attachEventHandler('onShutdown', function () use (&$raised) {
+			$raised = true;
+		});
+		self::assertFalse($socket->shutdown(), 'An unconnected socket cannot shut down.');
+		self::assertFalse($raised, 'A failed shutdown raises no onShutdown.');
+		$socket->close();
 	}
 }
