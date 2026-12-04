@@ -275,4 +275,26 @@ class TFreeSpaceStreamTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(\RuntimeException::class);
 		$f->seek(-7, SEEK_END);
 	}
+
+	public function testSeekPastTheLargestPhysicalOffsetThrows()
+	{
+		$free = new TFreeSpaceStream(TStream::fromString('0123456789'), [[2, 3]]);
+		try {
+			$free->seek(PHP_INT_MAX);
+			self::fail('A target whose physical offset is past PHP_INT_MAX must throw.');
+		} catch (\RuntimeException $e) {
+			self::assertStringContainsString('largest offset', $e->getMessage());
+		}
+		$free->seek(PHP_INT_MAX - 3);
+		self::assertSame(PHP_INT_MAX - 3, $free->tell());
+		foreach ([SEEK_CUR, SEEK_END] as $whence) {
+			$free->seek(1);
+			try {
+				$free->seek(PHP_INT_MAX, $whence);
+				self::fail('A relative target past PHP_INT_MAX must throw.');
+			} catch (\RuntimeException $e) {
+				self::assertStringContainsString('largest offset', $e->getMessage());
+			}
+		}
+	}
 }

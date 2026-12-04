@@ -284,6 +284,7 @@ abstract class TBaseSpaceStream extends TStreamDecorator
 	/**
 	 * Maps a logical (free-space) offset to a physical offset in the inner stream.
 	 * @param int $logical The logical offset.
+	 * @throws \RuntimeException When the physical offset is past `PHP_INT_MAX`.
 	 * @return int The physical offset.
 	 */
 	protected function logicalToPhysical(int $logical): int
@@ -291,6 +292,9 @@ abstract class TBaseSpaceStream extends TStreamDecorator
 		$physical = $logical;
 		foreach ($this->getSpacesDirect() as [$start, $end]) {
 			if ($start <= $physical) {
+				if ($end - $start > PHP_INT_MAX - $physical) {
+					throw new \RuntimeException('The offset is past the largest offset of the inner stream');
+				}
 				$physical += $end - $start;
 			} else {
 				break;
