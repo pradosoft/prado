@@ -280,4 +280,16 @@ class TProcessForkTest extends \PHPUnit\Framework\TestCase
 		self::assertStringNotContainsString('_body', $payload);
 		self::assertNull(PradoUnit::getProp(unserialize($payload), '_body'));
 	}
+
+	public function testTerminateSignalsARunningChild(): void
+	{
+		$fork = TProcessFork::fork(function () {
+			while (true) {
+				usleep(20000);
+			}
+		});
+		self::assertTrue($fork->terminate(), 'The running child is signaled.');
+		$fork->wait();
+		self::assertSame(128 + SIGTERM, $fork->getExitCode(), 'The child ends on SIGTERM.');
+	}
 }

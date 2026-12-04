@@ -414,9 +414,23 @@ class TProcessFork extends TComponent
 		}
 		$status = 0;
 		if (pcntl_waitpid($this->_pid, $status, $options) === $this->_pid) {
-			$this->captureExit(TProcessHelper::exitStatus($status));
+			$this->captureExit(static::exitCodeOf($status));
 		}
 		return $this->_exitCode;
+	}
+
+	/**
+	 * Converts a wait status to an exit code: the code the child exited with, or 128 plus the
+	 * signal number for a child a signal ended, as a shell and {@see TProcess} report it.
+	 * @param int $status The wait status from `pcntl_waitpid()`.
+	 * @return int The exit code.
+	 */
+	protected static function exitCodeOf(int $status): int
+	{
+		if (pcntl_wifsignaled($status)) {
+			return 128 + pcntl_wtermsig($status);
+		}
+		return TProcessHelper::exitStatus($status);
 	}
 
 	/**
@@ -514,7 +528,7 @@ class TProcessFork extends TComponent
 	{
 		$info = ($param !== null && method_exists($param, 'getParameter')) ? $param->getParameter() : null;
 		$status = (is_array($info) && isset($info['status'])) ? (int) $info['status'] : 0;
-		$this->captureExit(TProcessHelper::exitStatus($status));
+		$this->captureExit(static::exitCodeOf($status));
 	}
 
 	/**
@@ -579,7 +593,8 @@ class TProcessFork extends TComponent
 	}
 
 	/**
-	 * Returns the exit code, available once the child is reaped.
+	 * Returns the exit code, available once the child is reaped.  A child a signal ended has 128
+	 * plus the signal number.
 	 * @return ?int The exit code, or null when the child has not been reaped.
 	 */
 	public function getExitCode(): ?int
