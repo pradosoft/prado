@@ -118,4 +118,32 @@ class TResponseTest extends \PHPUnit\Framework\TestCase
 	{
 		self::assertSame("Fine \t d\xC3\xA9j\xC3\xA0", (new TResponse(200, [], null, '1.1', "Fine \t d\xC3\xA9j\xC3\xA0"))->getReasonPhrase());
 	}
+
+	public static function provideConstructorForms(): array
+	{
+		return [
+			'standard reason, no body' => [null, null, 'Created', ''],
+			'standard reason, empty body' => [null, '', 'Created', ''],
+			'standard reason, body' => [null, 'made', 'Created', 'made'],
+			'own reason, no body' => ['Done', null, 'Done', ''],
+			'own reason, empty body' => ['Done', '', 'Done', ''],
+			'own reason, body' => ['Done', 'made', 'Done', 'made'],
+		];
+	}
+
+	/**
+	 * @dataProvider provideConstructorForms
+	 */
+	public function testConstructorForms(?string $reason, ?string $body, string $expectedReason, string $expectedBody)
+	{
+		$response = new TResponse(201, [], $body, '1.1', $reason);
+		self::assertSame($expectedReason, $response->getReasonPhrase());
+		self::assertSame($expectedBody, (string) $response->getBody());
+	}
+
+	public function testIsInformational()
+	{
+		self::assertTrue((new TResponse(101))->isInformational());
+		self::assertFalse((new TResponse(200))->isInformational());
+	}
 }

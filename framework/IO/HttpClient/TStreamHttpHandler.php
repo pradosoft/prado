@@ -78,7 +78,7 @@ class TStreamHttpHandler extends THttpHandler
 		}
 		try {
 			$meta = stream_get_meta_data($source);
-			$parsed = $this->parseHeaderLines(is_array($meta['wrapper_data'] ?? null) ? $meta['wrapper_data'] : []);
+			$parsed = $this->parseHeaderLines((array) $meta['wrapper_data']);
 			if ($parsed === null) {
 				throw new THttpNetworkException($request, 'httpclient_invalid_response', $uri, 'no status line');
 			}

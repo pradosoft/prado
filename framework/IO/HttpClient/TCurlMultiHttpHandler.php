@@ -329,9 +329,7 @@ class TCurlMultiHttpHandler extends TCurlHttpHandler implements IAsyncHttpHandle
 		if ($entry['subscription'] !== null) {
 			$entry['token']?->unsubscribe($entry['subscription']);
 		}
-		if ($this->_multi !== null) {
-			curl_multi_remove_handle($this->_multi, $entry['transfer']->getHandle());
-		}
+		curl_multi_remove_handle($this->getMultiHandle(), $entry['transfer']->getHandle());
 		return $entry;
 	}
 }

@@ -276,8 +276,7 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 		if ($mode === null) {
 			return null;
 		}
-		$decoder = @inflate_init($mode);
-		return $decoder === false ? null : $decoder;
+		return inflate_init($mode);
 	}
 
 	/**

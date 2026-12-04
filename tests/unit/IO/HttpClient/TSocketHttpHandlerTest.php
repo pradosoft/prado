@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\HttpClient;
 
+use Prado\Exceptions\TCancelledException;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Async\TAsyncStream;
 use Prado\IO\Async\TCancellationToken;
@@ -22,6 +23,16 @@ use Psr\Http\Message\StreamInterface;
  */
 class TSocketHttpHandlerTestReader extends TSocketHttpHandler
 {
+	public function pubWriteRequest(TAsyncStream $stream, RequestInterface $request): void
+	{
+		$this->writeRequest($stream, $request, $this->resolveOptions([]), new TCancellationToken(5.0));
+	}
+
+	public function pubConnect(RequestInterface $request, array $options, TCancellationToken $deadline): TSocketStream
+	{
+		return $this->connect($request, $this->resolveOptions($options), $deadline);
+	}
+
 	public function pubReadResponse(TAsyncStream $stream, RequestInterface $request, array $options, StreamInterface $sink, TCancellationToken $deadline): ResponseInterface
 	{
 		return $this->readResponse($stream, $request, $this->resolveOptions($options), $sink, $deadline);
@@ -37,14 +48,21 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 
 	/**
 	 * Reads a canned response, written from a fiber to the other end of a socket pair and
-	 * then closed.
+	 * then closed.  The parts of an array are written 20 ms apart, so each arrives in its
+	 * own read.
+	 * @param string|string[] $raw The response, or its parts.
 	 */
-	private function read(string $raw, string $method = 'GET', array $options = []): ResponseInterface
+	private function read(string|array $raw, string $method = 'GET', array $options = []): ResponseInterface
 	{
 		[$client, $server] = TSocketStream::pair();
 		$writer = TAsync::run(static function () use ($server, $raw): void {
 			try {
-				(new TAsyncStream($server))->write($raw);
+				foreach ((array) $raw as $i => $part) {
+					if ($i > 0) {
+						TAsync::sleep(0.02);
+					}
+					(new TAsyncStream($server))->write($part);
+				}
 			} finally {
 				$server->close();
 			}
@@ -155,6 +173,10 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 			'chunk overrun' => ["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nabc\r\n0\r\n\r\n"],
 			'truncated chunk' => ["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab"],
 			'huge headers' => ["HTTP/1.1 200 OK\r\nX-Big: " . str_repeat('a', 70000)],
+			'closed at once' => [''],
+			'closed before the body' => ["HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n"],
+			'chunk line too long' => ["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" . str_repeat('1', 5000)],
+			'closed in a chunk size' => ["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5"],
 		];
 	}
 
@@ -324,5 +346,105 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 		$response = $this->read("HTTP/1.1 404 Not\x01Here\r\nContent-Length: 0\r\n\r\n");
 		self::assertSame(404, $response->getStatusCode());
 		self::assertSame('Not Found', $response->getReasonPhrase());
+	}
+
+	public function testBodyToEndOfConnectionInSeveralReads(): void
+	{
+		self::assertSame('first second', (string) $this->read(["HTTP/1.0 200 OK\r\n\r\n", 'first ', 'second'])->getBody());
+	}
+
+	public function testHeadAndBodyInSeveralReads(): void
+	{
+		$response = $this->read(["HTTP/1.1 200 OK\r\nContent-", "Length: 6\r\n\r\nab", 'cdef']);
+		self::assertSame('abcdef', (string) $response->getBody());
+	}
+
+	public function testChunkLineInSeveralReads(): void
+	{
+		$response = $this->read(["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3", "\r\nabc\r\n0\r\n\r\n"]);
+		self::assertSame('abc', (string) $response->getBody());
+	}
+
+	public function testRequestWithoutAHostHeaderGetsOneFromTheUri(): void
+	{
+		$requests = [
+			'Host: example.test:8080' => (new TRequest('GET', 'http://example.test:8080/'))->withoutHeader('Host'),
+			'Host: example.test' => (new TRequest('GET', 'http://example.test/'))->withoutHeader('Host'),
+		];
+		foreach ($requests as $expected => $request) {
+			[$client, $server] = TSocketStream::pair();
+			try {
+				(new TSocketHttpHandlerTestReader())->pubWriteRequest(new TAsyncStream($client), $request);
+				$client->close();
+				$head = stream_get_contents($server->getResource());
+				self::assertStringContainsString("\r\n{$expected}\r\n", $head);
+			} finally {
+				$server->close();
+			}
+		}
+	}
+
+	public static function provideConnectForms(): array
+	{
+		return [
+			'http default port' => ['http://127.0.0.1/', []],
+			'https default port' => ['https://127.0.0.1/', []],
+			'IPv6 literal' => ['http://[::1]:8080/', []],
+			'connect timeout' => ['http://127.0.0.1/', [THttpClientOption::CONNECT_TIMEOUT => 1.0]],
+			'transfer timeout' => ['http://127.0.0.1/', [THttpClientOption::TIMEOUT => 1.0]],
+			'CA file' => ['https://127.0.0.1/', [THttpClientOption::VERIFY => __FILE__]],
+			'CA directory' => ['https://127.0.0.1/', [THttpClientOption::VERIFY => __DIR__]],
+		];
+	}
+
+	/**
+	 * A cancelled deadline stops the connect before any packet is sent.
+	 * @dataProvider provideConnectForms
+	 */
+	public function testConnectForms(string $uri, array $options): void
+	{
+		$deadline = new TCancellationToken();
+		$deadline->cancel();
+		$this->expectException(TCancelledException::class);
+		(new TSocketHttpHandlerTestReader())->pubConnect(new TRequest('GET', $uri), $options, $deadline);
+	}
+
+	public function testIpv6LiteralIsConnectedInBrackets(): void
+	{
+		$port = (int) parse_url(self::url('/'), PHP_URL_PORT);
+		try {
+			(new TSocketHttpHandler())->handle(new TRequest('GET', "http://[::1]:{$port}/"), [THttpClientOption::TIMEOUT => 2.0]);
+			self::markTestSkipped('Something answers on the IPv6 loopback.');
+		} catch (THttpNetworkException $e) {
+			self::assertStringContainsString("tcp://[::1]:{$port}", $e->getMessage());
+		}
+	}
+
+	public function testTokenCancelledDuringTheTransferThrowsItsReason(): void
+	{
+		$token = new TCancellationToken(0.1);
+		try {
+			(new TSocketHttpHandler())->handle(new TRequest('GET', self::url('/slow?delay=0.5')), [THttpClientOption::TOKEN => $token]);
+			self::fail('The token cancels the transfer.');
+		} catch (TCancelledException $e) {
+			self::assertSame($token->getReason(), $e);
+		}
+	}
+
+	public function testTimeoutWithALiveTokenThrowsTheTimeout(): void
+	{
+		$this->expectException(THttpNetworkException::class);
+		$this->expectExceptionMessage('timed out');
+		(new TSocketHttpHandler())->handle(new TRequest('GET', self::url('/slow?delay=0.5')), [THttpClientOption::TIMEOUT => 0.1, THttpClientOption::TOKEN => new TCancellationToken()]);
+	}
+
+	public function testBodyToEndOfConnectionAfterPartOfItCameWithTheHead(): void
+	{
+		self::assertSame('first second', (string) $this->read(["HTTP/1.0 200 OK\r\n\r\nfirst ", 'second'])->getBody());
+	}
+
+	public function testSizedBodyAfterTheHead(): void
+	{
+		self::assertSame('abcdef', (string) $this->read(["HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n", 'abcdef'])->getBody());
 	}
 }

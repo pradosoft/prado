@@ -17,6 +17,7 @@ if ($path === '/echo') {
 	echo json_encode([
 		'method' => $method,
 		'path' => $_SERVER['REQUEST_URI'],
+		'protocol' => $_SERVER['SERVER_PROTOCOL'],
 		'headers' => $headers,
 		'body' => file_get_contents('php://input'),
 	]);
@@ -146,6 +147,31 @@ if ($path === '/slow') {
 	$delay = (float) ($_GET['delay'] ?? 1.0);
 	usleep((int) ($delay * 1_000_000));
 	echo 'slow';
+	return true;
+}
+
+// /stall?delay=N — a two-byte body whose second byte follows N seconds after the first
+if ($path === '/stall') {
+	header('Content-Length: 2');
+	while (ob_get_level() > 0) {
+		ob_end_flush();
+	}
+	echo 'a';
+	flush();
+	usleep((int) ((float) ($_GET['delay'] ?? 1.0) * 1_000_000));
+	echo 'b';
+	return true;
+}
+
+// /late-close?delay=N — a complete one-byte body; the connection closes N seconds later
+if ($path === '/late-close') {
+	header('Content-Length: 1');
+	while (ob_get_level() > 0) {
+		ob_end_flush();
+	}
+	echo 'x';
+	flush();
+	usleep((int) ((float) ($_GET['delay'] ?? 0.2) * 1_000_000));
 	return true;
 }
 

@@ -148,4 +148,13 @@ class TMessageTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(\InvalidArgumentException::class);
 		(new TResponse())->withProtocolVersion("1.1\n");
 	}
+
+	public function testSerializationOmitsAnAbsentBody()
+	{
+		$empty = serialize(new TResponse(204));
+		self::assertStringNotContainsString('_body', $empty);
+		self::assertSame(204, unserialize($empty)->getStatusCode());
+		self::assertSame('', (string) unserialize($empty)->getBody());
+		self::assertStringContainsString('_body', serialize(new TResponse(200, [], 'text')));
+	}
 }
