@@ -119,4 +119,20 @@ class TCancellationTokenTest extends \PHPUnit\Framework\TestCase
 		$child->cancel();
 		self::assertFalse($parent->isCancelled());
 	}
+
+	public function testATokenWithATimeoutAndParents(): void
+	{
+		$before = TAsync::getLoop()->getIdentifiers();
+		$parent = new TCancellationToken();
+		$child = new TCancellationToken(10, $parent);
+		self::assertCount(count($before) + 1, TAsync::getLoop()->getIdentifiers(), 'The timeout is armed beside the parent link.');
+		$child->cancel();
+		self::assertSame($before, TAsync::getLoop()->getIdentifiers(), 'cancel() removes the timeout.');
+		self::assertFalse($parent->isCancelled());
+
+		$parent->cancel();
+		$late = new TCancellationToken(10, $parent);
+		self::assertTrue($late->isCancelled());
+		self::assertSame($before, TAsync::getLoop()->getIdentifiers(), 'A token cancelled by its parent arms no timeout.');
+	}
 }

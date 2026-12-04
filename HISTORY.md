@@ -1,4 +1,11 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1725 - `TSocketServerModule` stops watching a server or connection that any code closes during `serve()`, so the slot is freed and Revolt no longer throws a `TypeError`. (belisoful)
+BUG: Issue #1721 - `TSocketReactor` instances watching one signal restore the prior handlers in any release order, and a reactor keeps a handler installed over its own; releasing out of creation order installed the wrong handler. (belisoful)
+BUG: Issue #1497 - The `TSocketReactor` signal handler holds the reactor weakly, so a released reactor restores the prior signal handlers; the handler kept the reactor alive and its handler installed. (belisoful)
+BUG: Issue #1497 - `TRevoltEventLoop::disable()` throws `TInvalidDataValueException` for an unknown callback identifier, as `IEventLoop` documents; Revolt ignored it. (belisoful)
+BUG: Issue #1497 - `TAsync::all()` and `any()` count a future that is already complete; `all()` of complete futures resolved with only the first value, and `any()` rejected at the first rejected future. (belisoful)
+BUG: Issue #1497 - `TProcess` keeps an empty descriptor file path, as in `['file']`, as given; `realpath()` resolved it to the working directory. (belisoful)
+BUG: Issue #1497 - `TProcessFork::getExitCode()` of a child that a signal ended is 128 plus the signal number, as `TProcess` reports it; it was the signal number. (belisoful)
 BUG: Issue #1711 - `TReservedSpaceStream` and `TFreeSpaceStream` throw `TInvalidDataValueException` for a reserved space that is not a pair of integers or decimal-digit strings, or that ends past `PHP_INT_MAX`; such a space was accepted with a length of 0 or a float end, or failed with a warning, a deprecation, or a `TypeError`. (belisoful)
 BUG: Issue #1712 - `TFreeSpaceStream::seek()` throws `\RuntimeException` for a target whose physical offset is past `PHP_INT_MAX`; the sum was a float and a `TypeError`. (belisoful)
 ENH: Issue #1714 - `TLimitStream::seek()` resolves `SEEK_END` against the end of the window and throws only for a window of unknown size; it refused `SEEK_END`. (belisoful)

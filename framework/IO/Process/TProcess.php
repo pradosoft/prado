@@ -224,8 +224,7 @@ class TProcess extends TResource implements \ArrayAccess, \IteratorAggregate, \C
 		if ($spec === 'pty') {
 			return ['pty'];
 		}
-		$path = realpath($spec);
-		return ['file', $path === false ? $spec : $path, static::fileMode($fd)];
+		return ['file', static::resolvePath($spec), static::fileMode($fd)];
 	}
 
 	/**
@@ -244,11 +243,21 @@ class TProcess extends TResource implements \ArrayAccess, \IteratorAggregate, \C
 			return ['pipe', static::pipeMode($fd)];
 		}
 		if ($type === 'file') {
-			$path = (string) ($spec[1] ?? '');
-			$real = realpath($path);
-			return ['file', $real === false ? $path : $real, $spec[2] ?? static::fileMode($fd)];
+			return ['file', static::resolvePath((string) ($spec[1] ?? '')), $spec[2] ?? static::fileMode($fd)];
 		}
 		return $spec;
+	}
+
+	/**
+	 * Resolves an existing file path with {@see realpath()}.  A missing path and an empty path,
+	 * which realpath() reads as the working directory, stay as given.
+	 * @param string $path The file path.
+	 * @return string The resolved path, or the path as given.
+	 */
+	protected static function resolvePath(string $path): string
+	{
+		$real = $path === '' ? false : realpath($path);
+		return $real === false ? $path : $real;
 	}
 
 	/**
@@ -396,10 +405,7 @@ class TProcess extends TResource implements \ArrayAccess, \IteratorAggregate, \C
 			if ($this->getExitCodeDirect() !== null) {
 				$status['exitcode'] = $this->getExitCodeDirect();
 			}
-			$term = $this->getTermInfoDirect();
-			if ($term !== null) {
-				$status = array_merge($status, $term);
-			}
+			$status = array_merge($status, (array) $this->getTermInfoDirect());
 		}
 		return Prado::createComponent(TProcessStatus::class, $status);
 	}
@@ -499,8 +505,7 @@ class TProcess extends TResource implements \ArrayAccess, \IteratorAggregate, \C
 		if (!is_resource($this->getResourceDirect())) {
 			return null;
 		}
-		$pid = $this->getStatus()->getPid();
-		return $pid > 0 ? $pid : null;
+		return $this->getStatus()->getPid();
 	}
 
 	/**

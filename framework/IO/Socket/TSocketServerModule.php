@@ -249,14 +249,24 @@ class TSocketServerModule extends TModule implements IPermissions
 	 * server for acceptable connections ({@see acceptClient()}) and each accepted connection for
 	 * readable data ({@see dispatchClient()}) and idleness ({@see armIdleTimer()}).  A repeating
 	 * timer delivers the signals caught in sync mode and stops the loop once the server no longer
-	 * listens.  Subclasses override this when the server owns its own loop; such an override makes
-	 * that loop the {@see TAsync::setLoop() TAsync loop}, so fibers its handlers start resume.
+	 * listens.  A server or connection closed while the loop runs, by any code, stops being
+	 * watched at once, as a loop that waits on a closed resource fails: a closed connection is
+	 * {@see forgetConnection() forgotten}, and a closed server stops the loop.  Subclasses override
+	 * this when the server owns its own loop; such an override makes that loop the
+	 * {@see TAsync::setLoop() TAsync loop}, so fibers its handlers start resume.
 	 * @param TSocketServer $server The listening server.
 	 */
 	protected function serveLoop(TSocketServer $server): void
 	{
 		$loop = $this->getEventLoop();
 		$this->_acceptCallbackId = $loop->onReadable($server, fn () => $this->acceptClient($server, $loop));
+		$onClose = function () use ($loop): void {
+			$this->cancelAcceptCallback();
+			$loop->stop();
+		};
+		$onClientClose = fn ($sender, TSocketStream $connection) => $this->forgetConnection($connection, $loop);
+		$server->attachEventHandler('onClose', $onClose);
+		$server->attachEventHandler('onClientClose', $onClientClose);
 		$pumpId = $loop->repeat(static::SERVE_PUMP_INTERVAL, function () use ($server, $loop): void {
 			// Deliver any signal caught during the wait when the dispatcher runs in sync mode; a
 			// no-op in async mode and without pcntl, so the loop is correct under either mode.
@@ -268,6 +278,8 @@ class TSocketServerModule extends TModule implements IPermissions
 		try {
 			$loop->run();
 		} finally {
+			$server->detachEventHandler('onClose', $onClose);
+			$server->detachEventHandler('onClientClose', $onClientClose);
 			$loop->cancel($pumpId);
 			$this->cancelAcceptCallback();
 			foreach ([...$this->_connectionCallbackIds, ...$this->_idleTimerIds] as $id) {
