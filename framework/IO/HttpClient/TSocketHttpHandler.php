@@ -238,18 +238,14 @@ class TSocketHttpHandler extends THttpHandler implements IAsyncHttpHandler
 		foreach ($headers as $name => $values) {
 			$lower[strtolower((string) $name)] = implode(',', $values);
 		}
-		$noBody = strtoupper($request->getMethod()) === 'HEAD' || $status < 200 || $status === 204 || $status === 304;
-		if (!$noBody) {
-			$decoder = $this->createDecoder($request, $options, $lower['content-encoding'] ?? '');
+		if ($this->hasResponseBody($request, $status)) {
+			$decoder = $this->createDecoder($options, $lower['content-encoding'] ?? '');
 			$total = isset($lower['content-length']) && ctype_digit($lower['content-length']) ? (int) $lower['content-length'] : 0;
 			$received = 0;
 			$emit = function (string $data) use ($sink, $decoder, $options, $total, &$received, $request, $lower): void {
 				$received += strlen($data);
 				if ($decoder !== null) {
-					$data = @inflate_add($decoder, $data, ZLIB_SYNC_FLUSH);
-					if ($data === false) {
-						throw new THttpNetworkException($request, 'httpclient_decode_failed', $lower['content-encoding'], $this->getTargetUri($request));
-					}
+					$data = $this->decodeContent($request, $decoder, $data, $lower['content-encoding']);
 				}
 				if ($data !== '') {
 					$sink->write($data);
@@ -268,6 +264,7 @@ class TSocketHttpHandler extends THttpHandler implements IAsyncHttpHandler
 				$this->readToEnd($stream, $buffer, $emit, $deadline);
 			}
 			if ($decoder !== null) {
+				$this->assertDecodingComplete($request, $decoder);
 				$headers = $this->renameEncodedHeaders($headers);
 			}
 		}
@@ -399,50 +396,5 @@ class TSocketHttpHandler extends THttpHandler implements IAsyncHttpHandler
 		$line = substr($buffer, 0, $end);
 		$buffer = (string) substr($buffer, $end + 2);
 		return $line;
-	}
-
-	/**
-	 * Creates the zlib decoder of a response's content coding.
-	 * @param RequestInterface $request The request.
-	 * @param array<string, mixed> $options The resolved options.
-	 * @param string $encoding The `Content-Encoding` header value.
-	 * @return mixed The `inflate_init()` context, or null when the body is not decoded.
-	 */
-	protected function createDecoder(RequestInterface $request, array $options, string $encoding): mixed
-	{
-		if (!$options[THttpClientOption::DECODE_CONTENT] || !function_exists('inflate_init')) {
-			return null;
-		}
-		$encoding = strtolower(trim($encoding));
-		$mode = match ($encoding) {
-			'gzip', 'x-gzip' => ZLIB_ENCODING_GZIP,
-			'deflate' => ZLIB_ENCODING_DEFLATE,
-			default => null,
-		};
-		if ($mode === null) {
-			return null;
-		}
-		$decoder = @inflate_init($mode);
-		return $decoder === false ? null : $decoder;
-	}
-
-	/**
-	 * Moves `Content-Encoding` and `Content-Length` of a decoded response to
-	 * `X-Encoded-Content-Encoding` and `X-Encoded-Content-Length`.
-	 * @param array<string, string[]> $headers The response headers.
-	 * @return array<string, string[]> The headers of the decoded body.
-	 */
-	protected function renameEncodedHeaders(array $headers): array
-	{
-		$out = [];
-		foreach ($headers as $name => $values) {
-			$lower = strtolower((string) $name);
-			if ($lower === 'content-encoding' || $lower === 'content-length') {
-				$out['X-Encoded-' . $name] = $values;
-			} else {
-				$out[$name] = $values;
-			}
-		}
-		return $out;
 	}
 }

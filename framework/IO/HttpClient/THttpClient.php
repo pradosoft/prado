@@ -16,12 +16,14 @@ use Prado\IO\Async\TFuture;
 use Prado\IO\Http\TRequest;
 use Prado\IO\TResourceUri;
 use Prado\IO\TStream;
+use Prado\IO\Util\TStreamHelper;
 use Prado\Prado;
 use Prado\TApplicationComponent;
 use Prado\TPropertyValue;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
 
 /**
@@ -59,7 +61,8 @@ use Psr\Http\Message\UriInterface;
  * or a 301 or 302 to a POST, becomes a GET without a body; a 307 or 308 resends the
  * method and the rewound body.  A redirect to another host drops the `Authorization`
  * and `Cookie` headers, and a redirect to a scheme other than http or https is not
- * followed.
+ * followed.  A {@see THttpClientOption::SINK} stream or resource receives the final body
+ * only.
  *
  * ## Defaults
  * {@see setTimeout Timeout}, {@see setConnectTimeout ConnectTimeout},
@@ -318,7 +321,10 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	}
 
 	/**
-	 * Sends a request through the handler and follows its redirects.
+	 * Sends a request through the handler and follows its redirects.  With redirects
+	 * followed, a {@see THttpClientOption::SINK} stream or resource receives only the
+	 * final body: each hop is read into its own `php://temp` stream, and the final body is
+	 * copied to the sink.  A file path sink is reopened and truncated at each hop.
 	 * @param RequestInterface $request The request.
 	 * @param array<string, mixed> $options The merged options.
 	 * @throws THttpRequestException When the redirect chain is too long.
@@ -329,17 +335,39 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 		$handler = $this->resolveHandler();
 		$max = max(0, (int) $options[THttpClientOption::MAX_REDIRECTS]);
 		$redirects = 0;
+		$sink = $options[THttpClientOption::SINK] ?? null;
+		$deferSink = $options[THttpClientOption::ALLOW_REDIRECTS] && ($sink instanceof StreamInterface || is_resource($sink));
+		if ($deferSink) {
+			$options[THttpClientOption::SINK] = null;
+		}
 		while (true) {
 			$response = $handler->handle($request, $options);
 			$next = $options[THttpClientOption::ALLOW_REDIRECTS] ? $this->createRedirectRequest($request, $response) : null;
 			if ($next === null) {
-				return $response;
+				return $deferSink ? $this->copyBodyToSink($response, $sink) : $response;
 			}
 			if (++$redirects > $max) {
 				throw new THttpRequestException($request, 'httpclient_too_many_redirects', $max, (string) $request->getUri());
 			}
 			$request = $next;
 		}
+	}
+
+	/**
+	 * Copies the body of the final response to the caller's sink, from the sink's position,
+	 * and returns the response with the sink, rewound, as its body.
+	 * @param ResponseInterface $response The final response.
+	 * @param resource|StreamInterface $sink The {@see THttpClientOption::SINK} stream or resource.
+	 * @return ResponseInterface The response with the sink as its body.
+	 */
+	protected function copyBodyToSink(ResponseInterface $response, mixed $sink): ResponseInterface
+	{
+		$target = $sink instanceof StreamInterface ? $sink : TStream::fromResource($sink, false);
+		TStreamHelper::copyToStream($response->getBody(), $target);
+		if ($target->isSeekable()) {
+			$target->rewind();
+		}
+		return $response->withBody($target);
 	}
 
 	/**
