@@ -1869,7 +1869,7 @@ class TTarFileExtractor
 	 */
 	protected function extractModify(string $p_destPath, ?string $p_remove_path = null): bool
 	{
-		if (!empty($p_destPath)) {
+		if ($p_destPath !== '') {
 			$p_checkPath = rtrim($p_destPath, '/\\');
 
 			// Pre-check: fail fast if the destination is not writable.
@@ -1993,7 +1993,7 @@ class TTarFileExtractor
 			}
 
 			// Decide whether this entry should be extracted.
-			$v_extract_file = !empty($p_destPath);
+			$v_extract_file = $p_destPath !== null && $p_destPath !== '';
 
 			if ($v_extract_file && is_array($p_file_list)) {
 				$v_extract_file = false;
@@ -2342,7 +2342,7 @@ class TTarFileExtractor
 		$written = [];
 		$preWriteHook = null;
 
-		if (!empty($p_destPath)) {
+		if ($p_destPath !== '') {
 			// Compute the backup directory path.  The directory itself is created on
 			// demand — only when the first pre-existing file actually needs to be backed
 			// up.  Extracting into a new or empty destination never creates it.

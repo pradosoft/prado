@@ -418,6 +418,24 @@ class TTarFileExtractorFailureTest extends TestCase
 		$this->assertNull(PradoUnit::invoke($extractor, '_resolvePhysicalPath', $this->base . '/loop/x'), 'A link to itself is a loop.');
 	}
 
+	/**
+	 * @dataProvider modeProvider
+	 */
+	public function testExtractToADirectoryNamedZero(bool $atomic)
+	{
+		mkdir($this->dest . '/0');
+		$extractor = $this->extractor([TarTestHelper::entry('a.txt', 'A')], $atomic);
+		$cwd = getcwd();
+		chdir($this->dest);
+		try {
+			$this->assertTrue($extractor->extract('0'));
+		} finally {
+			chdir($cwd);
+		}
+		$this->assertSame(['a.txt'], $this->listDir($this->dest . '/0'));
+		$this->assertSame('0' . DIRECTORY_SEPARATOR . 'a.txt', $extractor->getExtractManifestInfo('a.txt')['extractedPath']);
+	}
+
 	public function testExtractModifyChecksTheDestinationParent()
 	{
 		$extractor = $this->extractor([TarTestHelper::entry('a.txt', 'A')]);
