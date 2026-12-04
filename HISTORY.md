@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TAsync::all()` and `any()` count a future that is already complete; `all()` of complete futures resolved with only the first value, and `any()` rejected at the first rejected future. (belisoful)
 BUG: Issue #1497 - `TProcess` keeps an empty descriptor file path, as in `['file']`, as given; `realpath()` resolved it to the working directory. (belisoful)
 BUG: Issue #1497 - `TProcessFork::getExitCode()` of a child that a signal ended is 128 plus the signal number, as `TProcess` reports it; it was the signal number. (belisoful)
 BUG: Issue #1711 - `TReservedSpaceStream` and `TFreeSpaceStream` throw `TInvalidDataValueException` for a reserved space that is not a pair of integers or decimal-digit strings, or that ends past `PHP_INT_MAX`; such a space was accepted with a length of 0 or a float end, or failed with a warning, a deprecation, or a `TypeError`. (belisoful)

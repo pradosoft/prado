@@ -117,18 +117,21 @@ final class TAsync
 
 	/**
 	 * Combines futures into one that resolves with their values, keyed as the input, once every
-	 * one resolves, or rejects with the first rejection.
+	 * one resolves, or rejects with the first rejection.  A future already complete counts as it
+	 * completed, in input order.
 	 * @param iterable<array-key, TFuture> $futures The futures.
 	 * @return TFuture The combined future.
 	 */
 	public static function all(iterable $futures): TFuture
 	{
 		$deferred = new TDeferred();
-		$values = [];
-		$pending = 0;
+		$futures = is_array($futures) ? $futures : iterator_to_array($futures);
+		$values = array_fill_keys(array_keys($futures), null);
+		$pending = count($futures);
+		if ($pending === 0) {
+			$deferred->resolve([]);
+		}
 		foreach ($futures as $key => $future) {
-			$values[$key] = null;
-			$pending++;
 			$future->onComplete(static function (?\Throwable $error, mixed $value) use ($key, $deferred, &$values, &$pending): void {
 				if ($deferred->isComplete()) {
 					return;
@@ -143,25 +146,25 @@ final class TAsync
 				}
 			});
 		}
-		if ($pending === 0 && !$deferred->isComplete()) {
-			$deferred->resolve($values);
-		}
 		return $deferred->getFuture();
 	}
 
 	/**
 	 * Combines futures into one that resolves with the first value, or rejects with the last
-	 * rejection once every one rejects.  An empty input rejects with a
-	 * {@see TInvalidDataValueException}.
+	 * rejection once every one rejects.  A future already complete counts as it completed, in
+	 * input order.  An empty input rejects with a {@see TInvalidDataValueException}.
 	 * @param iterable<array-key, TFuture> $futures The futures.
 	 * @return TFuture The combined future.
 	 */
 	public static function any(iterable $futures): TFuture
 	{
 		$deferred = new TDeferred();
-		$pending = 0;
+		$futures = is_array($futures) ? $futures : iterator_to_array($futures, false);
+		$pending = count($futures);
+		if ($pending === 0) {
+			$deferred->reject(new TInvalidDataValueException('async_any_empty'));
+		}
 		foreach ($futures as $future) {
-			$pending++;
 			$future->onComplete(static function (?\Throwable $error, mixed $value) use ($deferred, &$pending): void {
 				if ($deferred->isComplete()) {
 					return;
@@ -172,9 +175,6 @@ final class TAsync
 					$deferred->reject($error);
 				}
 			});
-		}
-		if ($pending === 0 && !$deferred->isComplete()) {
-			$deferred->reject(new TInvalidDataValueException('async_any_empty'));
 		}
 		return $deferred->getFuture();
 	}

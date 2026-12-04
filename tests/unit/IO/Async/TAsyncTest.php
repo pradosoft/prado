@@ -169,4 +169,28 @@ class TAsyncTest extends \PHPUnit\Framework\TestCase
 		self::assertNotNull($elapsed, 'The destructor ran.');
 		self::assertGreaterThanOrEqual(0.005, $elapsed, 'A sleep where no fiber switch is possible still pauses.');
 	}
+
+	public function testAllAndAnyOfFuturesAlreadyComplete(): void
+	{
+		self::assertSame(['a' => 1, 'b' => 2], TAsync::all(['a' => TFuture::complete(1), 'b' => TFuture::complete(2)])->await(), 'all() of complete futures resolves at once.');
+		$failure = new \RuntimeException('first');
+		$all = TAsync::all([TFuture::error($failure), TFuture::error(new \RuntimeException('second'))]);
+		self::assertSame($failure, $all->catch(fn ($e) => $e)->await(), 'all() keeps the first rejection.');
+
+		self::assertSame(1, TAsync::any([TFuture::complete(1), TFuture::complete(2)])->await(), 'any() of complete futures resolves with the first.');
+		$last = new \RuntimeException('last');
+		$any = TAsync::any([TFuture::error(new \RuntimeException('one')), TFuture::error($last)]);
+		self::assertSame($last, $any->catch(fn ($e) => $e)->await(), 'any() of rejected futures rejects with the last.');
+		self::assertSame(2, TAsync::any([TFuture::error(new \RuntimeException('one')), TFuture::complete(2)])->await(), 'A rejection that is not the last does not end any().');
+	}
+
+	public function testAllAndAnyAcceptAGenerator(): void
+	{
+		$generate = function () {
+			yield 'x' => TFuture::complete(1);
+			yield 'y' => TFuture::complete(2);
+		};
+		self::assertSame(['x' => 1, 'y' => 2], TAsync::all($generate())->await());
+		self::assertSame(1, TAsync::any($generate())->await());
+	}
 }
