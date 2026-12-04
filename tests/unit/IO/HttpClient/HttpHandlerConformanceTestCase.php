@@ -331,4 +331,14 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		$echo = $this->echoed($this->send('GET', '/echo?q=1#section'));
 		self::assertSame('/echo?q=1', $echo['path']);
 	}
+
+	public function testAReleasedHandlerIsFreedWithoutTheCycleCollector(): void
+	{
+		$handler = $this->createHandler();
+		$handler->handle(new TRequest('GET', self::url('/gzip')), [THttpClientOption::PROGRESS => static function (): void {
+		}]);
+		$reference = \WeakReference::create($handler);
+		unset($handler);
+		self::assertNull($reference->get(), 'A handler is a global event listener, so a transfer must not keep it alive');
+	}
 }

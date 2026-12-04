@@ -110,7 +110,11 @@ class TCurlHttpHandler extends THttpHandler
 		$this->applyBody($ch, $request, $transfer, $headers);
 		curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
 
-		curl_setopt($ch, CURLOPT_HEADERFUNCTION, function ($ch, string $line) use ($transfer): int {
+		// The callbacks hold the handler weakly: the handle and its callbacks form a cycle with the
+		// transfer, and a strong reference would keep the handler, a global event listener, alive
+		// until the cycle collector runs.
+		$handler = \WeakReference::create($this);
+		curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $line) use ($transfer, $handler): int {
 			if (str_starts_with($line, 'HTTP/')) {
 				$transfer->clearHeaderLines();
 				$transfer->setDecoder(null);
@@ -119,14 +123,15 @@ class TCurlHttpHandler extends THttpHandler
 			if ($trimmed !== '') {
 				$transfer->addHeaderLine($trimmed);
 			} else {
-				$this->prepareDecoder($transfer);
+				$handler->get()?->prepareDecoder($transfer);
 			}
 			return strlen($line);
 		});
-		curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, string $data) use ($transfer): int {
+		curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $data) use ($transfer, $handler): int {
 			try {
 				$decoder = $transfer->getDecoder();
-				$decoded = $decoder === null ? $data : $this->decodeContent($transfer->getRequest(), $decoder, $data, $transfer->getContentEncoding());
+				$self = $handler->get();
+				$decoded = $decoder === null || $self === null ? $data : $self->decodeContent($transfer->getRequest(), $decoder, $data, $transfer->getContentEncoding());
 				if ($decoded !== '') {
 					$transfer->getSink()->write($decoded);
 				}
@@ -138,10 +143,10 @@ class TCurlHttpHandler extends THttpHandler
 		});
 		if ($options[THttpClientOption::PROGRESS] !== null || $this->getToken($options) !== null) {
 			curl_setopt($ch, CURLOPT_NOPROGRESS, false);
-			curl_setopt($ch, CURLOPT_XFERINFOFUNCTION, function ($ch, int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded) use ($transfer): int {
+			curl_setopt($ch, CURLOPT_XFERINFOFUNCTION, static function ($ch, int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded) use ($transfer, $handler): int {
 				try {
-					$this->getToken($transfer->getOptions())?->throwIfCancelled();
-					$this->reportProgress($transfer->getOptions(), $downloadTotal, $downloaded, $uploadTotal, $uploaded);
+					$handler->get()?->getToken($transfer->getOptions())?->throwIfCancelled();
+					$handler->get()?->reportProgress($transfer->getOptions(), $downloadTotal, $downloaded, $uploadTotal, $uploaded);
 				} catch (\Throwable $e) {
 					$transfer->setError($e);
 					return 1;
