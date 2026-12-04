@@ -66,6 +66,41 @@ class FailingStageCliCompressor extends CatCliCompressor
 	}
 }
 
+/** An identity codec named by the absolute path of `cat`. */
+class AbsoluteCatCliCompressor extends CatCliCompressor
+{
+	public static string $command = '/bin/cat';
+
+	protected static function commands(): array
+	{
+		return [self::$command];
+	}
+}
+
+/** An identity codec whose command exits with a failure status. */
+class FalseCliCompressor extends CatCliCompressor
+{
+	public const NAME = 'false';
+
+	protected static function commands(): array
+	{
+		return ['false'];
+	}
+}
+
+/** An identity codec whose standard-output staging path is a directory, which the process cannot open. */
+class DirectoryStageCliCompressor extends CatCliCompressor
+{
+	public static string $directory = '';
+
+	public static int $calls = 0;
+
+	protected static function cliStageFile(string $directory): false|string
+	{
+		return ++self::$calls === 2 ? self::$directory : tempnam($directory, 'prado_cli_');
+	}
+}
+
 class TCliCompressorTest extends \PHPUnit\Framework\TestCase
 {
 	private function skipWithoutCat(): void
@@ -111,6 +146,61 @@ class TCliCompressorTest extends \PHPUnit\Framework\TestCase
 			self::fail('Output longer than the maximum is rejected.');
 		} catch (TIOException $e) {
 			self::assertSame('compression_output_too_large', $e->getErrorCode());
+		}
+	}
+
+	public function testACommandGivenAsAnAbsolutePathIsUsedAsIs()
+	{
+		if (!is_executable('/bin/cat')) {
+			self::markTestSkipped('/bin/cat is not executable here.');
+		}
+		AbsoluteCatCliCompressor::$command = '/bin/cat';
+		self::assertTrue(AbsoluteCatCliCompressor::isAvailable());
+		self::assertSame('abs', AbsoluteCatCliCompressor::compress('abs'));
+		AbsoluteCatCliCompressor::$command = __FILE__;
+		self::assertFalse(AbsoluteCatCliCompressor::isAvailable(), 'An absolute path that is not executable is not a command.');
+	}
+
+	public function testAnEmptyPathEntryIsSkipped()
+	{
+		$this->skipWithoutCat();
+		$path = getenv('PATH');
+		putenv('PATH=' . PATH_SEPARATOR . $path);
+		try {
+			self::assertTrue(CatCliCompressor::isAvailable(), 'The command is found past the empty entry.');
+		} finally {
+			putenv('PATH=' . $path);
+		}
+	}
+
+	public function testACommandFailureThrowsWithItsExitCode()
+	{
+		if (!FalseCliCompressor::isAvailable()) {
+			self::markTestSkipped('The false command is not on the PATH.');
+		}
+		try {
+			FalseCliCompressor::decompress('data');
+			self::fail('A non-zero exit throws.');
+		} catch (TIOException $e) {
+			self::assertSame('clicompressor_command_failed', $e->getErrorCode());
+		}
+	}
+
+	public function testAProcessThatCannotStartThrows()
+	{
+		$this->skipWithoutCat();
+		$directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'prado_cli_dir_' . bin2hex(random_bytes(6));
+		mkdir($directory);
+		DirectoryStageCliCompressor::$directory = $directory;
+		DirectoryStageCliCompressor::$calls = 0;
+		try {
+			DirectoryStageCliCompressor::compress('data');
+			self::fail('A standard stream that cannot be opened stops the process from starting.');
+		} catch (TIOException $e) {
+			self::assertSame('clicompressor_process_failed', $e->getErrorCode());
+			self::assertDirectoryExists($directory, 'The staging cleanup leaves a directory in place.');
+		} finally {
+			rmdir($directory);
 		}
 	}
 

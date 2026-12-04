@@ -15,6 +15,30 @@ use Prado\IO\Stream\TInflateStream;
 use Prado\IO\TStream;
 use Prado\Test\Unit\Harness\IO\TTestCompressionBomb;
 
+/** A core codec (no extension) whose native calls fail, for the base class's failure reporting. */
+class FailingCoreCompressor extends TBuiltinCompressor
+{
+	public const NAME = 'failing';
+
+	protected static function encode(string $data, int $level): string|int|false
+	{
+		return false;
+	}
+
+	protected static function decode(string $data, int $maxLength): string|int|false
+	{
+		return -1;
+	}
+}
+
+/** A codec whose backing extension is never loaded. */
+class MissingExtensionCompressor extends FailingCoreCompressor
+{
+	public const NAME = 'missing';
+
+	protected const EXTENSION = 'prado_no_such_extension';
+}
+
 class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 {
 	/** @return array<string, array{0: class-string<TBuiltinCompressor>, 1: string, 2: ?int}> */
@@ -389,6 +413,61 @@ class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 		try {
 			$codec::decompress('not compressed data at all', 1000);
 			self::fail('Corrupt data is rejected under a maximum.');
+		} catch (TIOException $e) {
+			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode());
+		}
+	}
+
+	public function testACodecWithoutAnExtensionIsAvailable(): void
+	{
+		self::assertTrue(FailingCoreCompressor::isAvailable(), 'An empty EXTENSION is part of the PHP core.');
+	}
+
+	public function testAFailedNativeCompressThrows(): void
+	{
+		try {
+			FailingCoreCompressor::compress('data');
+			self::fail('A native call returning false throws.');
+		} catch (TIOException $e) {
+			self::assertSame('builtincompressor_compress_failed', $e->getErrorCode());
+		}
+	}
+
+	public function testAFailedNativeDecompressThrows(): void
+	{
+		try {
+			FailingCoreCompressor::decompress('data');
+			self::fail('A native call returning an error number throws.');
+		} catch (TIOException $e) {
+			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode());
+		}
+	}
+
+	public function testAMissingExtensionThrowsBeforeTheNativeCall(): void
+	{
+		self::assertFalse(MissingExtensionCompressor::isAvailable());
+		foreach (['compress', 'decompress'] as $method) {
+			try {
+				MissingExtensionCompressor::$method('data');
+				self::fail("{$method} throws without the extension.");
+			} catch (TIOException $e) {
+				self::assertSame('builtincompressor_extension_required', $e->getErrorCode());
+			}
+		}
+	}
+
+	/**
+	 * Empty data under a maximum measures nothing, and the whole-string decoder then
+	 * rejects it.
+	 * @dataProvider measuredProvider
+	 * @param class-string<TBuiltinCompressor> $codec
+	 */
+	public function testMeasureOfEmptyDataLeavesTheRejectionToTheDecoder(string $codec): void
+	{
+		$this->skipIfUnavailable($codec);
+		try {
+			$codec::decompress('', 1000);
+			self::fail('Empty data is not a stream.');
 		} catch (TIOException $e) {
 			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode());
 		}
