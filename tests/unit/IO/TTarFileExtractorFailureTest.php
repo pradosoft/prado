@@ -589,6 +589,25 @@ class TTarFileExtractorFailureTest extends TestCase
 		}
 	}
 
+	public function testRepeatedEntryRollsBackToTheOriginal()
+	{
+		file_put_contents($this->dest . '/a.txt', 'ORIGINAL');
+		symlink('a.txt', $this->dest . '/lnk');
+		TarTestHelper::writeTar($this->tarFile, [
+			TarTestHelper::entry('a.txt', 'FIRST'),
+			TarTestHelper::entry('lnk', 'FIRST'),
+			TarTestHelper::entry('new.txt', 'FIRST'),
+			TarTestHelper::entry('a.txt', 'SECOND'),
+			TarTestHelper::entry('lnk', '', '2', 'new.txt'),
+			TarTestHelper::entry('new.txt', 'SECOND'),
+		]);
+		file_put_contents($this->tarFile, substr(file_get_contents($this->tarFile), 0, -1024) . substr(TarTestHelper::entry('big.txt', str_repeat('x', 1500)), 0, 1024));
+		$this->assertStringContainsString('has incorrect size', $this->extractError(new TTarFileExtractor($this->tarFile)));
+		$this->assertSame('ORIGINAL', file_get_contents($this->dest . '/a.txt'));
+		$this->assertSame('a.txt', readlink($this->dest . '/lnk'));
+		$this->assertSame(['a.txt', 'lnk'], $this->listDir($this->dest));
+	}
+
 	public function testEmptyTypeflagIsARegularFile()
 	{
 		$extractor = $this->extractor([TarTestHelper::entry('a.txt', 'A', "\x00")]);

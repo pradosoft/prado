@@ -2350,11 +2350,11 @@ class TTarFileExtractor
 			$backupDir = rtrim($p_destPath, '/\\') . DIRECTORY_SEPARATOR . $this->_backup_dir_name();
 
 			// Pre-write hook: called once for each non-directory entry just before it is
-			// written, after all conflict checks pass.  Backs up any pre-existing file to
-			// $backupDir and records the write attempt in $written so the failure path
-			// knows what to clean up.
+			// written, after all conflict checks pass.  Backs up a file that existed before
+			// the extraction to $backupDir and records the write attempt in $written so the
+			// failure path knows what to clean up.  A repeated entry keeps the first backup.
 			$preWriteHook = function (string $extractedPath, bool $preexisted) use ($backupDir, &$backups, &$written): void {
-				if (file_exists($extractedPath) || is_link($extractedPath)) {
+				if (!isset($written[$extractedPath]) && (file_exists($extractedPath) || is_link($extractedPath))) {
 					// Create the backup directory on first use.
 					if (!is_dir($backupDir) && !@mkdir($backupDir, self::WORKING_DIR_MODE, true)) {
 						$this->_error("Unable to create restore backup directory '$backupDir'");
