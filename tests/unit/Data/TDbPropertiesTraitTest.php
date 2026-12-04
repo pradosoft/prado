@@ -6,6 +6,7 @@ use Prado\Caching\TDbCache;
 use Prado\Data\TDataSourceConfig;
 use Prado\Data\TDbConnection;
 use Prado\Data\TDbPropertiesTrait;
+use Prado\Data\TDbSqliteJournalMode;
 use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Prado;
@@ -242,6 +243,38 @@ class TDbPropertiesTraitTest extends \PHPUnit\Framework\TestCase
 		$expected = 'sqlite:' . Prado::getApplication()->getRuntimePath() . DIRECTORY_SEPARATOR . 'dbpropertiestrait.db';
 		$this->assertInstanceOf(TDbConnection::class, $conn);
 		$this->assertSame($expected, $conn->getConnectionString());
+	}
+
+	public function testTheSqliteJournalModeDefaultsToWal(): void
+	{
+		$subject = new DbPropertiesTraitSqliteFixture();
+		$this->assertSame(TDbSqliteJournalMode::Wal, $subject->getSqliteJournalMode());
+		$subject->setSqliteJournalMode('delete');
+		$this->assertSame(TDbSqliteJournalMode::Delete, $subject->getSqliteJournalMode());
+		$subject->setSqliteJournalMode(null);
+		$this->assertSame('', $subject->getSqliteJournalMode());
+		$this->expectException(TInvalidDataValueException::class);
+		$subject->setSqliteJournalMode('rollback');
+	}
+
+	public function testTheRuntimeSqliteDatabaseUsesTheJournalMode(): void
+	{
+		$subject = new DbPropertiesTraitSqliteFixture();
+		$conn = PradoUnit::invoke($subject, 'createDbConnection');
+		$this->assertSame(TDbSqliteJournalMode::Wal, $conn->getSqliteJournalMode());
+		$conn->setActive(true);
+		$this->assertSame('wal', $conn->getDatabaseSqliteJournalMode());
+		$conn->setActive(false);
+
+		$subject->setSqliteJournalMode('');
+		$this->assertSame('', PradoUnit::invoke($subject, 'createDbConnection')->getSqliteJournalMode(), 'an empty mode keeps the file');
+	}
+
+	public function testACustomConnectionKeepsItsJournalMode(): void
+	{
+		$subject = new DbPropertiesTraitCustomConnFixture();
+		$subject->customConnection = new TDbConnection('sqlite::memory:');
+		$this->assertSame('', PradoUnit::invoke($subject, 'createDbConnection')->getSqliteJournalMode());
 	}
 
 	public function testCreateDbConnectionWithoutApplicationRequiresAConnectionIDForASqliteDatabase()

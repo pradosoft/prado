@@ -58,7 +58,7 @@ When `getDbConnection()` is first called (and `$_conn` is null), `createDbConnec
 
 1. If `ConnectionID` is non-empty — fetches the named module; expects a `TDataSourceConfig` and calls `getDbConnection()` on it.
 2. If `ConnectionID` is empty and `getCustomDbConnection()` returns non-null — uses that.
-3. If `ConnectionID` is empty and `getSqliteDatabaseName()` returns a filename — creates a `TDbConnection` pointing to that SQLite file in the runtime path.
+3. If `ConnectionID` is empty and `getSqliteDatabaseName()` returns a filename — creates a `TDbConnection` pointing to that SQLite file in the runtime path, with the trait's `SqliteJournalMode` (default `Wal`, 4.4.0; empty keeps the file's mode). WAL lets readers run while one writer commits, which the crontab ticks and concurrent requests sharing one runtime file need.
 4. Otherwise — throws `TConfigurationException`.
 
 ## Destructor

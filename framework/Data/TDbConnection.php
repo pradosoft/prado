@@ -72,6 +72,11 @@ use Prado\TPropertyValue;
  * preserved.  In either case the connection's Charset property is synced to
  * the database's actual encoding after connect.
  *
+ * Since 4.4.0, a SQLite connection sets the journal mode of its database file when it opens,
+ * through the {@see setSqliteJournalMode SqliteJournalMode} property ({@see TDbSqliteJournalMode}).
+ * A rollback journal that the database's directory cannot create falls back to the `persist`
+ * or `memory` journal ({@see applySqliteJournalMode}).  Other drivers ignore the property.
+ *
  * The following example shows how to create a TDbConnection instance and
  * establish the actual connection:
  * ```php
@@ -144,6 +149,12 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	private $_password = '';
 	private $_charset = '';
 	private $_socket = '';
+
+	/**
+	 * @var string the {@see TDbSqliteJournalMode} applied when a SQLite connection opens; empty keeps the file's mode.
+	 * @since 4.4.0
+	 */
+	private $_sqliteJournalMode = '';
 	private $_attributes = [];
 	private $_active = false;
 
@@ -350,9 +361,16 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 			foreach (TDbDriverCapabilities::getPostConnectSql($driver) as $sql) {
 				$pdo->exec($sql);
 			}
+
+			if ($driver === TDbDriver::DRIVER_SQLITE && ($mode = $this->getSqliteJournalMode()) !== '') {
+				$this->applySqliteJournalMode($mode);
+			}
 		} catch (PDOException $e) {
 			$this->_pdo = null;
 			$this->_active = false;
+			if (($file = $this->getSqliteDatabaseFile()) !== null && !is_writable(dirname($file))) {
+				throw new TDbException('dbconnection_sqlite_directory_readonly', $file, dirname($file), $e->getMessage());
+			}
 			throw new TDbException('dbconnection_open_failed', $e->getMessage());
 		}
 	}
@@ -799,6 +817,119 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 		} catch (\Throwable $e) {
 			return $this->_charset;
 		}
+	}
+
+	/**
+	 * @return string the SQLite journal mode set when the connection opens, a {@see TDbSqliteJournalMode}
+	 *   name.  Defaults to empty, which keeps the mode of the database file.
+	 * @since 4.4.0
+	 */
+	public function getSqliteJournalMode(): string
+	{
+		return $this->_sqliteJournalMode;
+	}
+
+	/**
+	 * Sets the SQLite journal mode set when the connection opens.  An active SQLite connection
+	 * sets it at once ({@see applySqliteJournalMode}).  Other drivers ignore it.
+	 * @param ?string $value a {@see TDbSqliteJournalMode} name in any case; null or empty keeps the mode of the database file.
+	 * @throws \Prado\Exceptions\TInvalidDataValueException if the value is not a journal mode.
+	 * @since 4.4.0
+	 */
+	public function setSqliteJournalMode($value): void
+	{
+		$value = ($value === null || $value === '') ? '' : TPropertyValue::ensureEnum($value, TDbSqliteJournalMode::class);
+		$this->_sqliteJournalMode = $value;
+		if ($value !== '' && $this->getActive() && $this->getDriverName() === TDbDriver::DRIVER_SQLITE) {
+			$this->applySqliteJournalMode($value);
+		}
+	}
+
+	/**
+	 * @return ?string the journal mode of the active SQLite connection, in lower case as SQLite reports it;
+	 *   null when the connection is inactive or not SQLite.
+	 * @since 4.4.0
+	 */
+	public function getDatabaseSqliteJournalMode(): ?string
+	{
+		if (!$this->getActive() || $this->getDriverName() !== TDbDriver::DRIVER_SQLITE) {
+			return null;
+		}
+		return strtolower((string) $this->getPdoInstance()->query('PRAGMA journal_mode')->fetchColumn());
+	}
+
+	/**
+	 * @return ?string the database file of a `sqlite:` connection string; null for another driver,
+	 *   an in-memory or temporary database, or a `file:` URI.
+	 * @since 4.4.0
+	 */
+	protected function getSqliteDatabaseFile(): ?string
+	{
+		$dsn = $this->getConnectionString();
+		if (strncasecmp($dsn, TDbDriver::DRIVER_SQLITE . ':', 7) !== 0) {
+			return null;
+		}
+		$file = substr($dsn, 7);
+		if ($file === '' || $file === ':memory:' || strncasecmp($file, 'file:', 5) === 0) {
+			return null;
+		}
+		return $file;
+	}
+
+	/**
+	 * Sets the journal mode of the active SQLite connection and returns the mode in effect.
+	 *
+	 * SQLite answers a mode the database cannot take with the mode it keeps.  A rollback journal
+	 * (`delete`, `truncate`, `persist`) creates its `-journal` file in the database's directory, so
+	 * on a database file outside an in-memory or temporary database:
+	 * - the directory is writable → the mode in effect stays.
+	 * - `truncate` or `persist`, and the `-journal` file exists and is writable → the mode in effect stays.
+	 * - the `-journal` file exists and is writable → `persist`, which reuses the file.
+	 * - otherwise → `memory`.  Writes continue, and a crash during a write transaction can corrupt the database.
+	 *
+	 * A WAL database whose `-wal` and `-shm` files exist keeps working in a read-only directory, so
+	 * `wal` stays.  A fallback, and a mode SQLite did not take, log a warning.
+	 * @param string $mode a {@see TDbSqliteJournalMode} name.
+	 * @return string the journal mode in effect, in lower case.
+	 * @since 4.4.0
+	 */
+	protected function applySqliteJournalMode(string $mode): string
+	{
+		$requested = strtolower($mode);
+		$actual = $this->setSqlitePragmaJournalMode($requested);
+		if (($file = $this->getSqliteDatabaseFile()) === null) {
+			return $actual;
+		}
+		$journal = $file . '-journal';
+		$journalWritable = is_file($journal) && is_writable($journal);
+		$rollback = in_array($actual, ['delete', 'truncate', 'persist'], true);
+		if ($rollback && !is_writable(dirname($file)) && !($actual !== 'delete' && $journalWritable)) {
+			$fallback = $journalWritable ? 'persist' : 'memory';
+			$kept = $actual;
+			$actual = $this->setSqlitePragmaJournalMode($fallback);
+			Prado::warning("SQLite database '{$file}' uses the '{$actual}' journal: its directory cannot create the '{$kept}' journal file.", TDbConnection::class);
+		} elseif ($actual !== $requested) {
+			Prado::warning("SQLite database '{$file}' kept the '{$actual}' journal mode; '{$requested}' was requested.", TDbConnection::class);
+		}
+		return $actual;
+	}
+
+	/**
+	 * Runs `PRAGMA journal_mode` on the active SQLite connection.  A mode SQLite refuses with an
+	 * error reads the mode in effect.
+	 * @param string $mode the lower case journal mode.
+	 * @return string the journal mode in effect, in lower case.
+	 * @since 4.4.0
+	 */
+	protected function setSqlitePragmaJournalMode(string $mode): string
+	{
+		$pdo = $this->getPdoInstance();
+		try {
+			$actual = $pdo->query('PRAGMA journal_mode = ' . $mode)->fetchColumn();
+		} catch (PDOException $e) {
+			$actual = $pdo->query('PRAGMA journal_mode')->fetchColumn();
+		}
+		return strtolower((string) $actual);
 	}
 
 	/**

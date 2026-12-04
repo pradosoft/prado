@@ -209,7 +209,7 @@ php prado-cli.php /app cron/migrate          # create the table when missing; ad
 - **Stale config-task rows** — `setPersistentData()` removes the shadow rows (`active = 0`) of config tasks whose config entry has since been removed, on its first load.
 - **`active` field semantics** — `NULL` = log row (not a task), `0` = config-task shadow row, `1` = active DB task.
 - **Singleton recommendation** — unlike `TCronModule`, only one `TDbCronManager` should be registered per application (hence the rename from `TDbCronModule`).
-- **Default SQLite** — if `ConnectionID` is omitted, a SQLite file named `cron.jobs` in the runtime path is used.
+- **Default SQLite** — if `ConnectionID` is omitted, a SQLite file named `cron.jobs` in the runtime path is used, in WAL mode by default (`SqliteJournalMode`, 4.4.0; see [TDbPropertiesTrait](../../Data/TDbPropertiesTrait.md)), so the crontab ticks' reads do not wait on another tick's commit.
 - **Test harness** — `tests/unit/Harness/Util/Cron/TTestDbCronManager` pins the clock (`fakeNow`, `fakeMicrotime`) and records wake signals and sleeps instead of performing them.
 
 ## See Also
