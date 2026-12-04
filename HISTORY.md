@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TTarFileExtractor` reports an entry name or link target that climbs above the root, such as `/../evil`, as unsafe; it threw a `TypeError`. (belisoful)
 BUG: Issue #1497 - Atomic `TTarFileExtractor` extraction removes its staging directory when the archive cannot be opened; the directory was left in the destination. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` deletes the tar a command line tool decompressed when it cannot open it; the file was left in the temp directory. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` downloads a remote archive to its end; the download stopped at a read of the single byte `0`. (belisoful)

@@ -175,6 +175,45 @@ class TTarFileExtractorZipSlipTest extends TestCase
 		}
 	}
 
+	public static function aboveRootProvider(): array
+	{
+		return [
+			'file' => [[TarTestHelper::entry('/../evil', 'x')], '/../evil', 'Zip Slip path traversal attempt detected'],
+			'symlink' => [[TarTestHelper::entry('lnk', '', '2', '/../evil')], 'lnk', 'Symlink target outside extraction directory: /../evil'],
+			'long name' => [TarTestHelper::gnuLongNamePair('/../' . str_repeat('a', 120), 'x'), '/../' . str_repeat('a', 120), 'Zip Slip path traversal attempt detected'],
+			'long link' => [TarTestHelper::gnuLongLinkPair('lnk', '/../' . str_repeat('a', 120)), 'lnk', 'Symlink target outside extraction directory: /../'],
+		];
+	}
+
+	/**
+	 * @dataProvider aboveRootProvider
+	 */
+	public function testEntryAboveTheRootIsUnsafe(array $entries, string $key, string $message): void
+	{
+		$tarFile = $this->extractDir . '.tar';
+		TarTestHelper::writeTar($tarFile, $entries);
+		try {
+			$extractor = new TTarFileExtractor($tarFile);
+			$this->assertSame([$key], array_keys($extractor->getManifest()));
+			$this->assertNotNull($extractor->getManifestValue($key, 'reason'));
+
+			try {
+				$extractor->extract($this->extractDir);
+				$this->fail('An entry above the root was extracted.');
+			} catch (\Exception $e) {
+				$this->assertSame(\Exception::class, get_class($e));
+				$this->assertStringStartsWith($message, $e->getMessage());
+			}
+
+			$extractor->setStrict(false);
+			$this->assertTrue($extractor->extract($this->extractDir));
+			$this->assertSame([], array_values(array_diff(scandir($this->extractDir), ['.', '..'])));
+			$this->assertNotNull($extractor->getExtractManifestInfo($key)['reason']);
+		} finally {
+			unlink($tarFile);
+		}
+	}
+
 	public function testExtractAllowedWithinDestination(): void
 	{
 		$tarFile = $this->createSafeTar();
