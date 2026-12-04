@@ -27,9 +27,11 @@ use Psr\Http\Message\StreamInterface;
  * A request body of at most {@see POSTFIELDS_MAX} bytes is sent from memory; a larger or
  * unsized body is read from its stream as cURL sends it, with `Transfer-Encoding:
  * chunked` when the size is unknown.  The `Expect: 100-continue` handshake is off.  With
- * {@see THttpClientOption::DECODE_CONTENT} true, cURL asks for and decodes every
- * encoding it supports, or the ones of the request's `Accept-Encoding` header; the
- * response keeps its `Content-Encoding` header.
+ * {@see THttpClientOption::DECODE_CONTENT} true and zlib loaded, the handler asks for
+ * `gzip, deflate` unless the request has its own `Accept-Encoding`, and decodes a `gzip`
+ * or `deflate` body itself, as {@see TSocketHttpHandler} does: the decoded response
+ * moves `Content-Encoding` and `Content-Length` to `X-Encoded-Content-Encoding` and
+ * `X-Encoded-Content-Length`.  A body in another coding is returned as it arrived.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
@@ -88,9 +90,15 @@ class TCurlHttpHandler extends THttpHandler
 		curl_setopt($ch, CURLOPT_HEADER, false);
 		curl_setopt($ch, CURLOPT_NOSIGNAL, true);
 		if (defined('CURLOPT_PROTOCOLS_STR')) {
+			// PHP 8.3 and later, built with libcurl 7.85 or later, define CURLOPT_PROTOCOLS_STR.
+			// @codeCoverageIgnoreStart
 			curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'http,https');
+			// @codeCoverageIgnoreEnd
 		} else {
+			// PHP before 8.3, or libcurl before 7.85, has no CURLOPT_PROTOCOLS_STR.
+			// @codeCoverageIgnoreStart
 			curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+			// @codeCoverageIgnoreEnd
 		}
 		curl_setopt($ch, CURLOPT_TIMEOUT_MS, (int) round(1000 * (float) $options[THttpClientOption::TIMEOUT]));
 		curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, (int) round(1000 * (float) $options[THttpClientOption::CONNECT_TIMEOUT]));
@@ -99,40 +107,52 @@ class TCurlHttpHandler extends THttpHandler
 			curl_setopt($ch, CURLOPT_NOBODY, true);
 		}
 
-		$omit = ['expect'];
-		if ($options[THttpClientOption::DECODE_CONTENT]) {
-			curl_setopt($ch, CURLOPT_ACCEPT_ENCODING, $request->getHeaderLine('Accept-Encoding'));
-			$omit[] = 'accept-encoding';
-		}
-		$headers = $this->formatHeaderLines($request, $omit);
+		curl_setopt($ch, CURLOPT_HTTP_CONTENT_DECODING, false);
+		$headers = $this->formatHeaderLines($request, ['expect']);
 		$headers[] = 'Expect:';
+		if ($options[THttpClientOption::DECODE_CONTENT] && !$request->hasHeader('Accept-Encoding') && function_exists('inflate_init')) {
+			$headers[] = 'Accept-Encoding: gzip, deflate';
+		}
 		$this->applyBody($ch, $request, $transfer, $headers);
 		curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
 
-		curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $line) use ($transfer): int {
+		// The callbacks hold the handler weakly: the handle and its callbacks form a cycle with the
+		// transfer, and a strong reference would keep the handler, a global event listener, alive
+		// until the cycle collector runs.
+		$handler = \WeakReference::create($this);
+		curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $line) use ($transfer, $handler): int {
 			if (str_starts_with($line, 'HTTP/')) {
 				$transfer->clearHeaderLines();
+				$transfer->setDecoder(null);
 			}
 			$trimmed = rtrim($line, "\r\n");
 			if ($trimmed !== '') {
 				$transfer->addHeaderLine($trimmed);
+			} else {
+				$handler->get()?->prepareDecoder($transfer);
 			}
 			return strlen($line);
 		});
-		curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $data) use ($transfer): int {
+		curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $data) use ($transfer, $handler): int {
 			try {
-				return $transfer->getSink()->write($data);
+				$decoder = $transfer->getDecoder();
+				$self = $handler->get();
+				$decoded = $decoder === null || $self === null ? $data : $self->decodeContent($transfer->getRequest(), $decoder, $data, $transfer->getContentEncoding());
+				if ($decoded !== '') {
+					$transfer->getSink()->write($decoded);
+				}
 			} catch (\Throwable $e) {
 				$transfer->setError($e);
 				return 0;
 			}
+			return strlen($data);
 		});
 		if ($options[THttpClientOption::PROGRESS] !== null || $this->getToken($options) !== null) {
 			curl_setopt($ch, CURLOPT_NOPROGRESS, false);
-			curl_setopt($ch, CURLOPT_XFERINFOFUNCTION, function ($ch, int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded) use ($transfer): int {
+			curl_setopt($ch, CURLOPT_XFERINFOFUNCTION, static function ($ch, int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded) use ($transfer, $handler): int {
 				try {
-					$this->getToken($transfer->getOptions())?->throwIfCancelled();
-					$this->reportProgress($transfer->getOptions(), $downloadTotal, $downloaded, $uploadTotal, $uploaded);
+					$handler->get()?->getToken($transfer->getOptions())?->throwIfCancelled();
+					$handler->get()?->reportProgress($transfer->getOptions(), $downloadTotal, $downloaded, $uploadTotal, $uploaded);
 				} catch (\Throwable $e) {
 					$transfer->setError($e);
 					return 1;
@@ -175,13 +195,15 @@ class TCurlHttpHandler extends THttpHandler
 		} elseif (!$request->hasHeader('Transfer-Encoding')) {
 			$headers[] = 'Transfer-Encoding: chunked';
 		}
-		curl_setopt($ch, CURLOPT_READFUNCTION, static function ($ch, $fd, int $length) use ($body, $transfer): string {
+		curl_setopt($ch, CURLOPT_READFUNCTION, function ($ch, $fd, int $length) use ($body, $transfer): string {
 			try {
 				return $body->eof() ? '' : $body->read($length);
+			} catch (\RuntimeException $e) {
+				$transfer->setError($this->createBodyReadException($transfer->getRequest(), $e));
 			} catch (\Throwable $e) {
 				$transfer->setError($e);
-				return '';
 			}
+			return '';
 		});
 	}
 
@@ -231,7 +253,32 @@ class TCurlHttpHandler extends THttpHandler
 			throw new THttpNetworkException($transfer->getRequest(), 'httpclient_invalid_response', $this->getTargetUri($transfer->getRequest()), 'no status line');
 		}
 		[$version, $status, $reason, $headers] = $parsed;
+		$decoder = $transfer->getDecoder();
+		if ($decoder !== null) {
+			$this->assertDecodingComplete($transfer->getRequest(), $decoder);
+			$headers = $this->renameEncodedHeaders($headers);
+		}
 		return $this->createResponse($version, $status, $reason, $headers, $transfer->getSink());
+	}
+
+	/**
+	 * Creates the decoder of a response body when its header block ends: for a response
+	 * with a body in a `gzip` or `deflate` coding (see {@see createDecoder()}).
+	 * @param TCurlTransfer $transfer The transfer whose header block ended.
+	 */
+	protected function prepareDecoder(TCurlTransfer $transfer): void
+	{
+		$parsed = $this->parseHeaderLines($transfer->getHeaderLines());
+		if ($parsed === null || !$this->hasResponseBody($transfer->getRequest(), $parsed[1])) {
+			return;
+		}
+		$encoding = '';
+		foreach ($parsed[3] as $name => $values) {
+			if (strtolower((string) $name) === 'content-encoding') {
+				$encoding = implode(',', $values);
+			}
+		}
+		$transfer->setDecoder($this->createDecoder($transfer->getOptions(), $encoding), $encoding);
 	}
 
 	/**

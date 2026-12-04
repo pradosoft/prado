@@ -23,8 +23,8 @@ use Psr\Http\Message\StreamInterface;
  *
  * THttpHandler is the abstract base of the framework's {@see IHttpHandler} transports.  It
  * holds what every transport shares: the option defaults, the scheme check, the header
- * lines of a request, the response sink, the parsing of a response header block, and
- * progress reports.
+ * lines of a request, the response sink, the parsing of a response header block, the
+ * decoding of a `gzip` or `deflate` body, and progress reports.
  *
  * Used directly, without a {@see THttpClient}, a handler applies these defaults:
  *
@@ -129,15 +129,31 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 	/**
 	 * Reads the whole body of a request, from the start when the body is seekable.
 	 * @param RequestInterface $request The request.
+	 * @throws THttpNetworkException When the body stream fails to read.
 	 * @return string The body.
 	 */
 	protected function getBodyContents(RequestInterface $request): string
 	{
 		$body = $request->getBody();
-		if ($body->isSeekable()) {
-			$body->rewind();
+		try {
+			if ($body->isSeekable()) {
+				$body->rewind();
+			}
+			return $body->getContents();
+		} catch (\RuntimeException $e) {
+			throw $this->createBodyReadException($request, $e);
 		}
-		return $body->getContents();
+	}
+
+	/**
+	 * Returns the exception of a request body stream that fails to read.
+	 * @param RequestInterface $request The request.
+	 * @param \RuntimeException $e The failure of the body stream.
+	 * @return THttpNetworkException The exception, with the failure as its previous one.
+	 */
+	protected function createBodyReadException(RequestInterface $request, \RuntimeException $e): THttpNetworkException
+	{
+		return new THttpNetworkException($request, 'httpclient_transport_error', 0, $e->getMessage(), $e);
 	}
 
 	/**
@@ -170,7 +186,8 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 	/**
 	 * Parses a response header block: the status line and the header lines after it.  The
 	 * last status line starts the block, so an earlier interim block, such as
-	 * `100 Continue`, is skipped.
+	 * `100 Continue`, is skipped.  A reason phrase with a control character is dropped,
+	 * so the response takes the standard phrase.
 	 * @param string[] $lines The status line and header lines, without line endings.
 	 * @return ?array{0: string, 1: int, 2: string, 3: array<string, string[]>} The protocol
 	 *   version, status code, reason phrase, and headers; null when there is no valid status line.
@@ -185,7 +202,8 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 				if (preg_match('#^HTTP/(\d+(?:\.\d+)?)\s+(\d{3})(?:\s+(.*))?$#', $line, $m) !== 1) {
 					return null;
 				}
-				$status = [$m[1], (int) $m[2], trim($m[3] ?? '')];
+				$reason = trim($m[3] ?? '');
+				$status = [$m[1], (int) $m[2], preg_match('/^[\x20\x09\x21-\x7E\x80-\xFF]*$/D', $reason) === 1 ? $reason : ''];
 				$headers = [];
 				continue;
 			}
@@ -221,6 +239,93 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 			$body->rewind();
 		}
 		return new TResponse($status, $headers, $body, $version, $reason === '' ? null : $reason);
+	}
+
+	/**
+	 * Reports whether a response carries a body: not for a `HEAD` request, a `1xx`, a
+	 * `204`, or a `304`.
+	 * @param RequestInterface $request The request.
+	 * @param int $status The response status code.
+	 * @return bool Whether the response has a body.
+	 */
+	protected function hasResponseBody(RequestInterface $request, int $status): bool
+	{
+		return strtoupper($request->getMethod()) !== 'HEAD' && $status >= 200 && $status !== 204 && $status !== 304;
+	}
+
+	/**
+	 * Creates the zlib decoder of a response's content coding: `gzip`, `x-gzip`, or
+	 * `deflate`, with {@see THttpClientOption::DECODE_CONTENT} on and zlib loaded.
+	 * @param array<string, mixed> $options The resolved options.
+	 * @param string $encoding The `Content-Encoding` header value.
+	 * @return mixed The `inflate_init()` context, or null when the body is not decoded.
+	 */
+	protected function createDecoder(array $options, string $encoding): mixed
+	{
+		if (!$options[THttpClientOption::DECODE_CONTENT] || !function_exists('inflate_init')) {
+			return null;
+		}
+		$mode = match (strtolower(trim($encoding))) {
+			'gzip', 'x-gzip' => ZLIB_ENCODING_GZIP,
+			'deflate' => ZLIB_ENCODING_DEFLATE,
+			default => null,
+		};
+		if ($mode === null) {
+			return null;
+		}
+		return inflate_init($mode);
+	}
+
+	/**
+	 * Decodes one part of a response body.
+	 * @param RequestInterface $request The request.
+	 * @param mixed $decoder The `inflate_init()` context.
+	 * @param string $data The encoded part.
+	 * @param string $encoding The `Content-Encoding` header value.
+	 * @throws THttpNetworkException When the part is not valid for the coding.
+	 * @return string The decoded part.
+	 */
+	protected function decodeContent(RequestInterface $request, mixed $decoder, string $data, string $encoding): string
+	{
+		$decoded = @inflate_add($decoder, $data, ZLIB_SYNC_FLUSH);
+		if ($decoded === false) {
+			throw new THttpNetworkException($request, 'httpclient_decode_failed', $encoding, $this->getTargetUri($request));
+		}
+		return $decoded;
+	}
+
+	/**
+	 * Checks that a decoded body reached the end of its compressed stream.  An empty body
+	 * passes.
+	 * @param RequestInterface $request The request.
+	 * @param mixed $decoder The `inflate_init()` context that decoded the body.
+	 * @throws THttpNetworkException When the compressed stream was cut short.
+	 */
+	protected function assertDecodingComplete(RequestInterface $request, mixed $decoder): void
+	{
+		if (inflate_get_read_len($decoder) > 0 && inflate_get_status($decoder) !== ZLIB_STREAM_END) {
+			throw new THttpNetworkException($request, 'httpclient_response_incomplete', $this->getTargetUri($request));
+		}
+	}
+
+	/**
+	 * Moves `Content-Encoding` and `Content-Length` of a decoded response to
+	 * `X-Encoded-Content-Encoding` and `X-Encoded-Content-Length`.
+	 * @param array<string, string[]> $headers The response headers.
+	 * @return array<string, string[]> The headers of the decoded body.
+	 */
+	protected function renameEncodedHeaders(array $headers): array
+	{
+		$out = [];
+		foreach ($headers as $name => $values) {
+			$lower = strtolower((string) $name);
+			if ($lower === 'content-encoding' || $lower === 'content-length') {
+				$out['X-Encoded-' . $name] = $values;
+			} else {
+				$out[$name] = $values;
+			}
+		}
+		return $out;
 	}
 
 	/**

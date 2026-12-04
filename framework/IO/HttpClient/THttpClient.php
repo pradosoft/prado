@@ -16,12 +16,14 @@ use Prado\IO\Async\TFuture;
 use Prado\IO\Http\TRequest;
 use Prado\IO\TResourceUri;
 use Prado\IO\TStream;
+use Prado\IO\Util\TStreamHelper;
 use Prado\Prado;
 use Prado\TApplicationComponent;
 use Prado\TPropertyValue;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
 
 /**
@@ -59,7 +61,8 @@ use Psr\Http\Message\UriInterface;
  * or a 301 or 302 to a POST, becomes a GET without a body; a 307 or 308 resends the
  * method and the rewound body.  A redirect to another host drops the `Authorization`
  * and `Cookie` headers, and a redirect to a scheme other than http or https is not
- * followed.
+ * followed.  A {@see THttpClientOption::SINK} stream or resource receives the final body
+ * only.
  *
  * ## Defaults
  * {@see setTimeout Timeout}, {@see setConnectTimeout ConnectTimeout},
@@ -318,7 +321,10 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	}
 
 	/**
-	 * Sends a request through the handler and follows its redirects.
+	 * Sends a request through the handler and follows its redirects.  With redirects
+	 * followed, a {@see THttpClientOption::SINK} stream or resource receives only the
+	 * final body: each hop is read into its own `php://temp` stream, and the final body is
+	 * copied to the sink.  A file path sink is reopened and truncated at each hop.
 	 * @param RequestInterface $request The request.
 	 * @param array<string, mixed> $options The merged options.
 	 * @throws THttpRequestException When the redirect chain is too long.
@@ -329,17 +335,39 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 		$handler = $this->resolveHandler();
 		$max = max(0, (int) $options[THttpClientOption::MAX_REDIRECTS]);
 		$redirects = 0;
-		while (true) {
+		$sink = $options[THttpClientOption::SINK] ?? null;
+		$deferSink = $options[THttpClientOption::ALLOW_REDIRECTS] && ($sink instanceof StreamInterface || is_resource($sink));
+		if ($deferSink) {
+			$options[THttpClientOption::SINK] = null;
+		}
+		do {
 			$response = $handler->handle($request, $options);
 			$next = $options[THttpClientOption::ALLOW_REDIRECTS] ? $this->createRedirectRequest($request, $response) : null;
-			if ($next === null) {
-				return $response;
+			if ($next !== null) {
+				if (++$redirects > $max) {
+					throw new THttpRequestException($request, 'httpclient_too_many_redirects', $max, (string) $request->getUri());
+				}
+				$request = $next;
 			}
-			if (++$redirects > $max) {
-				throw new THttpRequestException($request, 'httpclient_too_many_redirects', $max, (string) $request->getUri());
-			}
-			$request = $next;
+		} while ($next !== null);
+		return $deferSink ? $this->copyBodyToSink($response, $sink) : $response;
+	}
+
+	/**
+	 * Copies the body of the final response to the caller's sink, from the sink's position,
+	 * and returns the response with the sink, rewound, as its body.
+	 * @param ResponseInterface $response The final response.
+	 * @param resource|StreamInterface $sink The {@see THttpClientOption::SINK} stream or resource.
+	 * @return ResponseInterface The response with the sink as its body.
+	 */
+	protected function copyBodyToSink(ResponseInterface $response, mixed $sink): ResponseInterface
+	{
+		$target = $sink instanceof StreamInterface ? $sink : TStream::fromResource($sink, false);
+		TStreamHelper::copyToStream($response->getBody(), $target);
+		if ($target->isSeekable()) {
+			$target->rewind();
 		}
+		return $response->withBody($target);
 	}
 
 	/**
@@ -447,11 +475,7 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 				$output[] = '';
 			}
 		}
-		$result = implode('/', $output);
-		if ($path[0] === '/' && ($result === '' || $result[0] !== '/')) {
-			$result = '/' . $result;
-		}
-		return $result;
+		return implode('/', $output);
 	}
 
 	//
@@ -617,15 +641,21 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	}
 
 	/**
-	 * Sets whether the TLS peer is verified.  A string other than a boolean word is the CA
-	 * file or directory to verify with.
+	 * Sets whether the TLS peer is verified.  The words `true`, `on`, `yes`, and `1` turn
+	 * verification on; `false`, `off`, `no`, `0`, and `''` turn it off; any other string
+	 * is the CA file or directory to verify with.
 	 * @param bool|string $value The verification setting.
 	 * @return static The client.
 	 */
 	public function setVerify(bool|string $value): static
 	{
-		if (is_string($value) && in_array(strtolower($value), ['true', 'false', 'on', 'off', 'yes', 'no', '1', '0', ''], true)) {
-			$value = TPropertyValue::ensureBoolean($value);
+		if (is_string($value)) {
+			$word = strtolower($value);
+			if (in_array($word, ['true', 'on', 'yes', '1'], true)) {
+				$value = true;
+			} elseif (in_array($word, ['false', 'off', 'no', '0', ''], true)) {
+				$value = false;
+			}
 		}
 		$this->_verify = $value;
 		return $this;
