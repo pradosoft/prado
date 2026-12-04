@@ -21,7 +21,9 @@ use Psr\Http\Message\ResponseInterface;
  * and reads: a fiber that sends through it blocks every other fiber.
  *
  * The response headers come from the stream's `wrapper_data` metadata.  The handler
- * follows no redirect and reads 4xx and 5xx bodies.  The wrapper sends the request body
+ * follows no redirect and reads 4xx and 5xx bodies.  The wrapper ends a body at the end
+ * of the connection, so the handler compares the body with its `Content-Length` and
+ * throws for a shorter one.  The wrapper sends the request body
  * from memory, so the whole body is read first.  {@see THttpClientOption::TIMEOUT}
  * applies to the connect and to each read, and a transfer that runs past it in total is
  * stopped between reads.  A transfer that fails or stops once the timeout has passed
@@ -105,6 +107,9 @@ class TStreamHttpHandler extends THttpHandler
 			}
 		} finally {
 			fclose($source);
+		}
+		if ($downloaded < $total && $this->hasResponseBody($request, $status)) {
+			throw new THttpNetworkException($request, 'httpclient_response_incomplete', $uri);
 		}
 		return $this->createResponse($version, $status, $reason, $headers, $sink);
 	}
