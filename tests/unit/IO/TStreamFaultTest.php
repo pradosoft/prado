@@ -227,7 +227,10 @@ class TStreamFaultTest extends \PHPUnit\Framework\TestCase
 		$stream->forgetFilter('string.rot13');
 		self::assertSame([$first], $stream->getFilters());
 		self::assertTrue(is_resource($second->getResource()), 'forgetFilter() does not detach.');
+		$stream->forgetFilter('string.toupper');
+		self::assertSame([], $stream->getFilters(), 'The first filter is found by name.');
 		stream_filter_remove($second->getResource());
+		stream_filter_remove($first->getResource());
 		$stream->close();
 	}
 
