@@ -404,7 +404,7 @@ class TResourceTest extends \PHPUnit\Framework\TestCase
 
 	public function testTimeoutOnASocketRaisesOnTimeout()
 	{
-		[$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+		[$a, $b] = stream_socket_pair(PHP_OS_FAMILY === 'Windows' ? STREAM_PF_INET : STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
 		$r = new TTestResource($a);
 		$log = (new TTestIOEventLog())->listenTo($r, ['onTimeout']);
 		self::assertTrue($r->setTimeout(0, 1000));

@@ -227,6 +227,9 @@ class TTarFileExtractorPlatformTest extends TestCase
 
 	public function testCliOutputThatCannotBeOpenedIsRemoved()
 	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			$this->markTestSkipped('Windows ignores the umask that makes the output unreadable.');
+		}
 		$this->skipWhenRoot();
 		$extractor = new TTarPlatformTestExtractor(__DIR__ . '/data/test_xz.tar.xz');
 		$umask = umask(0o777);

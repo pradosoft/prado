@@ -140,7 +140,7 @@ class TTarFileExtractorDownloadTest extends TestCase
 			$extractor->extract($this->dest);
 			$this->fail('A download without a temporary file was extracted.');
 		} catch (\Exception $e) {
-			$this->assertStringStartsWith("Unable to open in write mode '{$this->dest}/missing/", $e->getMessage());
+			$this->assertStringStartsWith("Unable to open in write mode '{$this->dest}/missing" . DIRECTORY_SEPARATOR, $e->getMessage());
 		} finally {
 			TTarDownloadTestExtractor::$tempDir = null;
 		}

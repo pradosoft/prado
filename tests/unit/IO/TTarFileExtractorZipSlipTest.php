@@ -202,7 +202,7 @@ class TTarFileExtractorZipSlipTest extends TestCase
 				$this->fail('An entry above the root was extracted.');
 			} catch (\Exception $e) {
 				$this->assertSame(\Exception::class, get_class($e));
-				$this->assertStringStartsWith($message, $e->getMessage());
+				$this->assertStringStartsWith($message, str_replace('\\', '/', $e->getMessage()));
 			}
 
 			$extractor->setStrict(false);

@@ -23,6 +23,9 @@ class TTarFileExtractorFailureTest extends TestCase
 
 	protected function setUp(): void
 	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			$this->markTestSkipped('The failure paths need symbolic links, POSIX permissions, and / separators in messages.');
+		}
 		$this->base = sys_get_temp_dir() . '/prado_tar_failure_' . uniqid();
 		$this->dest = $this->base . '/dest';
 		mkdir($this->dest, 0o777, true);
