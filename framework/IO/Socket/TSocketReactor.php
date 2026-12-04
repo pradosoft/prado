@@ -99,8 +99,8 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	/** @var array<int, array<string, true>> The signal callback identifiers, keyed by signal. */
 	private array $_signals = [];
 
-	/** @var array<int, mixed> The signal handlers in place before the reactor's, keyed by signal. */
-	private array $_priorSignalHandlers = [];
+	/** @var array<int, array<int, array{handler: \Closure, prior: mixed}>> The handler every reactor installed and the handler it replaced, keyed by signal and reactor object id. */
+	private static array $_signalHandlers = [];
 
 	/** @var array<int, true> The signals caught since the last dispatch. */
 	private array $_pendingSignals = [];
@@ -251,8 +251,10 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	/**
 	 * Watches a process signal.  The reactor installs its own `pcntl_signal()` handler for the
 	 * signal while a callback watches it and restores the prior handler when the last callback is
-	 * cancelled or the reactor is released.  The handler holds the reactor weakly, so it does not
-	 * keep the reactor alive.  The callback runs from {@see tick()}, not from the handler.
+	 * cancelled or the reactor is released.  Reactors watching one signal may release it in any
+	 * order; the handler in place before the first one returns after the last.  A handler that
+	 * other code installed over the reactor's stays installed.  The handler holds the reactor
+	 * weakly, so it does not keep the reactor alive.  The callback runs from {@see tick()}, not from the handler.
 	 * @param int $signal The signal number.
 	 * @param callable $callback Called as `(string $callbackId, int $signal)`.
 	 * @throws TNotSupportedException When the pcntl extension is not loaded.
@@ -266,11 +268,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		}
 		$id = $this->add(self::TYPE_SIGNAL, $callback, ['signal' => $signal]);
 		if (!isset($this->_signals[$signal])) {
-			$this->_priorSignalHandlers[$signal] = pcntl_signal_get_handler($signal);
 			$reactor = \WeakReference::create($this);
-			pcntl_signal($signal, static function (int $caught) use ($reactor): void {
+			$handler = static function (int $caught) use ($reactor): void {
 				$reactor->get()?->recordSignal($caught);
-			});
+			};
+			self::$_signalHandlers[$signal][spl_object_id($this)] = ['handler' => $handler, 'prior' => pcntl_signal_get_handler($signal)];
+			pcntl_signal($signal, $handler);
 		}
 		$this->_signals[$signal][$id] = true;
 		return $id;
@@ -804,14 +807,32 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	}
 
 	/**
-	 * Returns a signal to the handler in place before {@see onSignal()}, which recorded it.
+	 * Takes the reactor's handler out of the signal's chain of handlers.  A later reactor that
+	 * replaced it takes over the handler it replaced; when the reactor's handler is the installed
+	 * one, the handler it replaced is installed again.  Reactors released in any order leave the
+	 * handler in place before the first one.  A clone installed no handler, so it changes none.
 	 * @param int $signal The signal number.
 	 */
 	private function restoreSignalHandler(int $signal): void
 	{
 		unset($this->_signals[$signal], $this->_pendingSignals[$signal]);
-		pcntl_signal($signal, $this->_priorSignalHandlers[$signal]);
-		unset($this->_priorSignalHandlers[$signal]);
+		$key = spl_object_id($this);
+		if (!isset(self::$_signalHandlers[$signal][$key])) {
+			return;
+		}
+		['handler' => $handler, 'prior' => $prior] = self::$_signalHandlers[$signal][$key];
+		unset(self::$_signalHandlers[$signal][$key]);
+		foreach (self::$_signalHandlers[$signal] as $other => $entry) {
+			if ($entry['prior'] === $handler) {
+				self::$_signalHandlers[$signal][$other]['prior'] = $prior;
+			}
+		}
+		if (self::$_signalHandlers[$signal] === []) {
+			unset(self::$_signalHandlers[$signal]);
+		}
+		if (pcntl_signal_get_handler($signal) === $handler) {
+			pcntl_signal($signal, $prior);
+		}
 	}
 
 	/**

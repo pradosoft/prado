@@ -363,6 +363,94 @@ class TSocketReactorTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	/**
+	 * The orders two reactors watching one signal release it in.
+	 * @return array<string, array{0: bool, 1: bool}> Whether the first-created reactor releases first, and whether by cancel.
+	 */
+	public static function signalReleaseOrderProvider(): array
+	{
+		return [
+			'destroyed in creation order' => [true, false],
+			'destroyed in reverse creation order' => [false, false],
+			'cancelled in creation order' => [true, true],
+			'cancelled in reverse creation order' => [false, true],
+		];
+	}
+
+	/**
+	 * @dataProvider signalReleaseOrderProvider
+	 * @param bool $firstReleasesFirst Whether the first-created reactor releases the signal first.
+	 * @param bool $byCancel Whether a reactor releases by cancelling its callback instead of being destroyed.
+	 */
+	public function testTwoReactorsWatchingOneSignalRestoreTheHandlersInAnyOrder(bool $firstReleasesFirst, bool $byCancel)
+	{
+		if (!function_exists('pcntl_signal') || !function_exists('posix_kill')) {
+			self::markTestSkipped('pcntl and posix are required to raise a signal.');
+		}
+		$original = pcntl_signal_get_handler(SIGUSR2);
+		$priorAsync = pcntl_async_signals(false);
+		$prior = static function (int $signal): void {
+		};
+		pcntl_signal(SIGUSR2, $prior);
+		try {
+			$reactors = [new TSocketReactor(), new TSocketReactor()];
+			$caught = [0, 0];
+			$ids = [];
+			$handlers = [];
+			foreach ($reactors as $i => $reactor) {
+				$ids[$i] = $reactor->onSignal(SIGUSR2, function () use (&$caught, $i): void {
+					$caught[$i]++;
+				});
+				$handlers[$i] = pcntl_signal_get_handler(SIGUSR2);
+			}
+			unset($reactor);
+			[$released, $kept] = $firstReleasesFirst ? [0, 1] : [1, 0];
+			if ($byCancel) {
+				$reactors[$released]->cancel($ids[$released]);
+			} else {
+				unset($reactors[$released]);
+			}
+			self::assertSame($handlers[$kept], pcntl_signal_get_handler(SIGUSR2), 'The handler of the reactor still watching is in place.');
+
+			posix_kill(posix_getpid(), SIGUSR2);
+			$reactors[$kept]->tick(0.0);
+			self::assertSame(1, $caught[$kept], 'The reactor still watching receives the signal.');
+
+			if ($byCancel) {
+				$reactors[$kept]->cancel($ids[$kept]);
+			} else {
+				unset($reactors[$kept]);
+			}
+			self::assertSame($prior, pcntl_signal_get_handler(SIGUSR2), 'The handler in place before both reactors is restored.');
+		} finally {
+			pcntl_async_signals($priorAsync);
+			pcntl_signal(SIGUSR2, $original);
+		}
+	}
+
+	public function testADestroyedCloneLeavesTheOriginalsSignalHandler()
+	{
+		if (!function_exists('pcntl_signal')) {
+			self::markTestSkipped('pcntl is required for signal callbacks.');
+		}
+		$original = pcntl_signal_get_handler(SIGUSR2);
+		$prior = static function (int $signal): void {
+		};
+		pcntl_signal(SIGUSR2, $prior);
+		try {
+			$reactor = new TSocketReactor();
+			$reactor->onSignal(SIGUSR2, fn () => null);
+			$handler = pcntl_signal_get_handler(SIGUSR2);
+			$clone = clone $reactor;
+			unset($clone);
+			self::assertSame($handler, pcntl_signal_get_handler(SIGUSR2), 'The clone installed no handler, so it restores none.');
+			unset($reactor);
+			self::assertSame($prior, pcntl_signal_get_handler(SIGUSR2), 'The original restores the prior handler.');
+		} finally {
+			pcntl_signal(SIGUSR2, $original);
+		}
+	}
+
 	public static function signalModeProvider(): array
 	{
 		return [
