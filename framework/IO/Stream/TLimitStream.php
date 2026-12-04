@@ -178,12 +178,13 @@ class TLimitStream extends TStreamDecorator
 	}
 
 	/**
-	 * Returns the position relative to the window start.
+	 * Returns the position relative to the window start.  A window over a non-seekable
+	 * stream that ended before the window start is empty and stands at 0.
 	 * @return int The position in bytes.
 	 */
 	public function tell(): int
 	{
-		return $this->getStream()->tell() - $this->getOffsetDirect();
+		return max(0, $this->getStream()->tell() - $this->getOffsetDirect());
 	}
 
 	/**

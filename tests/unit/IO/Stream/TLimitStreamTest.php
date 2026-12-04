@@ -307,4 +307,15 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 		$body = new TLimitStream($inner, null, 6);
 		$body->seek(PHP_INT_MAX - 6);
 	}
+
+	public function testWindowPastTheEndOfANonSeekablePipeStandsAtZero()
+	{
+		if (DIRECTORY_SEPARATOR === '\\') {
+			self::markTestSkipped('popen() of printf needs a POSIX shell.');
+		}
+		$body = new TLimitStream(TStream::fromResource(popen('printf abcd', 'r'), true), 9, 6);
+		self::assertSame('', $body->getContents());
+		self::assertTrue($body->eof());
+		self::assertSame(0, $body->tell());
+	}
 }
