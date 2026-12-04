@@ -3388,7 +3388,8 @@ class TTarFileExtractor
 			$v_binary_data
 		);
 
-		$v_header['checksum'] = OctDec(trim($v_data['checksum']));
+		// A corrupt header holds other bytes; octdec() skips them and the checksum mismatches.
+		$v_header['checksum'] = @octdec(trim($v_data['checksum']));
 		if ($v_header['checksum'] !== $v_checksum) {
 			$v_header['filepath'] = '';
 			// Last two 512-byte blocks are all-NUL (end-of-archive marker).

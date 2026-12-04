@@ -621,6 +621,21 @@ class TTarFileExtractorFailureTest extends TestCase
 		$this->assertSame(['sub'], $this->listDir($this->dest));
 	}
 
+	public function testCorruptHeaderIsAnInvalidChecksum()
+	{
+		file_put_contents($this->tarFile, str_repeat('x', 1024));
+		$extractor = new TTarFileExtractor($this->tarFile);
+		foreach (['getManifest', 'extract'] as $method) {
+			try {
+				$method === 'extract' ? $extractor->extract($this->dest) : $extractor->getManifest();
+				$this->fail("{$method}() read a corrupt header.");
+			} catch (\Exception $e) {
+				$this->assertSame(\Exception::class, get_class($e));
+				$this->assertStringStartsWith('Invalid checksum for file "xxx', $e->getMessage());
+			}
+		}
+	}
+
 	public function testEmptyTypeflagIsARegularFile()
 	{
 		$extractor = $this->extractor([TarTestHelper::entry('a.txt', 'A', "\x00")]);
