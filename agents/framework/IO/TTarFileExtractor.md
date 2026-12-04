@@ -44,6 +44,7 @@ $manifest = $extractor->getManifest();
 | `Atomic` | `false` | Two-phase extract: stage to temp dir first, then merge into destination |
 | `ConflictMode` | `CONFLICT_OVERWRITE` | What to do when a destination file already exists; int constant or callable |
 | `Strict` | `true` | When `true`, security violations throw; when `false`, they are skipped and recorded |
+| `PreservePermissions` | `false` | When `false`, archive modes are masked to `0o777` (no setuid, setgid, or sticky bit); mode overrides apply as given |
 | `DirModeOverride` | `null` | UNIX mode applied to all extracted directories (overrides archive); falls back to `Prado::getDefaultDirPermissions()` for intermediate parents |
 | `FileModeOverride` | `null` | UNIX mode applied to all extracted files (overrides archive) |
 | `UrlTimeout` | `6.0` | Seconds to wait when downloading a remote archive |
@@ -150,6 +151,10 @@ $skipped = $extractor->getSkippedFiles();  // entries not extracted
 - **LZMA requires CLI** — the extractor uses no PHP xz extension (none is bundled; `codemasher/php-ext-xz` is third-party); `xzdec` or `xz` must be in `$PATH`.
 - **CLI fallback for gz/bz2** — if the PHP extension is absent, the corresponding CLI tool is tried. If neither is available, extraction fails.
 - **Strict mode default is `true`** — path traversal (Zip Slip) throws by default. Set `Strict=false` only if you control the archive source.
+- **Link bases differ** — a symlink target is relative to the link's directory; a hard link name is another archive member, relative to the archive root (as tar stores it).
+- **Symlinks keep their own metadata** — `touch()` and `chmod()` follow links, so the file-mode, mtime, and deferred directory-mode passes skip symlinks; a link entry's mode and mtime are not applied to its target.
+- **Long names are capped** — a GNU long name (`L`) or long link (`K`) above `MAX_LONG_NAME_LENGTH` (65536 bytes) throws before its data is read; the data is buffered in memory.
+- **Link checks resolve the disk** — the lexical check (`_validatePathSecurity()`, `_validateLinkTarget()`) is followed by `_isPhysicallyInside()`, which resolves every symlink on disk with `_resolvePhysicalPath()` (dangling links included, 40 links at most) and compares with the physical destination. The entry's directory (a directory entry itself), each symlink target, and each hard link target must resolve inside. A chain such as `lnk -> .`, `lnk/up -> ..` passes the lexical check link by link and fails this one. Symlinks are resolved again after the last entry, since a later entry can turn an earlier target outside (`a -> b/..`, then `b -> .`). A symlink already in the destination is followed only when it resolves inside. `_mergeStaging()` repeats the checks against the destination.
 - **Manifest `reason`/`security` keys** — present only on skipped entries. `security` is set only for security violations (not conflict skips), making it easy to distinguish the two categories.
 - **Temp files** — remote archives, and the tar a CLI decompression writes (LZMA always; gzip or bzip2 without their PHP extension), are written to `sys_get_temp_dir()` as the temp file (`getTempPath()`), deleted at the close of each operation. Set `RetainTempFile=true` when you need to call `getManifest()` and then `extract()` on the same archive without downloading or decompressing twice; the retained file is reused and deleted by the destructor.
 

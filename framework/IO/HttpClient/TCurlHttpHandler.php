@@ -23,6 +23,7 @@ use Psr\Http\Message\StreamInterface;
  * chooses this handler for a request sent from the main fiber when cURL is loaded.
  *
  * The handler restricts cURL to the http and https protocols and follows no redirect.
+ * The path is sent as given: cURL removes no `.` or `..` segment (`CURLOPT_PATH_AS_IS`).
  * A request body of at most {@see POSTFIELDS_MAX} bytes is sent from memory; a larger or
  * unsized body is read from its stream as cURL sends it, with `Transfer-Encoding:
  * chunked` when the size is unknown.  The `Expect: 100-continue` handshake is off.  With
@@ -80,6 +81,7 @@ class TCurlHttpHandler extends THttpHandler
 		$method = $request->getMethod();
 
 		curl_setopt($ch, CURLOPT_URL, $this->getTargetUri($request));
+		curl_setopt($ch, CURLOPT_PATH_AS_IS, true);
 		curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
 		curl_setopt($ch, CURLOPT_HTTP_VERSION, $this->getCurlHttpVersion($request->getProtocolVersion()));
 		curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);

@@ -261,7 +261,7 @@ abstract class TRestClient extends TApplicationComponent
 	 * @param array<string,array|scalar> $query Query string parameters.
 	 * @param mixed $body Request body (JSON-encoded when non-null).
 	 * @param array<string,string> $headers Per-call headers; merged with defaults.
-	 * @throws TInvalidDataValueException when a per-call header is unsafe.
+	 * @throws TInvalidDataValueException when a per-call header is unsafe or a path parameter is `.` or `..`.
 	 * @throws \JsonException when the body cannot be JSON-encoded.
 	 * @return RequestInterface The request.
 	 */
@@ -283,13 +283,16 @@ abstract class TRestClient extends TApplicationComponent
 	 * {@see buildQuery()}.
 	 *
 	 * `$path` is treated as a trusted template owned by the subclass. Only the
-	 * placeholder values may be untrusted; they are URL-encoded. Do not build
-	 * `$path` itself from untrusted input, as it is joined to the base URL
-	 * without origin validation.
+	 * placeholder values may be untrusted; they are URL-encoded. A value of `.` or
+	 * `..` is refused: encoding keeps it, and a client or server that removes dot
+	 * segments would send the request to another resource. Do not build `$path`
+	 * itself from untrusted input, as it is joined to the base URL without origin
+	 * validation.
 	 *
 	 * @param string $path Path pattern.
 	 * @param array<string,scalar> $pathParams Placeholder values.
 	 * @param array<string,array|scalar> $query Query string parameters.
+	 * @throws TInvalidDataValueException when a placeholder value is `.` or `..`.
 	 * @return string Fully qualified URL.
 	 */
 	protected function buildUrl(string $path, array $pathParams, array $query): string
@@ -298,7 +301,14 @@ abstract class TRestClient extends TApplicationComponent
 			'/\{([^}]+)\}/',
 			function ($m) use ($pathParams) {
 				$name = $m[1];
-				return isset($pathParams[$name]) ? rawurlencode((string) $pathParams[$name]) : $m[0];
+				if (!isset($pathParams[$name])) {
+					return $m[0];
+				}
+				$value = (string) $pathParams[$name];
+				if ($value === '.' || $value === '..') {
+					throw new TInvalidDataValueException('restclient_path_param_dot_segment', $name);
+				}
+				return rawurlencode($value);
 			},
 			$path
 		);
