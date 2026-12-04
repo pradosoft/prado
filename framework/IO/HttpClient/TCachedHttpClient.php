@@ -41,9 +41,12 @@ use Psr\Http\Message\ResponseInterface;
  * | Response body longer than {@see getMaxBodySize MaxBodySize} | Returned; not stored. |
  *
  * A stored response is found by the method, the URI, the values of the request headers
- * its `Vary` names, and always the `Authorization` and `Cookie` headers, so responses
- * are never shared across credentials.  The body is stored as a string and a cached
- * response has a new body stream each time.  At most one byte past
+ * its `Vary` names, and always the values of the
+ * {@see setCredentialHeaders CredentialHeaders}, by default `Authorization`, `Cookie`,
+ * and `Proxy-Authorization`, so responses are never shared across credentials.  A
+ * request that authenticates with another header, such as an API key, adds it there.
+ * The body is stored as a string and a cached response has a new body stream each
+ * time.  At most one byte past
  * {@see getMaxBodySize MaxBodySize} is read into memory; a longer body is returned from
  * its start, wrapped in a {@see TCachingStream} when it cannot seek.  {@see invalidate()} forgets the responses
  * of a URI.
@@ -53,14 +56,17 @@ use Psr\Http\Message\ResponseInterface;
  */
 class TCachedHttpClient extends TComponent implements ClientInterface
 {
-	/** The request headers every cache key includes. */
-	public const KEY_HEADERS = ['authorization', 'cookie'];
+	/** The request headers every cache key includes by default. */
+	public const DEFAULT_CREDENTIAL_HEADERS = ['Authorization', 'Cookie', 'Proxy-Authorization'];
 
 	/** The default longest body, in bytes, that is stored: 4 MiB. */
 	public const DEFAULT_MAX_BODY_SIZE = 4194304;
 
 	/** @var int The longest body, in bytes, that is stored; 0 for no limit. */
 	private int $_maxBodySize = self::DEFAULT_MAX_BODY_SIZE;
+
+	/** @var string[] The request headers every cache key includes. */
+	private array $_credentialHeaders = self::DEFAULT_CREDENTIAL_HEADERS;
 
 	/**
 	 * Builds the caching client.
@@ -179,6 +185,31 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	}
 
 	/**
+	 * Returns the request headers whose values every cache key includes, so a response is
+	 * stored per credential.
+	 * @return string[] The header names; by default {@see DEFAULT_CREDENTIAL_HEADERS}.
+	 */
+	public function getCredentialHeaders(): array
+	{
+		return $this->_credentialHeaders;
+	}
+
+	/**
+	 * Sets the request headers whose values every cache key includes.  The list replaces
+	 * the default, so a request authenticated by an API-key header lists that header with
+	 * {@see DEFAULT_CREDENTIAL_HEADERS}; `[]` shares responses across credentials.
+	 * @param string|string[] $value The header names, as an array or a comma-separated string.
+	 * @return static The client.
+	 */
+	public function setCredentialHeaders(array|string $value): static
+	{
+		$names = is_array($value) ? $value : explode(',', $value);
+		$names = array_map(fn ($name) => trim(TPropertyValue::ensureString($name)), $names);
+		$this->_credentialHeaders = array_values(array_filter($names, fn ($name) => $name !== ''));
+		return $this;
+	}
+
+	/**
 	 * Returns the seconds a response may be stored, or null when it may not be.
 	 * @param ResponseInterface $response The response.
 	 * @return ?int The time to live, or null.
@@ -250,7 +281,7 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 
 	/**
 	 * Returns the cache key of a stored response: the base key and the values of the
-	 * `Vary` headers and {@see KEY_HEADERS} of the request.
+	 * `Vary` headers and {@see getCredentialHeaders CredentialHeaders} of the request.
 	 * @param string $baseKey The base key.
 	 * @param RequestInterface $request The request.
 	 * @param string[] $vary The `Vary` names.
@@ -259,7 +290,8 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	protected function getVariantKey(string $baseKey, RequestInterface $request, array $vary): string
 	{
 		$values = [];
-		foreach (array_unique(array_merge(static::KEY_HEADERS, $vary)) as $name) {
+		$credentials = array_map('strtolower', $this->getCredentialHeaders());
+		foreach (array_unique(array_merge($credentials, $vary)) as $name) {
 			$values[$name] = $request->getHeaderLine($name);
 		}
 		ksort($values);
