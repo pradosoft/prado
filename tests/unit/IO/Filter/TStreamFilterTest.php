@@ -3,8 +3,10 @@
 namespace Prado\Test\Unit\IO\Filter;
 
 use Prado\Exceptions\TIOException;
+use Prado\Exceptions\TPhpErrorException;
 use Prado\IO\TStream;
 use Prado\IO\Filter\TStreamFilter;
+use Prado\Test\Unit\Harness\IO\TTestFlushFailFilter;
 
 class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 {
@@ -22,7 +24,7 @@ class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 
 	public function testRegisterDuplicateThrows()
 	{
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		TRot13TestFilter::register();   // already registered by setUp
 	}
 
@@ -59,7 +61,7 @@ class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 
 	public function testEmptyNameRegisterThrows()
 	{
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		TStreamFilter::register('');   // base has no name
 	}
 
@@ -101,6 +103,16 @@ class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 		$s->close();
 	}
 
+	public function testRemoveOfARawFilterWhoseFlushFailsReturnsFalse()
+	{
+		TTestFlushFailFilter::registerOnce();
+		$s = TStream::fromMemory();
+		$filter = TStreamFilter::attach($s->getResource(), TTestFlushFailFilter::getFilterName(), STREAM_FILTER_WRITE);
+		self::assertFalse(TStreamFilter::remove($filter), 'PHP keeps a filter whose final flush fails.');
+		self::assertIsResource($filter, 'The filter is still attached.');
+		$s->close();
+	}
+
 	public function testFatalFilterFailsTheWrite()
 	{
 		TFatalTestFilter::registerOnce();
@@ -109,6 +121,125 @@ class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 		TFatalTestFilter::append($resource, null, STREAM_FILTER_WRITE);
 		self::assertFalse(@fwrite($resource, 'data'), 'A PSFS_ERR_FATAL filter fails the write.');
 		$s->close();
+	}
+
+	public function testBaseHasNoFilterName()
+	{
+		self::assertSame('', TStreamFilter::getFilterName());
+		self::assertFalse(TStreamFilter::isRegistered(''));
+	}
+
+	public function testRegisterOnceOfAnEmptyNameDoesNothing()
+	{
+		$before = TStreamFilter::getRegisteredFilters();
+		TStreamFilter::registerOnce('');
+		self::assertSame($before, TStreamFilter::getRegisteredFilters());
+	}
+
+	public function testAppendAndPrependOfAnUnregisteredFilterReturnFalse()
+	{
+		$s = TStream::fromMemory();
+		try {
+			self::assertFalse(TRot13TestFilter::append($s->getResource(), 'prado.test.unregistered'));
+			self::assertFalse(TRot13TestFilter::prepend($s->getResource(), 'prado.test.unregistered'));
+		} finally {
+			$s->close();
+		}
+	}
+
+	public function testAttachRemovesABuiltInFilterThatRefusesItsParameter()
+	{
+		if (!extension_loaded('zlib')) {
+			self::markTestSkipped('The zlib.deflate filter requires zlib.');
+		}
+		$s = TStream::fromString('plain');
+		try {
+			self::assertFalse(TStreamFilter::attach($s->getResource(), 'zlib.deflate', STREAM_FILTER_READ, ['level' => 42]));
+			self::assertStringEndsWith('plain', stream_get_contents($s->getResource()), 'The refused filter is not left attached.');
+		} finally {
+			$s->close();
+		}
+	}
+
+	public function testAttachPrependsAndAppends()
+	{
+		$s = TStream::fromMemory();
+		try {
+			$prepended = TStreamFilter::attach($s->getResource(), 'prado.test.rot13', STREAM_FILTER_WRITE, null, true);
+			self::assertIsResource($prepended);
+			fwrite($s->getResource(), 'abc');
+			self::assertTrue(stream_filter_remove($prepended));
+			self::assertSame('nop', (string) $s);
+		} finally {
+			$s->close();
+		}
+	}
+
+	public function testAttachPassesAnotherWarningToThePreviousHandler()
+	{
+		TNoticeTestFilter::registerOnce();
+		$s = TStream::fromMemory();
+		try {
+			TStreamFilter::attach($s->getResource(), TNoticeTestFilter::getFilterName(), STREAM_FILTER_WRITE);
+			self::fail('The PRADO error handler throws for a warning attach() does not own.');
+		} catch (TPhpErrorException $e) {
+			self::assertStringContainsString('prado test notice', $e->getMessage());
+		} finally {
+			$s->close();
+		}
+	}
+
+	public function testAttachReturnsTheFilterWhenThePreviousHandlerDeclinesAnotherWarning()
+	{
+		TNoticeTestFilter::registerOnce();
+		$s = TStream::fromMemory();
+		$seen = [];
+		set_error_handler(static function (int $errno, string $errstr) use (&$seen): bool {
+			$seen[] = $errstr;
+			return false;
+		});
+		try {
+			$filter = @TStreamFilter::attach($s->getResource(), TNoticeTestFilter::getFilterName(), STREAM_FILTER_WRITE);
+		} finally {
+			restore_error_handler();
+		}
+		try {
+			self::assertSame(['prado test notice'], $seen, 'The previous handler receives the warning.');
+			self::assertIsResource($filter, 'A warning from elsewhere does not refuse the filter.');
+		} finally {
+			$s->close();
+		}
+	}
+
+	public function testAttachWithoutAPreviousHandlerReturnsTheFilter()
+	{
+		TNoticeTestFilter::registerOnce();
+		$s = TStream::fromMemory();
+		set_error_handler(null);
+		try {
+			$filter = @TStreamFilter::attach($s->getResource(), TNoticeTestFilter::getFilterName(), STREAM_FILTER_WRITE);
+		} finally {
+			restore_error_handler();
+		}
+		try {
+			self::assertIsResource($filter, 'PHP handles a warning attach() does not own.');
+		} finally {
+			$s->close();
+		}
+	}
+
+	public function testRemoveAcceptsARawResourceAndRejectsOtherValues()
+	{
+		$s = TStream::fromMemory();
+		try {
+			$filter = TStreamFilter::attach($s->getResource(), 'prado.test.rot13', STREAM_FILTER_WRITE);
+			self::assertTrue(TStreamFilter::remove($filter));
+			self::assertFalse(TStreamFilter::remove($filter), 'A removed filter resource is no longer a resource.');
+			self::assertFalse(TStreamFilter::remove('not a filter'));
+			self::assertFalse(TStreamFilter::remove(null));
+		} finally {
+			$s->close();
+		}
 	}
 }
 
@@ -181,5 +312,27 @@ class TFatalTestFilter extends TStreamFilter
 	protected function convert(object $bucket, bool $closing): int
 	{
 		return PSFS_ERR_FATAL;
+	}
+}
+
+/**
+ * Filter whose onCreate() raises a user notice, for the warnings attach() passes on.
+ */
+class TNoticeTestFilter extends TStreamFilter
+{
+	public static function getFilterName(): string
+	{
+		return 'prado.test.notice';
+	}
+
+	public function onCreate(): bool
+	{
+		trigger_error('prado test notice', E_USER_NOTICE);
+		return true;
+	}
+
+	protected function convert(object $bucket, bool $closing): int
+	{
+		return PSFS_PASS_ON;
 	}
 }

@@ -11,6 +11,7 @@ use Prado\IO\TTempStream;
 use Prado\Prado;
 use Prado\Test\Unit\PradoUnit;
 use Psr\Http\Message\StreamInterface;
+use Prado\Test\Unit\Harness\IO\TTestFlushFailFilter;
 use Prado\Test\Unit\Harness\IO\TTestIOEventLog;
 use Prado\Test\Unit\Harness\IO\TTestIOHelper;
 use Prado\Test\Unit\Harness\IO\TTestStream;
@@ -84,6 +85,27 @@ class TStreamTest extends \PHPUnit\Framework\TestCase
 		} finally {
 			$s->close();
 		}
+	}
+
+	/**
+	 * A length past the end allocates no more than one read chunk: `fread()` allocates the
+	 * length it is given, so 0x7FFFFFF0 bytes is past the test run's 1G memory limit.
+	 */
+	public function testReadOfAHugeLengthReturnsTheShortRead()
+	{
+		$s = TStream::fromString(str_repeat('x', 64));
+		self::assertSame(str_repeat('x', 64), $s->read(0x7FFFFFF0));
+		self::assertSame('', $s->read(0x7FFFFFF0));
+		$s->close();
+	}
+
+	public function testReadReturnsAtMostOneChunk()
+	{
+		$data = random_bytes(TStream::READ_CHUNK_SIZE + 100);
+		$s = TStream::fromString($data);
+		self::assertSame(substr($data, 0, TStream::READ_CHUNK_SIZE), $s->read(strlen($data)), 'A read stops at READ_CHUNK_SIZE.');
+		self::assertSame(substr($data, TStream::READ_CHUNK_SIZE), $s->read(strlen($data)));
+		$s->close();
 	}
 
 	public function testReadFromWriteOnlyThrows()
@@ -360,6 +382,16 @@ class TStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertTrue($s->removeFilter('string.rot13'), 'Removes a filter by name.');
 		self::assertSame(['string.tolower'], $s->getFilterNames());
 		self::assertFalse($s->removeFilter('string.rot13'), 'Removing an absent name returns false.');
+		$s->close();
+	}
+
+	public function testRemoveFilterWhoseFlushFailsKeepsItTracked()
+	{
+		$s = TStream::fromMemory();
+		$handle = TTestFlushFailFilter::append($s, null, STREAM_FILTER_WRITE);
+		self::assertFalse($s->removeFilter($handle), 'PHP keeps a filter whose final flush fails.');
+		self::assertTrue($handle->isActive(), 'The handle stays active.');
+		self::assertSame([$handle], $s->getFilters(), 'The stream still tracks the attached filter.');
 		$s->close();
 	}
 

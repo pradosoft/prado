@@ -77,7 +77,8 @@ abstract class TStreamFilter extends \php_user_filter
 			throw new TIOException('streamfilter_already_registered', $name);
 		}
 		if (!stream_filter_register($name, static::class)) {
-			throw new TIOException('streamfilter_registration_failed', $name, static::class);
+			// stream_filter_register() fails only for a name stream_get_filters() lists, which the check above rejects.
+			throw new TIOException('streamfilter_registration_failed', $name, static::class); // @codeCoverageIgnore
 		}
 	}
 
@@ -138,7 +139,7 @@ abstract class TStreamFilter extends \php_user_filter
 			restore_error_handler();
 		}
 		if ($filter !== false && $refused) {
-			stream_filter_remove($filter);
+			@stream_filter_remove($filter);
 			return false;
 		}
 		return $filter;
@@ -194,7 +195,8 @@ abstract class TStreamFilter extends \php_user_filter
 
 	/**
 	 * Removes a previously attached filter ({@see stream_filter_remove()}), by
-	 * {@see TStreamFilterHandle} or raw resource.
+	 * {@see TStreamFilterHandle} or raw resource.  PHP keeps a filter whose final flush fails
+	 * attached, and this returns false.
 	 * @param mixed $filter A handle from {@see append()}/{@see prepend()}, or a raw resource.
 	 * @return bool Whether the filter was removed.
 	 */
@@ -203,7 +205,7 @@ abstract class TStreamFilter extends \php_user_filter
 		if ($filter instanceof TStreamFilterHandle) {
 			return $filter->remove();
 		}
-		return is_resource($filter) && stream_filter_remove($filter);
+		return is_resource($filter) && @stream_filter_remove($filter);
 	}
 
 	/**

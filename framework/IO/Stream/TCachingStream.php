@@ -128,6 +128,9 @@ class TCachingStream extends TStreamDecorator
 
 	/**
 	 * Reads up to $length bytes, serving the cache first and the source for any shortfall.
+	 * The source is read only once the cache position reaches the cached size; a short read
+	 * from inside the cache, such as a {@see TStream} read capped at
+	 * {@see TStream::READ_CHUNK_SIZE}, returns short.
 	 * @param int $length The maximum number of bytes to read.
 	 * @return string The bytes read.
 	 */
@@ -135,7 +138,7 @@ class TCachingStream extends TStreamDecorator
 	{
 		$data = $this->getStream()->read($length);
 		$remaining = $length - strlen($data);
-		if ($remaining > 0) {
+		if ($remaining > 0 && $this->getStream()->tell() >= $this->getCachedSize()) {
 			$fetched = $this->getRemote()->read($remaining);
 			if ($fetched !== '') {
 				$this->getStream()->write($fetched);

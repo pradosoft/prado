@@ -88,8 +88,9 @@ class TBitWriter extends TBaseBitStream
 	public function writeBits(int|float $value, int $numBits, int $format = TBitFieldFormat::Unsigned): void
 	{
 		if ($numBits < 0 || $numBits > PHP_INT_SIZE * 8) {
-			if (PHP_INT_SIZE === 4 && $numBits > 32 && $numBits <= 64) {
-				throw new TInvalidDataValueException('bitwriter_64bit_php_required', $numBits);
+			// Only a 32-bit build rejects a 33- to 64-bit field here.
+			if (PHP_INT_SIZE === 4 && $numBits > 32 && $numBits <= 64) { // @codeCoverageIgnore
+				throw new TInvalidDataValueException('bitwriter_64bit_php_required', $numBits); // @codeCoverageIgnore
 			}
 			throw new TInvalidDataValueException('bitwriter_invalid_bits', $numBits);
 		}

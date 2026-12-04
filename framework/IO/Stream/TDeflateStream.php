@@ -106,7 +106,7 @@ class TDeflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 	/**
 	 * Compresses the bytes and writes the compressed output to the inner stream.
 	 * @param string $string The plain bytes to compress.
-	 * @throws TIOException When the deflate context cannot be created.
+	 * @throws TIOException When the encoding is invalid or the deflate context cannot be created.
 	 * @throws \RuntimeException When called after the stream is closed.
 	 * @return int The number of plain bytes accepted.
 	 */
@@ -126,13 +126,14 @@ class TDeflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 
 	/**
 	 * Returns the deflate context, creating it on first use.
-	 * @throws TIOException When the deflate context cannot be created.
+	 * @throws TIOException When the encoding is not a ZLIB_ENCODING_* constant or the deflate
+	 *   context cannot be created.
 	 * @return \DeflateContext The deflate context.
 	 */
 	private function context(): \DeflateContext
 	{
 		if ($this->_context === null) {
-			$context = deflate_init($this->_encoding);
+			$context = in_array($this->_encoding, [ZLIB_ENCODING_RAW, ZLIB_ENCODING_GZIP, ZLIB_ENCODING_DEFLATE], true) ? deflate_init($this->_encoding) : false;
 			if ($context === false) {
 				throw new TIOException('deflatestream_init_failed', $this->_encoding);
 			}

@@ -4,7 +4,9 @@ namespace Prado\Test\Unit\IO\Util;
 
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\IO\TByteOrder;
+use Prado\IO\Stream\TFnStream;
 use Prado\IO\TStream;
+use Prado\Util\Helpers\TBitHelper;
 use Prado\IO\Util\TBitReader;
 use Prado\IO\Util\TBitFieldFormat;
 use Prado\Test\Unit\Harness\IO\TTestIOHelper;
@@ -100,7 +102,7 @@ class TBitReaderTest extends \PHPUnit\Framework\TestCase
 	public function testInvalidBitsThrows()
 	{
 		$r = $this->reader("\x00");
-		self::expectException(TInvalidDataValueException::class);
+		$this->expectException(TInvalidDataValueException::class);
 		$r->readBits(-1);
 	}
 
@@ -228,7 +230,7 @@ class TBitReaderTest extends \PHPUnit\Framework\TestCase
 		if (PHP_INT_SIZE >= 8) {
 			self::markTestSkipped('Requires a 32-bit PHP build (where 33-64 bit fields are rejected).');
 		}
-		self::expectException(TInvalidDataValueException::class);
+		$this->expectException(TInvalidDataValueException::class);
 		$this->reader("\x00\x00\x00\x00\x00")->readBits(40);
 	}
 
@@ -253,7 +255,7 @@ class TBitReaderTest extends \PHPUnit\Framework\TestCase
 	public function testFloatInvalidWidthThrows()
 	{
 		$r = $this->reader("\x00\x00");
-		self::expectException(TInvalidDataValueException::class);
+		$this->expectException(TInvalidDataValueException::class);
 		$r->readBits(12, TBitFieldFormat::Float);
 	}
 
@@ -333,5 +335,79 @@ class TBitReaderTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(16, $r->getCurrentBitIndex());
 		$r->readBits(0);
 		self::assertSame(16, $r->getCurrentBitIndex(), 'A zero-bit read does not advance.');
+	}
+
+	public function testGetStreamReturnsTheSource()
+	{
+		$src = TStream::fromString('x');
+		self::assertSame($src, (new TBitReader($src))->getStream());
+	}
+
+	public function testWholeByteReadLoopsOverShortReads()
+	{
+		$data = "\x12\x34\x56";
+		$src = new TFnStream([
+			'read' => function (int $length) use (&$data) {
+				$byte = substr($data, 0, 1);
+				$data = substr($data, 1);
+				return $byte;
+			},
+		]);
+		$r = new TBitReader($src);
+		self::assertSame(0x123456, $r->readBits(24), 'The aligned read gathers one byte per stream read.');
+	}
+
+	public function testLittleEndian64BitField()
+	{
+		if (PHP_INT_SIZE < 8) {
+			self::markTestSkipped('64-bit integers require a 64-bit PHP build.');
+		}
+		$r = $this->reader("\x01\x02\x03\x04\x05\x06\x07\x08");
+		$r->setByteOrder(TByteOrder::LittleEndian);
+		self::assertSame(0x0807060504030201, $r->readBits(64));
+	}
+
+	public function testFloatConvertScalesEveryWidth()
+	{
+		$one = [
+			8 => chr(TBitHelper::floatToFp8Range(1.0)),
+			16 => "\x3C\x00",
+			32 => pack('G', 1.0),
+			64 => pack('E', 1.0),
+		];
+		foreach ($one as $bits => $bytes) {
+			if ($bits === 64 && PHP_INT_SIZE < 8) {
+				continue;
+			}
+			$r = $this->reader($bytes . $bytes);
+			$r->setByteOrder(TByteOrder::BigEndian);
+			self::assertEqualsWithDelta(1.0, $r->readBits($bits, TBitFieldFormat::Float), 1e-9, "A {$bits}-bit float reads as stored.");
+			$r->setFloatConvert(true);
+			self::assertSame((float) (2 ** $bits - 1), (float) $r->readBits($bits, TBitFieldFormat::Float), "A {$bits}-bit float of 1.0 scales to the field maximum.");
+		}
+	}
+
+	public function testWideAlignedReadsInEitherBitOrder()
+	{
+		if (PHP_INT_SIZE < 8) {
+			self::markTestSkipped('Fields wider than 32 bits require a 64-bit PHP build.');
+		}
+		$bytes = "\x01\x02\x03\x04\x05\x06\x07\x08";
+		foreach ([5, 6, 7, 8] as $width) {
+			$chunk = substr($bytes, 0, $width);
+			$expected = 0;
+			$mirrored = 0;
+			foreach (str_split($chunk) as $byte) {
+				$expected = ($expected << 8) | ord($byte);
+				$mirrored = ($mirrored << 8) | TBitHelper::mirrorByte(ord($byte));
+			}
+			$r = $this->reader($chunk);
+			$r->setByteOrder(TByteOrder::BigEndian);
+			self::assertSame($expected, $r->readBits($width * 8), "A {$width}-byte field reads most-significant bit first.");
+			$r = $this->reader($chunk);
+			$r->setByteOrder(TByteOrder::BigEndian);
+			$r->setLSBFirst(true);
+			self::assertSame($mirrored, $r->readBits($width * 8), "A {$width}-byte field reads least-significant bit first.");
+		}
 	}
 }

@@ -69,6 +69,13 @@ use Psr\Http\Message\StreamInterface;
  */
 class TStream extends TResource implements StreamInterface
 {
+	/**
+	 * The most bytes one {@see read()} asks of the resource: 1 MiB.  PHP's `fread()`
+	 * allocates the length it is given before it reads, so a larger request is read in
+	 * pieces of this size.
+	 */
+	public const READ_CHUNK_SIZE = 1048576;
+
 	/** @var bool Whether the stream can be read from. */
 	private bool $_readable = false;
 
@@ -575,7 +582,9 @@ class TStream extends TResource implements StreamInterface
 	}
 
 	/**
-	 * Reads up to $length bytes from the stream.
+	 * Reads up to $length bytes from the stream.  One call reads at most
+	 * {@see READ_CHUNK_SIZE} bytes, so a $length taken from untrusted data allocates no more;
+	 * PSR-7 lets a read return fewer bytes than asked.
 	 * @param int $length The maximum number of bytes to read.
 	 * @throws \RuntimeException When the stream is not readable or the read fails.
 	 * @return string The bytes read (may be shorter than $length, '' at EOF).
@@ -596,7 +605,7 @@ class TStream extends TResource implements StreamInterface
 		if ($length === 0) {
 			return '';
 		}
-		$data = fread($resource, $length);
+		$data = fread($resource, min($length, static::READ_CHUNK_SIZE));
 		if ($data === false) {
 			$this->onError('read');
 			throw new \RuntimeException('Unable to read from stream');
@@ -729,6 +738,8 @@ class TStream extends TResource implements StreamInterface
 	 * is the source of truth for removal, paired with {@see appendFilter()}/{@see prependFilter()};
 	 * {@see TStreamFilterHandle::remove()} routes here.  The filter is identified by
 	 * {@see TStreamFilterHandle}, by name (the first filter that bears it), or by raw resource.
+	 * PHP keeps a filter whose final flush fails attached; it stays tracked, its handle stays
+	 * active, and this returns false.
 	 * @param mixed $filter A {@see TStreamFilterHandle}, a filter name, or a raw filter resource.
 	 * @return bool Whether a live filter was detached.
 	 */
@@ -739,10 +750,13 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		$resource = $handle->getResource();
-		$removed = is_resource($resource) && stream_filter_remove($resource);
+		$live = is_resource($resource);
+		if ($live && !@stream_filter_remove($resource)) {
+			return false;
+		}
 		$handle->markRemoved();
 		$this->forgetFilter($handle);
-		return $removed;
+		return $live;
 	}
 
 	/**

@@ -198,6 +198,19 @@ class TBinaryStreamBehaviorTest extends \PHPUnit\Framework\TestCase
 		$s->readUInt32();
 	}
 
+	public function testReadFromAnEmptyStreamThrows()
+	{
+		$s = $this->stream();
+		try {
+			$s->readUInt16();
+			self::fail('An empty stream has no bytes for the value.');
+		} catch (TIOException $e) {
+			self::assertSame('binarystream_unexpected_eof', $e->getErrorCode());
+		} finally {
+			$s->close();
+		}
+	}
+
 	public function testUnattachedBehaviorThrows()
 	{
 		$b = new TBinaryStreamBehavior();

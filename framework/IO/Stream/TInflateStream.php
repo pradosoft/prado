@@ -145,7 +145,7 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 
 	/**
 	 * Reads the next inner chunk and inflates it, finishing the stream at the inner end.
-	 * @throws TIOException When the inflate context cannot be created.
+	 * @throws TIOException When the encoding is invalid or the inflate context cannot be created.
 	 * @return ?string The decompressed chunk, or null when the input is exhausted.
 	 */
 	private function inflateChunk(): ?string
@@ -165,13 +165,14 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 
 	/**
 	 * Returns the inflate context, creating it on first use.
-	 * @throws TIOException When the inflate context cannot be created.
+	 * @throws TIOException When the encoding is not a ZLIB_ENCODING_* constant or the inflate
+	 *   context cannot be created.
 	 * @return \InflateContext The inflate context.
 	 */
 	private function context(): \InflateContext
 	{
 		if ($this->_context === null) {
-			$context = inflate_init($this->_encoding);
+			$context = in_array($this->_encoding, [ZLIB_ENCODING_RAW, ZLIB_ENCODING_GZIP, ZLIB_ENCODING_DEFLATE], true) ? inflate_init($this->_encoding) : false;
 			if ($context === false) {
 				throw new TIOException('inflatestream_init_failed', $this->_encoding);
 			}
