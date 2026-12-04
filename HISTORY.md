@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TProcessFork::wait()` of a channel-backed fork returns, and `onExit` is raised, at the channel's end of stream; the exit poll returned with updates unread, so a slow `onData` handler of `TLiveProcessFork` lost them. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` resolves the symbolic links on disk when it checks an entry, a link target, or a hard link target, so a chain of links inside the destination, such as `lnk -> .` then `lnk/up -> ..`, cannot write or link outside it. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` refuses a GNU long name or long link above `MAX_LONG_NAME_LENGTH` (64 KiB); a small compressed archive could declare one that exhausted memory. (belisoful)
 BUG: Issue #1497 - Atomic `TTarFileExtractor` extraction leaves the mode and mtime of a moved symlink's target unchanged; it applied the link entry's mode and mtime to the target. (belisoful)

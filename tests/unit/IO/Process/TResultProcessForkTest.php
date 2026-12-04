@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Process;
 
+use Prado\IO\Process\TProcessFork;
 use Prado\IO\Process\TResultProcessFork;
 use Prado\IO\Socket\TSocketReactor;
 use Prado\Util\Helpers\TProcessHelper;
@@ -101,5 +102,34 @@ class TResultProcessForkTest extends \PHPUnit\Framework\TestCase
 		}
 		self::assertSame([1, 2, 3], $fork->getResult());
 		self::assertSame(0, $exitCode, 'onExit fires once the channel ends and the child is reaped.');
+	}
+
+	public function testWaitAfterAReapingPollCollectsTheResult()
+	{
+		$fork = TResultProcessFork::fork(fn () => 'late');
+		$deadline = microtime(true) + 5.0;
+		while ($fork->poll() === null && microtime(true) < $deadline) {
+			usleep(10000);
+		}
+		self::assertSame(TProcessFork::STATE_EXITED, $fork->getState(), 'poll() reaped the child.');
+		self::assertFalse($fork->getHasResult(), 'The result is still in the channel.');
+
+		self::assertSame(0, $fork->wait(), 'wait() drains the channel of a reaped child.');
+		self::assertTrue($fork->getHasResult());
+		self::assertSame('late', $fork->getResult());
+	}
+
+	public function testOnExitDuringWaitSeesTheResult()
+	{
+		$fork = TResultProcessFork::fork(function () {
+			usleep(50000);
+			return ['done' => true];
+		});
+		$atExit = null;
+		$fork->attachEventHandler('onExit', function ($sender) use (&$atExit) {
+			$atExit = $sender->getResult();
+		});
+		self::assertSame(0, $fork->wait());
+		self::assertSame(['done' => true], $atExit, 'The result is decoded before onExit.');
 	}
 }
