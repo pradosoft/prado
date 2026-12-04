@@ -691,6 +691,7 @@ builtincompressor_compress_failed		= The ''{0}'' compressor failed to compress t
 builtincompressor_decompress_failed		= The ''{0}'' compressor failed to decompress the data; it may be corrupt or in another format.
 compression_method_unknown				= The compression method ''{0}'' is unknown or its extension is not available.
 compression_none_available				= No compression method is available in this PHP installation.
+compression_output_too_large			= The ''{0}'' data decompresses to more than the maximum of {1} bytes.
 compressionconfig_method_unknown		= TCompressionConfig.Method ''{0}'' is not a known content coding. The known codings are: {1}.
 compression_xz_unsupported				= The core xz/LZMA codec is an inert stub that wraps no PHP xz extension; install belisoful/prado-compression for a working xz codec.
 clicompressor_command_missing			= The ''{0}'' compressor requires one of these system commands on the PATH: ''{1}''.

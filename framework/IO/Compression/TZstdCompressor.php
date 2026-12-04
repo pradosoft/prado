@@ -22,6 +22,11 @@ namespace Prado\IO\Compression;
  * The compression level runs 1..22 (higher is smaller and slower); -1 selects
  * {@see DEFAULT_LEVEL}, the zstd default.
  *
+ * With a maximum length, {@see decompress()} first decodes the data incrementally in
+ * steps of {@see MEASURE_STEP} bytes, counting the output and discarding it, and then
+ * decodes it whole.  Data the incremental decoder rejects, such as bytes after the last
+ * frame, is rejected under a maximum.
+ *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
  */
@@ -43,6 +48,12 @@ class TZstdCompressor extends TBuiltinCompressor
 	public const DEFAULT_LEVEL = 3;
 
 	/**
+	 * The compressed bytes measured per step.  A 4-byte zstd block expands to at most
+	 * 128 KiB, so one step yields at most 4 MiB.
+	 */
+	protected const MEASURE_STEP = 128;
+
+	/**
 	 * Compresses with zstd_compress.
 	 * @param string $data The raw bytes.
 	 * @param int $level The compression level 1..22, or -1 for {@see DEFAULT_LEVEL}.
@@ -55,12 +66,20 @@ class TZstdCompressor extends TBuiltinCompressor
 	}
 
 	/**
-	 * Decompresses with zstd_uncompress.
+	 * Decompresses with zstd_uncompress, after measuring the output when a maximum is set.
 	 * @param string $data The zstd bytes.
+	 * @param int $maxLength The largest decompressed length in bytes, or 0 for no limit.
+	 * @throws \Prado\Exceptions\TIOException When the output passes $maxLength.
 	 * @return false|string The raw bytes, or false on failure.
 	 */
-	protected static function decode(string $data): string|false
+	protected static function decode(string $data, int $maxLength): string|false
 	{
+		if ($maxLength > 0) {
+			$context = zstd_uncompress_init();
+			if (!static::measure($data, $maxLength, static::MEASURE_STEP, fn (string $chunk) => @zstd_uncompress_add($context, $chunk))) {
+				return false;
+			}
+		}
 		return @zstd_uncompress($data);
 	}
 }

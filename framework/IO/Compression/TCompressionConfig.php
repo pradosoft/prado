@@ -223,11 +223,13 @@ class TCompressionConfig extends TComponent
 	 * Decompresses data that {@see compress()} produced under the current
 	 * {@see getMethod() Method}.
 	 * @param string $data the compressed bytes.
-	 * @throws \Prado\Exceptions\TIOException if the codec is unavailable or the data is corrupt.
+	 * @param int $maxLength the largest decompressed length in bytes, or 0 or less for no limit.
+	 * @throws \Prado\Exceptions\TIOException if the codec is unavailable, the data is corrupt, or it
+	 *   decompresses to more than $maxLength bytes.
 	 * @return string the raw bytes.
 	 */
-	public function decompress(string $data): string
+	public function decompress(string $data, int $maxLength = 0): string
 	{
-		return TCompression::decompress($data, $this->getMethod());
+		return TCompression::decompress($data, $this->getMethod(), $maxLength);
 	}
 }

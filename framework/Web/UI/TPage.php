@@ -60,7 +60,8 @@ use Prado\Util\TUtf8Converter;
  * holds its own, through {@see \Prado\IO\Compression\ICompressionConfigurable}, and
  * settings the page keeps for one that does not.
  * {@see setEnableStateCompression EnableStateCompression} reads and writes their
- * `Enabled`.
+ * `Enabled`.  {@see setMaxStateSize MaxStateSize} caps the decompressed state that is
+ * restored, so a small compressed state posted by a client cannot expand without limit.
  *
  * A postback or callback must carry the CSRF token of
  * {@see \Prado\Web\THttpRequest::getCsrfToken()} while
@@ -109,6 +110,11 @@ class TPage extends TTemplateControl
 	 * @since 4.4.0
 	 */
 	public const FIELD_CSRF_TOKEN = THttpRequest::CSRF_TOKEN_FIELD;
+	/**
+	 * The largest page state, in bytes, restored when {@see setMaxStateSize MaxStateSize} is not set: 4 MiB.
+	 * @since 4.4.0
+	 */
+	public const DEFAULT_MAX_STATE_SIZE = 4194304;
 
 	/**
 	 * @var array system post fields
@@ -224,6 +230,11 @@ class TPage extends TTemplateControl
 	 * @since 4.1
 	 */
 	private $_enableStateIGBinary = true;
+	/**
+	 * @var int the largest page state, in bytes, that is restored; 0 for no limit
+	 * @since 4.4.0
+	 */
+	private int $_maxStateSize = self::DEFAULT_MAX_STATE_SIZE;
 	/**
 	 * @var string page state persister class name
 	 */
@@ -1420,6 +1431,29 @@ class TPage extends TTemplateControl
 	public function setEnableStateCompression($value)
 	{
 		$this->getStateCompression()->setEnabled(TPropertyValue::ensureBoolean($value));
+	}
+
+	/**
+	 * @return int the largest page state, in bytes, that is restored; 0 for no limit.
+	 *   Defaults to {@see DEFAULT_MAX_STATE_SIZE}, 4 MiB.
+	 * @since 4.4.0
+	 */
+	public function getMaxStateSize(): int
+	{
+		return $this->_maxStateSize;
+	}
+
+	/**
+	 * Sets the largest page state that is restored, measured after decryption and
+	 * decompression and before the HMAC check.  Decompression stops once the state passes
+	 * it, and the state is rejected as corrupted.  A page whose state is larger fails on
+	 * its next postback, so a page with a large state raises the limit.
+	 * @param int|string $value the largest page state in bytes; 0 or less for no limit.
+	 * @since 4.4.0
+	 */
+	public function setMaxStateSize($value): void
+	{
+		$this->_maxStateSize = max(0, TPropertyValue::ensureInteger($value));
 	}
 
 	/**
