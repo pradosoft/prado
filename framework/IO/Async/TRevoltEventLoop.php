@@ -235,7 +235,8 @@ class TRevoltEventLoop extends TComponent implements IEventLoop
 	}
 
 	/**
-	 * Disables a callback without removing it.
+	 * Disables a callback without removing it.  The driver ignores an unknown identifier, so
+	 * the identifier is checked first.
 	 * @param string $callbackId The callback identifier.
 	 * @throws TInvalidDataValueException When the identifier is unknown.
 	 * @return string The callback identifier.
@@ -243,6 +244,7 @@ class TRevoltEventLoop extends TComponent implements IEventLoop
 	public function disable(string $callbackId): string
 	{
 		try {
+			EventLoop::isEnabled($callbackId);
 			$id = EventLoop::disable($callbackId);
 		} catch (InvalidCallbackError $e) {
 			throw new TInvalidDataValueException('eventloop_callback_invalid', $callbackId);
