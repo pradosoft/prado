@@ -59,8 +59,10 @@ use Psr\Http\Message\UriInterface;
  * {@see setFollowRedirects FollowRedirects} true, a 301, 302, 303, 307, or 308 response
  * with a `Location` is followed up to {@see setMaxRedirects MaxRedirects} times.  A 303,
  * or a 301 or 302 to a POST, becomes a GET without a body; a 307 or 308 resends the
- * method and the rewound body.  A redirect to another host drops the `Authorization`
- * and `Cookie` headers, and a redirect to a scheme other than http or https is not
+ * method and the rewound body.  A redirect to another host, scheme, or port drops the
+ * {@see setCredentialHeaders CredentialHeaders}, by default `Authorization`, `Cookie`, and
+ * `Proxy-Authorization`; a request that authenticates with another header, such as an
+ * API key, adds it there.  A redirect to a scheme other than http or https is not
  * followed.  A {@see THttpClientOption::SINK} stream or resource receives the final body
  * only.
  *
@@ -94,6 +96,9 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	/** The redirect status codes the client follows. */
 	public const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 
+	/** The request headers a redirect to another origin drops by default. */
+	public const DEFAULT_CREDENTIAL_HEADERS = ['Authorization', 'Cookie', 'Proxy-Authorization'];
+
 	/** @var ?IHttpHandler The handler every request uses, or null to choose per request. */
 	private ?IHttpHandler $_handler = null;
 
@@ -126,6 +131,9 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 
 	/** @var ?UriInterface The base of relative {@see request()} URIs. */
 	private ?UriInterface $_baseUri = null;
+
+	/** @var string[] The request headers a redirect to another origin drops. */
+	private array $_credentialHeaders = self::DEFAULT_CREDENTIAL_HEADERS;
 
 	/**
 	 * Reports whether any handler of {@see HANDLERS} can run on the current PHP.
@@ -410,7 +418,9 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 		}
 		$current = $request->getUri();
 		if (strcasecmp($current->getHost(), $uri->getHost()) !== 0 || $current->getScheme() !== $uri->getScheme() || $current->getPort() !== $uri->getPort()) {
-			$next = $next->withoutHeader('Authorization')->withoutHeader('Cookie');
+			foreach ($this->getCredentialHeaders() as $name) {
+				$next = $next->withoutHeader($name);
+			}
 		}
 		return $next->withUri($uri);
 	}
@@ -739,6 +749,30 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	public function setBaseUri(null|string|UriInterface $value): static
 	{
 		$this->_baseUri = is_string($value) ? ($value === '' ? null : new TResourceUri($value)) : $value;
+		return $this;
+	}
+
+	/**
+	 * Returns the request headers a redirect to another host, scheme, or port drops.
+	 * @return string[] The header names; by default {@see DEFAULT_CREDENTIAL_HEADERS}.
+	 */
+	public function getCredentialHeaders(): array
+	{
+		return $this->_credentialHeaders;
+	}
+
+	/**
+	 * Sets the request headers a redirect to another host, scheme, or port drops.  The
+	 * list replaces the default, so a request authenticated by an API-key header lists
+	 * that header with {@see DEFAULT_CREDENTIAL_HEADERS}.
+	 * @param string|string[] $value The header names, as an array or a comma-separated string; `[]` for none.
+	 * @return static The client.
+	 */
+	public function setCredentialHeaders(array|string $value): static
+	{
+		$names = is_array($value) ? $value : explode(',', $value);
+		$names = array_map(fn ($name) => trim(TPropertyValue::ensureString($name)), $names);
+		$this->_credentialHeaders = array_values(array_filter($names, fn ($name) => $name !== ''));
 		return $this;
 	}
 }
