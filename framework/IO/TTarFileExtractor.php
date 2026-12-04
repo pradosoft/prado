@@ -3495,7 +3495,8 @@ class TTarFileExtractor
 	 * Reads a GNU long-name ('L') or long-link ('K') data block, then reads the
 	 * following real entry header and stores the long name in $v_header[$field].
 	 * An archive that ends, or reaches its end-of-archive blocks, before that entry
-	 * is refused.
+	 * is refused, as is an empty long name.  An empty long link leaves a link
+	 * without a target.
 	 *
 	 * @param array  &$v_header
 	 * @param string $field     'filepath' or 'linkpath'.
@@ -3525,6 +3526,9 @@ class TTarFileExtractor
 		$tarfile = rtrim($v_data, "\x00");
 
 		if ($field === 'filepath') {
+			if ($tarfile === '') {
+				$this->_error('The GNU long name is empty');
+			}
 			$tarpath_norm = $this->_normalizePath($tarfile) ?? $tarfile;
 			$filepath_norm = $this->_toSystemSpecificPath($tarpath_norm);
 			//	$filepath_norm doesn't need the trailing DIRECTORY_SEPARATOR.
@@ -3532,10 +3536,10 @@ class TTarFileExtractor
 				$tarpath_norm .= '/';
 			}
 			$v_header['tarpath'] = $tarfile;
-			$v_header['tarpath_norm'] = strlen($tarfile) ? $tarpath_norm : '';
+			$v_header['tarpath_norm'] = $tarpath_norm;
 			$v_header['filesafe'] = $this->_isRelativePathSafe($tarpath_norm);
 			$v_header['filepath'] = $this->_toSystemSpecificPath($tarfile);
-			$v_header['filepath_norm'] = strlen($tarfile) ? $filepath_norm : '';
+			$v_header['filepath_norm'] = $filepath_norm;
 			$v_header['filename'] = basename($filepath_norm);
 		} else {
 			$tarlink_norm = $this->_normalizePath($tarfile) ?? $tarfile;

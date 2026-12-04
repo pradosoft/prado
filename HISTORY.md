@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TTarFileExtractor` refuses an empty GNU long name; it listed the entry under an empty name and refused the extraction as a Zip Slip. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor::extract('0')` extracts into the directory `0`; it extracted nothing and returned true. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` reports a file whose data the archive cuts short as having an incorrect size; it threw `TPhpErrorException` for a deprecation. (belisoful)
 BUG: Issue #1497 - `TTarFileExtractor` reports an entry name or link target that climbs above the root, such as `/../evil`, as unsafe; it threw a `TypeError`. (belisoful)

@@ -153,4 +153,30 @@ class TTarFileExtractorLimitsTest extends TestCase
 		}
 		$this->assertSame(['.', '..'], scandir($this->dest), 'Nothing is extracted.');
 	}
+
+	public static function emptyLongNameProvider(): array
+	{
+		return [
+			'size 0' => [TarTestHelper::header('././@LongLink', 0, 'L', '', 0, 0, 0, 0, '', '')],
+			'NUL bytes' => [TarTestHelper::header('././@LongLink', 512, 'L', '', 0, 0, 0, 0, '', '') . str_repeat("\x00", 512)],
+		];
+	}
+
+	/**
+	 * @dataProvider emptyLongNameProvider
+	 */
+	public function testEmptyLongNameIsRefused(string $long): void
+	{
+		TarTestHelper::writeTar($this->tarFile, [$long, TarTestHelper::entry('a.txt', 'x'), TarTestHelper::entry('b.txt', 'y')]);
+		foreach (['getManifest', 'extract'] as $method) {
+			$extractor = new TTarFileExtractor($this->tarFile);
+			try {
+				$method === 'extract' ? $extractor->extract($this->dest) : $extractor->getManifest();
+				$this->fail("{$method}() accepted an empty GNU long name.");
+			} catch (\Exception $e) {
+				$this->assertSame('The GNU long name is empty', $e->getMessage());
+			}
+		}
+		$this->assertSame(['.', '..'], scandir($this->dest), 'Nothing is extracted.');
+	}
 }
