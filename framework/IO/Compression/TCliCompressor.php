@@ -60,11 +60,13 @@ abstract class TCliCompressor implements ICompressor
 	/**
 	 * Decompresses a byte string by running the command.
 	 * @param string $data The compressed bytes.
-	 * @throws \Prado\Exceptions\TIOException When the command is missing, the data is corrupt, or the command fails.
+	 * @param int $maxLength The largest decompressed length in bytes, or 0 or less for no limit.
+	 * @throws \Prado\Exceptions\TIOException When the command is missing, the data is corrupt, the
+	 *   command fails, or the output is longer than $maxLength.
 	 * @return string The decompressed bytes.
 	 */
-	public static function decompress(string $data): string
+	public static function decompress(string $data, int $maxLength = 0): string
 	{
-		return static::cliDecompress($data);
+		return static::cliDecompress($data, $maxLength);
 	}
 }

@@ -248,6 +248,11 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		$this->send('GET', '/', [], null, [THttpClientOption::TOKEN => $token]);
 	}
 
+	public function testDotSegmentsAreSentAsIs(): void
+	{
+		self::assertSame('/raw/a/../b/./c/%2E%2E/d', (string) $this->send('GET', '/raw/a/../b/./c/%2E%2E/d')->getBody());
+	}
+
 	public function testFragmentIsNotSent(): void
 	{
 		$echo = $this->echoed($this->send('GET', '/echo?q=1#section'));

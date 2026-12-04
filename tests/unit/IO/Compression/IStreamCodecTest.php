@@ -41,7 +41,7 @@ class UpperPairCompressor implements ICompressor
 		return $codec->add($data) . $codec->finish();
 	}
 
-	public static function decompress(string $data): string
+	public static function decompress(string $data, int $maxLength = 0): string
 	{
 		return strtolower($data);
 	}
