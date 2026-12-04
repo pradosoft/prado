@@ -54,7 +54,7 @@ Identifiers are decimal strings from one counter. `cancel()` of an unknown id is
 | `onExcept(mixed $stream, callable)` | Out-of-band readiness, reactor only. |
 
 ## Signals
-`onSignal()` installs the reactor's `pcntl_signal()` handler for the signal, remembering the prior handler (`pcntl_signal_get_handler()`), and restores it when the last callback for that signal is cancelled or the reactor is destroyed. The handler marks the signal pending and wakes the self-pipe; the callbacks run from `tick()`. Without pcntl `onSignal()` throws `TNotSupportedException('eventloop_signals_unsupported')`. While the reactor watches a signal, `TSignalsDispatcher` does not receive it.
+`onSignal()` installs the reactor's `pcntl_signal()` handler for the signal, remembering the prior handler (`pcntl_signal_get_handler()`), and restores it when the last callback for that signal is cancelled or the reactor is destroyed. The handler holds the reactor through a `WeakReference`, so it does not keep the reactor alive. The handler marks the signal pending and wakes the self-pipe; the callbacks run from `tick()`. Without pcntl `onSignal()` throws `TNotSupportedException('eventloop_signals_unsupported')`. While the reactor watches a signal, `TSignalsDispatcher` does not receive it.
 
 ## Self-pipe
 A `TSocketStream::pair()` created on the first tick. The reader joins every `select()`; `wake()` writes a byte only while `select()` is in progress (`_selecting`), which happens from a signal handler calling `defer()`, `enable()`, a timer registration, or `stop()`. A failed write means a wake is already pending.

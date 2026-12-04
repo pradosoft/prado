@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - The `TSocketReactor` signal handler holds the reactor weakly, so a released reactor restores the prior signal handlers; the handler kept the reactor alive and its handler installed. (belisoful)
 BUG: Issue #1497 - `TRevoltEventLoop::disable()` throws `TInvalidDataValueException` for an unknown callback identifier, as `IEventLoop` documents; Revolt ignored it. (belisoful)
 BUG: Issue #1497 - `TAsync::all()` and `any()` count a future that is already complete; `all()` of complete futures resolved with only the first value, and `any()` rejected at the first rejected future. (belisoful)
 BUG: Issue #1497 - `TProcess` keeps an empty descriptor file path, as in `['file']`, as given; `realpath()` resolved it to the working directory. (belisoful)

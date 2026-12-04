@@ -320,4 +320,26 @@ class TSocketReactorTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(2, $outer, 'The inner run returned after its stop().');
 		self::assertGreaterThan(2, $inner, 'The outer run kept the repeating timer going.');
 	}
+
+	public function testSignalCallbacksShareOneHandlerAndTheDestructorRestoresIt()
+	{
+		if (!function_exists('pcntl_signal')) {
+			self::markTestSkipped('pcntl is required for signal callbacks.');
+		}
+		$original = pcntl_signal_get_handler(SIGUSR2);
+		$prior = static function (int $signal): void {
+		};
+		pcntl_signal(SIGUSR2, $prior);
+		try {
+			$reactor = new TSocketReactor();
+			$reactor->onSignal(SIGUSR2, fn () => null);
+			$handler = pcntl_signal_get_handler(SIGUSR2);
+			$reactor->onSignal(SIGUSR2, fn () => null);
+			self::assertSame($handler, pcntl_signal_get_handler(SIGUSR2), 'A second callback keeps the installed handler.');
+			unset($reactor);
+			self::assertSame($prior, pcntl_signal_get_handler(SIGUSR2), 'The destructor restores the prior handler.');
+		} finally {
+			pcntl_signal(SIGUSR2, $original);
+		}
+	}
 }

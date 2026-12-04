@@ -251,7 +251,8 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	/**
 	 * Watches a process signal.  The reactor installs its own `pcntl_signal()` handler for the
 	 * signal while a callback watches it and restores the prior handler when the last callback is
-	 * cancelled.  The callback runs from {@see tick()}, not from the handler.
+	 * cancelled or the reactor is released.  The handler holds the reactor weakly, so it does not
+	 * keep the reactor alive.  The callback runs from {@see tick()}, not from the handler.
 	 * @param int $signal The signal number.
 	 * @param callable $callback Called as `(string $callbackId, int $signal)`.
 	 * @throws TNotSupportedException When the pcntl extension is not loaded.
@@ -265,9 +266,9 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		$id = $this->add(self::TYPE_SIGNAL, $callback, ['signal' => $signal]);
 		if (!isset($this->_signals[$signal])) {
 			$this->_priorSignalHandlers[$signal] = pcntl_signal_get_handler($signal);
-			pcntl_signal($signal, function (int $caught): void {
-				$this->_pendingSignals[$caught] = true;
-				$this->wake();
+			$reactor = \WeakReference::create($this);
+			pcntl_signal($signal, static function (int $caught) use ($reactor): void {
+				$reactor->get()?->recordSignal($caught);
 			});
 		}
 		$this->_signals[$signal][$id] = true;
@@ -780,6 +781,16 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		if (function_exists('pcntl_signal_dispatch')) {
 			pcntl_signal_dispatch();
 		}
+	}
+
+	/**
+	 * Records a caught signal for the next dispatch and ends a wait in progress.
+	 * @param int $signal The signal number.
+	 */
+	private function recordSignal(int $signal): void
+	{
+		$this->_pendingSignals[$signal] = true;
+		$this->wake();
 	}
 
 	/**
