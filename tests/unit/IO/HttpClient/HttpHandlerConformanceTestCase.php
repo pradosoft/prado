@@ -117,6 +117,28 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		self::assertSame('one-two-three', $echo['body']);
 	}
 
+	public static function provideFailingBodies(): array
+	{
+		return ['sized' => [5], 'unsized' => [null]];
+	}
+
+	/**
+	 * @dataProvider provideFailingBodies
+	 */
+	public function testRequestBodyReadFailureIsANetworkException(?int $size): void
+	{
+		$body = new TPumpStream(static function (): string {
+			throw new \RuntimeException('body source failed');
+		}, $size);
+		try {
+			$this->send('PUT', '/echo', [], $body, [THttpClientOption::TIMEOUT => 5.0]);
+			self::fail('The body cannot be read.');
+		} catch (THttpNetworkException $e) {
+			self::assertStringContainsString('body source failed', $e->getMessage());
+			self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
+		}
+	}
+
 	public function testErrorStatusReturnsResponse(): void
 	{
 		$response = $this->send('GET', '/status/404');
@@ -198,6 +220,79 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		self::assertSame('compressed body', (string) $this->send('GET', '/deflate')->getBody());
 	}
 
+	public function testDecodedResponseRenamesEncodingHeaders(): void
+	{
+		if (!$this->decodesContent() || !function_exists('inflate_init')) {
+			$this->markTestSkipped('The handler does not decode content.');
+		}
+		foreach (['/gzip' => 'gzip', '/deflate' => 'deflate'] as $path => $coding) {
+			$response = $this->send('GET', $path);
+			self::assertFalse($response->hasHeader('Content-Encoding'), $path);
+			self::assertFalse($response->hasHeader('Content-Length'), $path);
+			self::assertSame($coding, $response->getHeaderLine('X-Encoded-Content-Encoding'), $path);
+			self::assertSame((string) strlen($path === '/gzip' ? gzencode('compressed body') : gzcompress('compressed body')), $response->getHeaderLine('X-Encoded-Content-Length'), $path);
+		}
+	}
+
+	public function testInvalidEncodedBodyThrowsNetworkException(): void
+	{
+		if (!$this->decodesContent() || !function_exists('inflate_init')) {
+			$this->markTestSkipped('The handler does not decode content.');
+		}
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', '/gzip-invalid');
+	}
+
+	public static function provideTruncatedGzip(): array
+	{
+		return [
+			'Content-Length' => ['/gzip-truncated?length=1'],
+			'to the end of the connection' => ['/gzip-truncated?length=0'],
+		];
+	}
+
+	/**
+	 * @dataProvider provideTruncatedGzip
+	 */
+	public function testTruncatedEncodedBodyThrowsNetworkException(string $path): void
+	{
+		if (!$this->decodesContent() || !function_exists('inflate_init')) {
+			$this->markTestSkipped('The handler does not decode content.');
+		}
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', $path);
+	}
+
+	public function testEmptyEncodedBodyIsComplete(): void
+	{
+		$response = $this->send('GET', '/gzip-empty');
+		self::assertSame(200, $response->getStatusCode());
+		self::assertSame('', (string) $response->getBody());
+	}
+
+	public function testHeadKeepsTheEncodingHeaders(): void
+	{
+		$response = $this->send('HEAD', '/gzip');
+		self::assertSame('gzip', $response->getHeaderLine('Content-Encoding'));
+		self::assertFalse($response->hasHeader('X-Encoded-Content-Encoding'));
+	}
+
+	public function testDecodingAsksForGzipAndDeflate(): void
+	{
+		if (!$this->decodesContent() || !function_exists('inflate_init')) {
+			$this->markTestSkipped('The handler does not decode content.');
+		}
+		self::assertSame('gzip, deflate', $this->echoed($this->send('GET', '/echo'))['headers']['Accept-Encoding']);
+		self::assertSame('identity', $this->echoed($this->send('GET', '/echo', ['Accept-Encoding' => 'identity']))['headers']['Accept-Encoding']);
+	}
+
+	public function testAnotherCodingStaysEncoded(): void
+	{
+		$response = $this->send('GET', '/coding?name=x-custom');
+		self::assertSame('x-custom', $response->getHeaderLine('Content-Encoding'));
+		self::assertSame('raw bytes', (string) $response->getBody());
+	}
+
 	public function testDecodeContentOffKeepsTheEncodedBody(): void
 	{
 		if (!function_exists('gzencode')) {
@@ -211,7 +306,46 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 	public function testTimeoutThrowsNetworkException(): void
 	{
 		$this->expectException(THttpNetworkException::class);
+		$this->expectExceptionMessage('timed out after 0.3 seconds');
 		$this->send('GET', '/slow?delay=2', [], null, [THttpClientOption::TIMEOUT => 0.3]);
+	}
+
+	public function testStalledBodyThrowsTheTimeout(): void
+	{
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', '/');
+		$this->expectExceptionMessage('timed out after 0.3 seconds');
+		$this->send('GET', '/stall?delay=1', [], null, [THttpClientOption::TIMEOUT => 0.3]);
+	}
+
+	public function testConnectionClosedAfterTheBody(): void
+	{
+		self::assertSame('x', (string) $this->send('GET', '/late-close?delay=0.2', [], null, [THttpClientOption::TIMEOUT => 5.0])->getBody());
+	}
+
+	public function testStatusOutsideTheRangeIsAnInvalidResponse(): void
+	{
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', '/status/999');
+	}
+
+	public function testHttp10RequestIsSentAs10(): void
+	{
+		$request = new TRequest('GET', self::url('/echo'), [], null, '1.0');
+		self::assertSame('HTTP/1.0', $this->echoed($this->createHandler()->handle($request))['protocol']);
+	}
+
+	public function testVerifyOptionsLeaveHttpUnchanged(): void
+	{
+		self::assertSame('hello', (string) $this->send('GET', '/', [], null, [THttpClientOption::VERIFY => __FILE__])->getBody());
+		self::assertSame('hello', (string) $this->send('GET', '/', [], null, [THttpClientOption::VERIFY => __DIR__])->getBody());
+		self::assertSame('hello', (string) $this->send('GET', '/', [], null, [THttpClientOption::VERIFY => false])->getBody());
+	}
+
+	public function testBodyShorterThanItsLengthThrowsNetworkException(): void
+	{
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', '/short');
 	}
 
 	public function testConnectionRefusedThrowsNetworkException(): void
@@ -257,5 +391,15 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 	{
 		$echo = $this->echoed($this->send('GET', '/echo?q=1#section'));
 		self::assertSame('/echo?q=1', $echo['path']);
+	}
+
+	public function testAReleasedHandlerIsFreedWithoutTheCycleCollector(): void
+	{
+		$handler = $this->createHandler();
+		$handler->handle(new TRequest('GET', self::url('/gzip')), [THttpClientOption::PROGRESS => static function (): void {
+		}]);
+		$reference = \WeakReference::create($handler);
+		unset($handler);
+		self::assertNull($reference->get(), 'A handler is a global event listener, so a transfer must not keep it alive');
 	}
 }

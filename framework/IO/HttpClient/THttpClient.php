@@ -16,12 +16,14 @@ use Prado\IO\Async\TFuture;
 use Prado\IO\Http\TRequest;
 use Prado\IO\TResourceUri;
 use Prado\IO\TStream;
+use Prado\IO\Util\TStreamHelper;
 use Prado\Prado;
 use Prado\TApplicationComponent;
 use Prado\TPropertyValue;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
 
 /**
@@ -57,9 +59,12 @@ use Psr\Http\Message\UriInterface;
  * {@see setFollowRedirects FollowRedirects} true, a 301, 302, 303, 307, or 308 response
  * with a `Location` is followed up to {@see setMaxRedirects MaxRedirects} times.  A 303,
  * or a 301 or 302 to a POST, becomes a GET without a body; a 307 or 308 resends the
- * method and the rewound body.  A redirect to another host drops the `Authorization`
- * and `Cookie` headers, and a redirect to a scheme other than http or https is not
- * followed.
+ * method and the rewound body.  A redirect to another host, scheme, or port drops the
+ * {@see setCredentialHeaders CredentialHeaders}, by default `Authorization`, `Cookie`, and
+ * `Proxy-Authorization`; a request that authenticates with another header, such as an
+ * API key, adds it there.  A redirect to a scheme other than http or https is not
+ * followed.  A {@see THttpClientOption::SINK} stream or resource receives the final body
+ * only.
  *
  * ## Defaults
  * {@see setTimeout Timeout}, {@see setConnectTimeout ConnectTimeout},
@@ -90,6 +95,9 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 
 	/** The redirect status codes the client follows. */
 	public const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+
+	/** The request headers a redirect to another origin drops by default. */
+	public const DEFAULT_CREDENTIAL_HEADERS = ['Authorization', 'Cookie', 'Proxy-Authorization'];
 
 	/** @var ?IHttpHandler The handler every request uses, or null to choose per request. */
 	private ?IHttpHandler $_handler = null;
@@ -123,6 +131,9 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 
 	/** @var ?UriInterface The base of relative {@see request()} URIs. */
 	private ?UriInterface $_baseUri = null;
+
+	/** @var string[] The request headers a redirect to another origin drops. */
+	private array $_credentialHeaders = self::DEFAULT_CREDENTIAL_HEADERS;
 
 	/**
 	 * Reports whether any handler of {@see HANDLERS} can run on the current PHP.
@@ -318,7 +329,10 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	}
 
 	/**
-	 * Sends a request through the handler and follows its redirects.
+	 * Sends a request through the handler and follows its redirects.  With redirects
+	 * followed, a {@see THttpClientOption::SINK} stream or resource receives only the
+	 * final body: each hop is read into its own `php://temp` stream, and the final body is
+	 * copied to the sink.  A file path sink is reopened and truncated at each hop.
 	 * @param RequestInterface $request The request.
 	 * @param array<string, mixed> $options The merged options.
 	 * @throws THttpRequestException When the redirect chain is too long.
@@ -329,17 +343,39 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 		$handler = $this->resolveHandler();
 		$max = max(0, (int) $options[THttpClientOption::MAX_REDIRECTS]);
 		$redirects = 0;
-		while (true) {
+		$sink = $options[THttpClientOption::SINK] ?? null;
+		$deferSink = $options[THttpClientOption::ALLOW_REDIRECTS] && ($sink instanceof StreamInterface || is_resource($sink));
+		if ($deferSink) {
+			$options[THttpClientOption::SINK] = null;
+		}
+		do {
 			$response = $handler->handle($request, $options);
 			$next = $options[THttpClientOption::ALLOW_REDIRECTS] ? $this->createRedirectRequest($request, $response) : null;
-			if ($next === null) {
-				return $response;
+			if ($next !== null) {
+				if (++$redirects > $max) {
+					throw new THttpRequestException($request, 'httpclient_too_many_redirects', $max, (string) $request->getUri());
+				}
+				$request = $next;
 			}
-			if (++$redirects > $max) {
-				throw new THttpRequestException($request, 'httpclient_too_many_redirects', $max, (string) $request->getUri());
-			}
-			$request = $next;
+		} while ($next !== null);
+		return $deferSink ? $this->copyBodyToSink($response, $sink) : $response;
+	}
+
+	/**
+	 * Copies the body of the final response to the caller's sink, from the sink's position,
+	 * and returns the response with the sink, rewound, as its body.
+	 * @param ResponseInterface $response The final response.
+	 * @param resource|StreamInterface $sink The {@see THttpClientOption::SINK} stream or resource.
+	 * @return ResponseInterface The response with the sink as its body.
+	 */
+	protected function copyBodyToSink(ResponseInterface $response, mixed $sink): ResponseInterface
+	{
+		$target = $sink instanceof StreamInterface ? $sink : TStream::fromResource($sink, false);
+		TStreamHelper::copyToStream($response->getBody(), $target);
+		if ($target->isSeekable()) {
+			$target->rewind();
 		}
+		return $response->withBody($target);
 	}
 
 	/**
@@ -382,7 +418,9 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 		}
 		$current = $request->getUri();
 		if (strcasecmp($current->getHost(), $uri->getHost()) !== 0 || $current->getScheme() !== $uri->getScheme() || $current->getPort() !== $uri->getPort()) {
-			$next = $next->withoutHeader('Authorization')->withoutHeader('Cookie');
+			foreach ($this->getCredentialHeaders() as $name) {
+				$next = $next->withoutHeader($name);
+			}
 		}
 		return $next->withUri($uri);
 	}
@@ -447,11 +485,7 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 				$output[] = '';
 			}
 		}
-		$result = implode('/', $output);
-		if ($path[0] === '/' && ($result === '' || $result[0] !== '/')) {
-			$result = '/' . $result;
-		}
-		return $result;
+		return implode('/', $output);
 	}
 
 	//
@@ -617,15 +651,21 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	}
 
 	/**
-	 * Sets whether the TLS peer is verified.  A string other than a boolean word is the CA
-	 * file or directory to verify with.
+	 * Sets whether the TLS peer is verified.  The words `true`, `on`, `yes`, and `1` turn
+	 * verification on; `false`, `off`, `no`, `0`, and `''` turn it off; any other string
+	 * is the CA file or directory to verify with.
 	 * @param bool|string $value The verification setting.
 	 * @return static The client.
 	 */
 	public function setVerify(bool|string $value): static
 	{
-		if (is_string($value) && in_array(strtolower($value), ['true', 'false', 'on', 'off', 'yes', 'no', '1', '0', ''], true)) {
-			$value = TPropertyValue::ensureBoolean($value);
+		if (is_string($value)) {
+			$word = strtolower($value);
+			if (in_array($word, ['true', 'on', 'yes', '1'], true)) {
+				$value = true;
+			} elseif (in_array($word, ['false', 'off', 'no', '0', ''], true)) {
+				$value = false;
+			}
 		}
 		$this->_verify = $value;
 		return $this;
@@ -709,6 +749,30 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	public function setBaseUri(null|string|UriInterface $value): static
 	{
 		$this->_baseUri = is_string($value) ? ($value === '' ? null : new TResourceUri($value)) : $value;
+		return $this;
+	}
+
+	/**
+	 * Returns the request headers a redirect to another host, scheme, or port drops.
+	 * @return string[] The header names; by default {@see DEFAULT_CREDENTIAL_HEADERS}.
+	 */
+	public function getCredentialHeaders(): array
+	{
+		return $this->_credentialHeaders;
+	}
+
+	/**
+	 * Sets the request headers a redirect to another host, scheme, or port drops.  The
+	 * list replaces the default, so a request authenticated by an API-key header lists
+	 * that header with {@see DEFAULT_CREDENTIAL_HEADERS}.
+	 * @param string|string[] $value The header names, as an array or a comma-separated string; `[]` for none.
+	 * @return static The client.
+	 */
+	public function setCredentialHeaders(array|string $value): static
+	{
+		$names = is_array($value) ? $value : explode(',', $value);
+		$names = array_map(fn ($name) => trim(TPropertyValue::ensureString($name)), $names);
+		$this->_credentialHeaders = array_values(array_filter($names, fn ($name) => $name !== ''));
 		return $this;
 	}
 }

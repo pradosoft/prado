@@ -12,7 +12,10 @@ namespace Prado\IO\HttpClient;
 
 use Prado\Caching\ICache;
 use Prado\IO\Http\TResponse;
+use Prado\IO\Stream\TCachingStream;
+use Prado\IO\Util\TStreamHelper;
 use Prado\TComponent;
+use Prado\TPropertyValue;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -31,14 +34,21 @@ use Psr\Http\Message\ResponseInterface;
  * |---|---|
  * | Method other than `GET` or `HEAD` | Sent to the inner client; nothing is stored. |
  * | Request `Cache-Control: no-store` or `no-cache` | Sent to the inner client; nothing is stored. |
- * | Response status other than 2xx | Returned; not stored. |
+ * | Request with a `Range` header | Sent to the inner client; nothing is stored. |
+ * | Response status other than 2xx, or `206 Partial Content` | Returned; not stored. |
  * | Response `Cache-Control: no-store` or `no-cache`, or `Vary: *` | Returned; not stored. |
  * | Response `Cache-Control: max-age` | Stored for the lesser of it and {@see getTtl Ttl}; `max-age=0` is not stored. |
+ * | Response body longer than {@see getMaxBodySize MaxBodySize} | Returned; not stored. |
  *
  * A stored response is found by the method, the URI, the values of the request headers
- * its `Vary` names, and always the `Authorization` and `Cookie` headers, so responses
- * are never shared across credentials.  The body is stored as a string and a cached
- * response has a new body stream each time.  {@see invalidate()} forgets the responses
+ * its `Vary` names, and always the values of the
+ * {@see setCredentialHeaders CredentialHeaders}, by default `Authorization`, `Cookie`,
+ * and `Proxy-Authorization`, so responses are never shared across credentials.  A
+ * request that authenticates with another header, such as an API key, adds it there.
+ * The body is stored as a string and a cached response has a new body stream each
+ * time.  At most one byte past
+ * {@see getMaxBodySize MaxBodySize} is read into memory; a longer body is returned from
+ * its start, wrapped in a {@see TCachingStream} when it cannot seek.  {@see invalidate()} forgets the responses
  * of a URI.
  *
  * @author Brad Anderson <belisoful@icloud.com>
@@ -46,8 +56,17 @@ use Psr\Http\Message\ResponseInterface;
  */
 class TCachedHttpClient extends TComponent implements ClientInterface
 {
-	/** The request headers every cache key includes. */
-	public const KEY_HEADERS = ['authorization', 'cookie'];
+	/** The request headers every cache key includes by default. */
+	public const DEFAULT_CREDENTIAL_HEADERS = ['Authorization', 'Cookie', 'Proxy-Authorization'];
+
+	/** The default longest body, in bytes, that is stored: 4 MiB. */
+	public const DEFAULT_MAX_BODY_SIZE = 4194304;
+
+	/** @var int The longest body, in bytes, that is stored; 0 for no limit. */
+	private int $_maxBodySize = self::DEFAULT_MAX_BODY_SIZE;
+
+	/** @var string[] The request headers every cache key includes. */
+	private array $_credentialHeaders = self::DEFAULT_CREDENTIAL_HEADERS;
 
 	/**
 	 * Builds the caching client.
@@ -70,7 +89,7 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	public function sendRequest(RequestInterface $request): ResponseInterface
 	{
 		$method = strtoupper($request->getMethod());
-		if (($method !== 'GET' && $method !== 'HEAD') || $this->hasDirective($request->getHeaderLine('Cache-Control'), ['no-store', 'no-cache'])) {
+		if (($method !== 'GET' && $method !== 'HEAD') || $request->hasHeader('Range') || $this->hasDirective($request->getHeaderLine('Cache-Control'), ['no-store', 'no-cache'])) {
 			return $this->getInner()->sendRequest($request);
 		}
 		$baseKey = $this->getBaseKey($method, (string) $request->getUri());
@@ -86,12 +105,20 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 		if ($ttl === null) {
 			return $response;
 		}
+		if (!$response->getBody()->isSeekable()) {
+			$response = $response->withBody(new TCachingStream($response->getBody()));
+		}
+		$body = $this->readBody($response);
+		if ($body === null) {
+			$response->getBody()->rewind();
+			return $response;
+		}
 		$entry = [
 			'status' => $response->getStatusCode(),
 			'reason' => $response->getReasonPhrase(),
 			'version' => $response->getProtocolVersion(),
 			'headers' => $response->getHeaders(),
-			'body' => $this->readBody($response),
+			'body' => $body,
 		];
 		$vary = $this->getVaryNames($response);
 		$this->getCache()->set($baseKey, $vary, $this->getTtl());
@@ -137,6 +164,52 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	}
 
 	/**
+	 * Returns the longest response body, in bytes, that is stored.
+	 * @return int The size; 0 for no limit.
+	 */
+	public function getMaxBodySize(): int
+	{
+		return $this->_maxBodySize;
+	}
+
+	/**
+	 * Sets the longest response body, in bytes, that is stored.  A longer response is
+	 * returned and not stored.
+	 * @param int|string $value The size; 0 for no limit, and a negative value is 0.
+	 * @return static The client.
+	 */
+	public function setMaxBodySize($value): static
+	{
+		$this->_maxBodySize = max(0, TPropertyValue::ensureInteger($value));
+		return $this;
+	}
+
+	/**
+	 * Returns the request headers whose values every cache key includes, so a response is
+	 * stored per credential.
+	 * @return string[] The header names; by default {@see DEFAULT_CREDENTIAL_HEADERS}.
+	 */
+	public function getCredentialHeaders(): array
+	{
+		return $this->_credentialHeaders;
+	}
+
+	/**
+	 * Sets the request headers whose values every cache key includes.  The list replaces
+	 * the default, so a request authenticated by an API-key header lists that header with
+	 * {@see DEFAULT_CREDENTIAL_HEADERS}; `[]` shares responses across credentials.
+	 * @param string|string[] $value The header names, as an array or a comma-separated string.
+	 * @return static The client.
+	 */
+	public function setCredentialHeaders(array|string $value): static
+	{
+		$names = is_array($value) ? $value : explode(',', $value);
+		$names = array_map(fn ($name) => trim(TPropertyValue::ensureString($name)), $names);
+		$this->_credentialHeaders = array_values(array_filter($names, fn ($name) => $name !== ''));
+		return $this;
+	}
+
+	/**
 	 * Returns the seconds a response may be stored, or null when it may not be.
 	 * @param ResponseInterface $response The response.
 	 * @return ?int The time to live, or null.
@@ -144,7 +217,7 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	protected function getStorableTtl(ResponseInterface $response): ?int
 	{
 		$status = $response->getStatusCode();
-		if ($status < 200 || $status >= 300 || in_array('*', $this->getVaryNames($response), true)) {
+		if ($status < 200 || $status >= 300 || $status === 206 || in_array('*', $this->getVaryNames($response), true)) {
 			return null;
 		}
 		$control = $response->getHeaderLine('Cache-Control');
@@ -208,7 +281,7 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 
 	/**
 	 * Returns the cache key of a stored response: the base key and the values of the
-	 * `Vary` headers and {@see KEY_HEADERS} of the request.
+	 * `Vary` headers and {@see getCredentialHeaders CredentialHeaders} of the request.
 	 * @param string $baseKey The base key.
 	 * @param RequestInterface $request The request.
 	 * @param string[] $vary The `Vary` names.
@@ -217,7 +290,8 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	protected function getVariantKey(string $baseKey, RequestInterface $request, array $vary): string
 	{
 		$values = [];
-		foreach (array_unique(array_merge(static::KEY_HEADERS, $vary)) as $name) {
+		$credentials = array_map('strtolower', $this->getCredentialHeaders());
+		foreach (array_unique(array_merge($credentials, $vary)) as $name) {
 			$values[$name] = $request->getHeaderLine($name);
 		}
 		ksort($values);
@@ -225,17 +299,21 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	}
 
 	/**
-	 * Reads the whole body of a response, from the start when the body is seekable.
-	 * @param ResponseInterface $response The response.
-	 * @return string The body.
+	 * Reads the body of a response from the start, up to one byte past
+	 * {@see getMaxBodySize MaxBodySize}.
+	 * @param ResponseInterface $response The response, with a seekable body.
+	 * @return ?string The body, or null when it is longer than {@see getMaxBodySize MaxBodySize}.
 	 */
-	protected function readBody(ResponseInterface $response): string
+	protected function readBody(ResponseInterface $response): ?string
 	{
 		$body = $response->getBody();
-		if ($body->isSeekable()) {
-			$body->rewind();
+		$body->rewind();
+		$max = $this->getMaxBodySize();
+		if ($max === 0) {
+			return $body->getContents();
 		}
-		return $body->getContents();
+		$data = TStreamHelper::copyToString($body, $max + 1);
+		return strlen($data) > $max ? null : $data;
 	}
 
 	/**

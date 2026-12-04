@@ -6,7 +6,9 @@ use Prado\Caching\TCache;
 use Prado\IO\Http\TRequest;
 use Prado\IO\Http\TResponse;
 use Prado\IO\HttpClient\TCachedHttpClient;
+use Prado\IO\Stream\TPumpStream;
 use Prado\Test\Unit\Harness\IO\TTestHttpClient;
+use Prado\Test\Unit\PradoUnit;
 use Psr\Http\Client\ClientInterface;
 
 /**
@@ -165,5 +167,129 @@ class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
 		$this->get();
 		$this->client->invalidate('get', 'http://a.test/r');
 		self::assertSame('two', $this->get());
+	}
+
+	public function testPartialContentIsNotStored(): void
+	{
+		$this->inner->responses = [new TResponse(206, ['Cache-Control' => 'max-age=60'], 'part'), new TResponse(200, [], 'full body')];
+		self::assertSame('part', $this->get());
+		self::assertSame([], $this->cache->store);
+		self::assertSame('full body', $this->get());
+	}
+
+	public function testRangeRequestBypassesTheCache(): void
+	{
+		$this->inner->responses = [new TResponse(200, [], 'full body'), new TResponse(200, [], 'whole')];
+		self::assertSame('full body', $this->get());
+		self::assertSame('whole', $this->get('http://a.test/r', ['Range' => 'bytes=0-3']));
+		self::assertCount(2, $this->inner->calls);
+		self::assertSame('full body', $this->get(), 'The stored response is not replaced');
+	}
+
+	public function testMaxBodySizeDefaultsAndClamps(): void
+	{
+		self::assertSame(TCachedHttpClient::DEFAULT_MAX_BODY_SIZE, $this->client->getMaxBodySize());
+		self::assertSame($this->client, $this->client->setMaxBodySize('10'));
+		self::assertSame(10, $this->client->getMaxBodySize());
+		$this->client->setMaxBodySize(-5);
+		self::assertSame(0, $this->client->getMaxBodySize());
+	}
+
+	public function testBodyAtMaxBodySizeIsStored(): void
+	{
+		$this->client->setMaxBodySize(4);
+		$this->inner->responses = [new TResponse(200, [], 'abcd'), new TResponse(200, [], 'other')];
+		self::assertSame('abcd', $this->get());
+		self::assertSame('abcd', $this->get());
+		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testBodyOverMaxBodySizeIsReturnedWholeAndNotStored(): void
+	{
+		$this->client->setMaxBodySize(4);
+		$this->inner->responses = [new TResponse(200, [], 'abcde'), new TResponse(200, [], 'other')];
+		self::assertSame('abcde', $this->get());
+		self::assertSame([], $this->cache->store);
+		self::assertSame('other', $this->get());
+	}
+
+	public function testUnseekableBodyOverMaxBodySizeIsReturnedWhole(): void
+	{
+		$this->client->setMaxBodySize(4);
+		$parts = ['ab', 'cd', 'ef', 'gh'];
+		$body = new TPumpStream(static function () use (&$parts) {
+			return array_shift($parts) ?? false;
+		});
+		$this->inner->responses = [new TResponse(200, [], $body)];
+		self::assertSame('abcdefgh', $this->get());
+		self::assertSame([], $this->cache->store);
+	}
+
+	public function testUnseekableBodyWithinMaxBodySizeIsStored(): void
+	{
+		$parts = ['ab', 'cd'];
+		$body = new TPumpStream(static function () use (&$parts) {
+			return array_shift($parts) ?? false;
+		});
+		$this->inner->responses = [new TResponse(200, [], $body)];
+		self::assertSame('abcd', $this->get());
+		self::assertSame('abcd', $this->get());
+		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testMaxBodySizeZeroStoresAnyBody(): void
+	{
+		$this->client->setMaxBodySize(0);
+		$this->inner->responses = [new TResponse(200, [], str_repeat('x', 100))];
+		$this->get();
+		self::assertSame(str_repeat('x', 100), $this->get());
+		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testNoCredentialHeadersSharesResponsesAcrossCredentials(): void
+	{
+		$this->client->setCredentialHeaders([]);
+		$this->inner->responses = [new TResponse(200, [], 'shared')];
+		$this->get('http://a.test/r', ['Authorization' => 'Bearer a']);
+		self::assertSame('shared', $this->get('http://a.test/r', ['Authorization' => 'Bearer b']));
+		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testProxyAuthorizationSeparatesVariants(): void
+	{
+		$this->inner->responses = [new TResponse(200, [], 'alice'), new TResponse(200, [], 'anonymous')];
+		self::assertSame('alice', $this->get('http://a.test/p', ['Proxy-Authorization' => 'Basic YTpw']));
+		self::assertSame('anonymous', $this->get('http://a.test/p'));
+		self::assertSame('alice', $this->get('http://a.test/p', ['Proxy-Authorization' => 'Basic YTpw']));
+		self::assertCount(2, $this->inner->calls);
+	}
+
+	public function testAddedCredentialHeaderSeparatesVariants(): void
+	{
+		$this->client->setCredentialHeaders([...TCachedHttpClient::DEFAULT_CREDENTIAL_HEADERS, 'X-API-KEY']);
+		$this->inner->responses = [new TResponse(200, [], 'alice'), new TResponse(200, [], 'bob'), new TResponse(200, [], 'anonymous')];
+		self::assertSame('alice', $this->get('http://a.test/me', ['X-Api-Key' => 'k-alice']));
+		self::assertSame('bob', $this->get('http://a.test/me', ['X-Api-Key' => 'k-bob']));
+		self::assertSame('anonymous', $this->get('http://a.test/me'));
+		self::assertSame('alice', $this->get('http://a.test/me', ['x-api-key' => 'k-alice']));
+		self::assertCount(3, $this->inner->calls);
+	}
+
+	public function testCredentialHeadersDefaultAndForms(): void
+	{
+		self::assertSame(['Authorization', 'Cookie', 'Proxy-Authorization'], $this->client->getCredentialHeaders());
+		self::assertSame($this->client, $this->client->setCredentialHeaders(' Authorization , X-Api-Key,,'));
+		self::assertSame(['Authorization', 'X-Api-Key'], $this->client->getCredentialHeaders());
+		self::assertSame(['Cookie'], $this->client->setCredentialHeaders([' Cookie ', ''])->getCredentialHeaders());
+		self::assertSame([], $this->client->setCredentialHeaders('')->getCredentialHeaders());
+	}
+
+	public function testVaryWithAnEmptyNameIsIgnored(): void
+	{
+		$this->inner->responses = [new TResponse(200, ['Vary' => ', Accept'], 'v')];
+		$this->get('http://a.test/r', ['Accept' => 'text/plain']);
+		self::assertSame('v', $this->get('http://a.test/r', ['Accept' => 'text/plain']));
+		self::assertCount(1, $this->inner->calls);
+		self::assertSame([], PradoUnit::invoke($this->client, 'getVaryNames', new TResponse(200, ['Vary' => ''])));
 	}
 }

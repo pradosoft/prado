@@ -307,7 +307,7 @@ abstract class TMessage extends TComponent implements MessageInterface
 	 */
 	protected function filterProtocolVersion(string $version): string
 	{
-		if (preg_match('/^\d+(?:\.\d+)?$/', $version) !== 1) {
+		if (preg_match('/^\d+(?:\.\d+)?$/D', $version) !== 1) {
 			throw new \InvalidArgumentException("Invalid HTTP protocol version: '{$version}'.");
 		}
 		return $version;
@@ -321,7 +321,7 @@ abstract class TMessage extends TComponent implements MessageInterface
 	 */
 	protected function filterHeaderName(string $name): string
 	{
-		if (preg_match('/^[a-zA-Z0-9\'`#$%&*+.^_|~!-]+$/', $name) !== 1) {
+		if (preg_match('/^[a-zA-Z0-9\'`#$%&*+.^_|~!-]+$/D', $name) !== 1) {
 			throw new \InvalidArgumentException("Invalid HTTP header name: '{$name}'.");
 		}
 		return $name;
