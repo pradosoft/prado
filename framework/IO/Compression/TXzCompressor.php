@@ -63,10 +63,11 @@ class TXzCompressor extends TBuiltinCompressor
 	/**
 	 * Throws: the core stub cannot decompress xz.  Use `belisoful/prado-compression`.
 	 * @param string $data The compressed bytes.
+	 * @param int $maxLength The largest decompressed length (unused).
 	 * @throws TNotSupportedException Always.
 	 * @return string Never returns.
 	 */
-	public static function decompress(string $data): string
+	public static function decompress(string $data, int $maxLength = 0): string
 	{
 		throw new TNotSupportedException('compression_xz_unsupported');
 	}
@@ -86,10 +87,11 @@ class TXzCompressor extends TBuiltinCompressor
 	/**
 	 * Unreachable native backend; the stub calls no xz extension.
 	 * @param string $data The compressed bytes.
+	 * @param int $maxLength The largest decompressed length (unused).
 	 * @throws TNotSupportedException Always.
 	 * @return false|int|string Never returns.
 	 */
-	protected static function decode(string $data): string|int|false
+	protected static function decode(string $data, int $maxLength): string|int|false
 	{
 		throw new TNotSupportedException('compression_xz_unsupported');
 	}

@@ -36,9 +36,14 @@ interface ICompressor
 	public static function compress(string $data): string;
 
 	/**
-	 * Decompresses a byte string produced by {@see compress()}.
+	 * Decompresses a byte string produced by {@see compress()}.  A positive $maxLength
+	 * bounds the result: data that decodes to more throws {@see \Prado\Exceptions\TIOException},
+	 * so data from an untrusted source cannot expand without limit.  An implementation
+	 * that decodes incrementally stops once the output passes the maximum.
 	 * @param string $data The encoded bytes.
+	 * @param int $maxLength The largest decoded length in bytes, or 0 or less for no limit.
+	 * @throws \Prado\Exceptions\TIOException When the decoded data is longer than $maxLength.
 	 * @return string The decoded bytes.
 	 */
-	public static function decompress(string $data): string;
+	public static function decompress(string $data, int $maxLength = 0): string;
 }

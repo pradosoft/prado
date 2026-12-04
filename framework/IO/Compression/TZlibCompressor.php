@@ -47,12 +47,14 @@ class TZlibCompressor extends TBuiltinCompressor
 	}
 
 	/**
-	 * Decompresses with gzuncompress.
+	 * Inflates the zlib stream, as gzuncompress does, ignoring any bytes after its end.
 	 * @param string $data The zlib bytes.
-	 * @return false|string The raw bytes, or false on failure.
+	 * @param int $maxLength The largest decompressed length in bytes, or 0 for no limit.
+	 * @throws \Prado\Exceptions\TIOException When the output passes $maxLength.
+	 * @return false|string The raw bytes, or false when the stream is corrupt or incomplete.
 	 */
-	protected static function decode(string $data): string|false
+	protected static function decode(string $data, int $maxLength): string|false
 	{
-		return @gzuncompress($data);
+		return static::inflate($data, ZLIB_ENCODING_DEFLATE, $maxLength);
 	}
 }

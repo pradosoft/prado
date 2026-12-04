@@ -39,6 +39,7 @@ TPage is the base class for all web pages in PRADO framework. It extends [TTempl
 - `EnableStateCompression` (bool): Whether page state should be compressed. Reads and writes the `Enabled` of `StateCompression` (4.4.0)
 - `StateCompression` ([TPageStateCompressionConfig](./TPageStateCompressionConfig.md), read-only): The page state compression settings: `Enabled`, `Method`, `Level`. A persister implementing `ICompressionConfigurable` holds them as `StatePersister.Compression`, which the three built-in persisters do; for any other persister, custom persisters written before 4.4.0 included, the page keeps them. `Method` defaults to `deflate`; `zstd`, `br` and `gzip` are available where the extension is. `setStatePersisterClass()` carries them to a replacement persister (4.4.0)
 - `EnableStateIGBinary` (bool): Whether validated page state uses the igbinary serializer when available
+- `MaxStateSize` (int): The largest page state restored, in bytes after decompression; default `DEFAULT_MAX_STATE_SIZE` (4 MiB), 0 for no limit. A larger state is rejected as corrupted (4.4.0)
 - `ClientSupportsJavaScript` (bool): Whether client supports JavaScript
 - `Focus` (string|[TControl](./TControl.md)): Control or element to be focused on page load (write-only); an invisible control is not focused
 - `CallbackClient` ([TCallbackClientScript](./ActiveControls/TCallbackClientScript.md)): Client-side commands for a callback response

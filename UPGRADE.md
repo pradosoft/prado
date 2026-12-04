@@ -123,6 +123,10 @@ Upgrading from v4.3.3
 - A page with `EnableStateValidation="false"` restores its state without objects; an object in the state becomes
   `__PHP_Incomplete_Class`. Such a page enables validation (the default) or uses a server-side persister such as
   `TSessionPageStatePersister`. igbinary serializes only validated state.
+- Issue #1497 - A page state larger than `TPage::MaxStateSize`, 4 MiB by default, measured after decompression, is
+  rejected as corrupted (HTTP 400). The posted state is decompressed before its HMAC is checked, so in 4.3 a small
+  posted state could expand until the request ran out of memory. A page with a larger state sets `MaxStateSize`
+  in the page directive or the `<pages>` configuration; 0 is no limit.
 - `TAuthManager::getUserKey()`, the session variable and auto-login cookie name, is an HMAC keyed by the
   security manager's `ValidationKey`; it was a SHA-1 of the application ID. Users are signed out once after the
   upgrade, and existing auto-login cookies are ignored. Keep `ValidationKey` stable across servers and deployments.

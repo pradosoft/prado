@@ -32,6 +32,10 @@ namespace Prado\IO\Compression;
  * - Concatenated streams, as written by parallel bzip2 tools → only the first stream decodes,
  *   and the data after it is ignored.
  *
+ * The extension has no incremental decoder, so a maximum length passed to
+ * {@see decompress()} is checked after the whole stream is decoded: it bounds the result,
+ * not the memory the decode takes.
+ *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
  */
@@ -66,11 +70,13 @@ class TBzip2Compressor extends TBuiltinCompressor
 
 	/**
 	 * Decompresses with bzdecompress.  An empty result from input other than the empty
-	 * stream is reported as {@see BZ_UNEXPECTED_EOF}.
+	 * stream is reported as {@see BZ_UNEXPECTED_EOF}.  {@see decompress()} checks the
+	 * maximum length after the call.
 	 * @param string $data The bzip2 bytes.
+	 * @param int $maxLength The largest decompressed length in bytes (checked by the caller).
 	 * @return int|string The raw bytes, or a bzip2 error number on failure.
 	 */
-	protected static function decode(string $data): string|int
+	protected static function decode(string $data, int $maxLength): string|int
 	{
 		$result = bzdecompress($data);
 		if ($result === '' && !preg_match(self::EMPTY_STREAM_PATTERN, $data)) {

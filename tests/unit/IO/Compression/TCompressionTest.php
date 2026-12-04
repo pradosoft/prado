@@ -61,6 +61,21 @@ class TCompressionTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	public function testDecompressPassesTheMaxLength()
+	{
+		$data = str_repeat('facade payload ', 500);
+		foreach (['gzip', 'deflate'] as $method) {
+			$packed = TCompression::compress($data, $method);
+			self::assertSame($data, TCompression::decompress($packed, $method, strlen($data)), "{$method} decodes data as long as the maximum.");
+			try {
+				TCompression::decompress($packed, $method, strlen($data) - 1);
+				self::fail("{$method} rejects data longer than the maximum.");
+			} catch (TIOException $e) {
+				self::assertSame('compression_output_too_large', $e->getErrorCode());
+			}
+		}
+	}
+
 	public function testCompressWithNullMethodUsesTheBest()
 	{
 		if (TCompression::getBestMethod() === null) {
