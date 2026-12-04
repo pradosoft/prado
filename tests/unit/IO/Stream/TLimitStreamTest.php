@@ -282,4 +282,29 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 		new TLimitStream($stalled, 4, 5);
 		self::assertSame(1, $reads, 'The skip stops at the first empty read.');
 	}
+
+	public function testSeekPastTheLargestInnerOffsetThrows()
+	{
+		$body = new TLimitStream(TStream::fromString('HEADER<payload>TRAILER'), 9, 6);
+		try {
+			$body->seek(PHP_INT_MAX);
+			self::fail('A target past PHP_INT_MAX in the inner stream must throw.');
+		} catch (\RuntimeException $e) {
+			self::assertStringContainsString('largest offset', $e->getMessage());
+		}
+		$body->seek(1);
+		$this->expectException(\RuntimeException::class);
+		$this->expectExceptionMessage('largest offset');
+		$body->seek(PHP_INT_MAX, SEEK_CUR);
+	}
+
+	public function testSeekToTheLargestOffsetThatFitsReachesTheInnerStream()
+	{
+		$inner = $this->createMock(\Psr\Http\Message\StreamInterface::class);
+		$inner->method('tell')->willReturn(6);
+		$inner->method('isSeekable')->willReturn(true);
+		$inner->expects(self::once())->method('seek')->with(PHP_INT_MAX, SEEK_SET);
+		$body = new TLimitStream($inner, null, 6);
+		$body->seek(PHP_INT_MAX - 6);
+	}
 }

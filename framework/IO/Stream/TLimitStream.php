@@ -203,7 +203,7 @@ class TLimitStream extends TStreamDecorator
 	 * @param int $offset The offset relative to the window.
 	 * @param int $whence SEEK_SET or SEEK_CUR.
 	 * @throws \RuntimeException When the whence is unknown, SEEK_END is used, or the target is
-	 *   before the window start.
+	 *   before the window start or past the largest offset of the inner stream.
 	 */
 	public function seek(int $offset, int $whence = SEEK_SET): void
 	{
@@ -214,12 +214,27 @@ class TLimitStream extends TStreamDecorator
 			throw new \RuntimeException('TLimitStream cannot seek with unknown whence ' . $whence);
 		}
 		if ($whence === SEEK_CUR) {
-			$offset += $this->tell();
+			$offset = $this->addOffset($offset, $this->tell());
 		}
 		if ($offset < 0) {
 			throw new \RuntimeException('TLimitStream cannot seek before the window start');
 		}
-		$this->getStream()->seek($this->getOffsetDirect() + $offset, SEEK_SET);
+		$this->getStream()->seek($this->addOffset($this->getOffsetDirect(), $offset), SEEK_SET);
+	}
+
+	/**
+	 * Returns $a + $b, or throws when the sum is past `PHP_INT_MAX`; $b is not negative.
+	 * @param int $a An offset.
+	 * @param int $b A non-negative distance.
+	 * @throws \RuntimeException When the sum is past the largest offset of the inner stream.
+	 * @return int The sum.
+	 */
+	private function addOffset(int $a, int $b): int
+	{
+		if ($a > PHP_INT_MAX - $b) {
+			throw new \RuntimeException('TLimitStream cannot seek past the largest offset of its inner stream');
+		}
+		return $a + $b;
 	}
 
 	/**

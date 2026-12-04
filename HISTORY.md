@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1708 - `TLimitStream::seek()` throws the documented `\RuntimeException` for a target past `PHP_INT_MAX` in the inner stream; the sum was a float and a `TypeError`. (belisoful)
 BUG: Issue #1497 - `TDeflateStream` and `TInflateStream` throw the documented `TIOException` for an encoding that is not a `ZLIB_ENCODING_*` constant; it was a `ValueError`. (belisoful)
 BUG: Issue #1497 - `TStream::removeFilter()`, `TStreamFilter::remove()` and `TStreamFilterHandle::remove()` return false for a filter whose final flush fails, which PHP keeps attached, and the filter stays tracked; the PHP warning threw `TPhpErrorException`. (belisoful)
 BUG: Issue #1710 - `TStreamHelper::readLine()` reads at most `$maxLength - 1` bytes, as `fgets()` does, and throws `InvalidArgumentException` for a maximum below 1; a maximum of 1 read one byte, and 0 read the whole line. (belisoful)
