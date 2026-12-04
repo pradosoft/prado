@@ -4,6 +4,7 @@ namespace Prado\Test\Unit\IO\Filter;
 
 use Prado\IO\TStream;
 use Prado\Test\Unit\Harness\IO\TTestFlushFailFilter;
+use Prado\Test\Unit\PradoUnit;
 use Prado\IO\Filter\TStreamFilterHandle;
 use Prado\IO\Filter\TStreamFilter;
 
@@ -127,6 +128,20 @@ class TStreamFilterHandleTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('uryyb', $s->getContents());
 		self::assertTrue($handle->remove());
 		self::assertFalse($handle->isActive());
+		self::assertFalse($handle->remove(), 'A second remove is a no-op.');
+		$s->close();
+	}
+
+	public function testOwnerStreamDirectAccessors()
+	{
+		$s = TStream::fromMemory();
+		$handle = new TStreamFilterHandle(null, 'prado.test.none');
+		self::assertNull(PradoUnit::invoke($handle, 'getOwnerStreamDirect'));
+		PradoUnit::invoke($handle, 'setOwnerStreamDirect', $s);
+		self::assertSame($s, PradoUnit::invoke($handle, 'getOwnerStreamDirect'));
+		self::assertSame($s, $handle->getStream());
+		PradoUnit::invoke($handle, 'setOwnerStreamDirect', null);
+		self::assertNull($handle->getStream());
 		$s->close();
 	}
 }

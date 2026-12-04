@@ -6,6 +6,7 @@ use Prado\Exceptions\TIOException;
 use Prado\IO\Stream\IStreamDecoratorPooling;
 use Prado\IO\Stream\TDeflateStream;
 use Prado\IO\Stream\TInflateStream;
+use Prado\IO\Stream\TFnStream;
 use Prado\IO\TStream;
 
 class TInflateStreamTest extends \PHPUnit\Framework\TestCase
@@ -155,5 +156,36 @@ class TInflateStreamTest extends \PHPUnit\Framework\TestCase
 
 		$this->expectException(\Error::class);
 		$s->getContents();   // unbound: reading throws
+	}
+
+	public function testWriteThrows()
+	{
+		$s = new TInflateStream(TStream::fromString(gzcompress('x')));
+		self::assertFalse($s->isWritable());
+		$this->expectException(\RuntimeException::class);
+		$s->write('x');
+	}
+
+	public function testAnInnerStreamAlreadyAtItsEndInflatesNothing()
+	{
+		$inner = new TFnStream([
+			'isReadable' => fn () => true,
+			'eof' => fn () => true,
+		]);
+		$s = new TInflateStream($inner, ZLIB_ENCODING_RAW);
+		self::assertSame('', $s->read(10));
+		self::assertTrue($s->eof());
+	}
+
+	public function testAStalledInnerStreamEndsTheInput()
+	{
+		$inner = new TFnStream([
+			'isReadable' => fn () => true,
+			'eof' => fn () => false,
+			'read' => fn (int $length) => '',
+		]);
+		$s = new TInflateStream($inner, ZLIB_ENCODING_RAW);
+		self::assertSame('', $s->read(10));
+		self::assertTrue($s->eof());
 	}
 }

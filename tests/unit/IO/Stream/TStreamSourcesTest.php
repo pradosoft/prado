@@ -52,7 +52,7 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 		$s->rewind();
 		self::assertSame([[0, SEEK_SET]], $seeks, 'rewind without its closure calls seek(0).');
 
-		self::expectException(\RuntimeException::class);
+		$this->expectException(\RuntimeException::class);
 		(new TFnStream([]))->rewind();   // neither rewind nor seek: the fallback throws
 	}
 
@@ -69,7 +69,7 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 		// A string callable is serializable, so a crafted payload could otherwise choose
 		// what runs when the stream is used.
 		$payload = serialize(new TFnStream(['read' => 'strtoupper']));
-		self::expectException(\LogicException::class);
+		$this->expectException(\LogicException::class);
 		unserialize($payload);
 	}
 
@@ -92,7 +92,7 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 	{
 		$b = new TBufferStream();
 		self::assertFalse($b->isSeekable());
-		self::expectException(\RuntimeException::class);
+		$this->expectException(\RuntimeException::class);
 		$b->seek(0);
 	}
 
@@ -120,7 +120,7 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 	public function testPumpStreamNotWritable()
 	{
 		$pump = new TPumpStream(fn () => '');
-		self::expectException(\RuntimeException::class);
+		$this->expectException(\RuntimeException::class);
 		$pump->write('x');
 	}
 
@@ -154,7 +154,7 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 		self::assertTrue($pump->eof());
 		self::assertNull($pump->getSize(), 'The declared size is gone once detached.');
 		self::assertSame('', (string) $pump, '__toString on a detached pump yields "" without throwing.');
-		self::expectException(\RuntimeException::class);
+		$this->expectException(\RuntimeException::class);
 		$pump->read(1);
 	}
 
@@ -210,7 +210,7 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 		self::assertTrue($all->eof());
 		self::assertNull($all->getSize(), 'A closed sequence has no size.');
 		self::assertSame('', (string) $all, '__toString on a closed sequence yields "" without throwing.');
-		self::expectException(\RuntimeException::class);
+		$this->expectException(\RuntimeException::class);
 		$all->read(1);
 	}
 
@@ -231,7 +231,7 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 	{
 		$unreadable = TStream::fromFile('php://output', 'w');
 		$a = new TAppendStream();
-		self::expectException(\InvalidArgumentException::class);
+		$this->expectException(\InvalidArgumentException::class);
 		$a->add($unreadable);
 	}
 
@@ -265,14 +265,14 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 	public function testLazyOpenRefusesUnserialization()
 	{
 		$payload = serialize(new TLazyOpenStream('rand'));   // a string callable is serializable
-		self::expectException(\LogicException::class);
+		$this->expectException(\LogicException::class);
 		unserialize($payload);
 	}
 
 	public function testPumpStreamRefusesUnserialization()
 	{
 		$payload = serialize(new TPumpStream('strtoupper'));   // a string callable is serializable
-		self::expectException(\LogicException::class);
+		$this->expectException(\LogicException::class);
 		unserialize($payload);
 	}
 
@@ -291,5 +291,188 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 		$lazy->seek(0);
 		self::assertSame('lazy data', $lazy->getContents());
 		self::assertSame(1, $opened);   // opened only once
+	}
+
+	// ---- TFnStream lifecycle and rewind ----
+
+	public function testFnStreamCloseAndDetachDelegate()
+	{
+		$calls = [];
+		$resource = fopen('php://memory', 'r');
+		$s = new TFnStream([
+			'close' => function () use (&$calls) {
+				$calls[] = 'close';
+			},
+			'detach' => function () use (&$calls, $resource) {
+				$calls[] = 'detach';
+				return $resource;
+			},
+		]);
+		$s->close();
+		self::assertSame($resource, $s->detach());
+		self::assertSame(['close', 'detach'], $calls);
+		fclose($resource);
+		$bare = new TFnStream([]);
+		$bare->close();
+		self::assertNull($bare->detach(), 'Without closures, close is a no-op and detach returns null.');
+	}
+
+	public function testFnStreamRewindUsesItsClosure()
+	{
+		$calls = [];
+		$s = new TFnStream([
+			'rewind' => function () use (&$calls) {
+				$calls[] = 'rewind';
+			},
+			'seek' => function () use (&$calls) {
+				$calls[] = 'seek';
+			},
+		]);
+		$s->rewind();
+		self::assertSame(['rewind'], $calls, 'The rewind closure runs instead of seek(0).');
+	}
+
+	// ---- TPumpStream unsupported operations ----
+
+	public function testPumpStreamUnsupportedOperations()
+	{
+		$pump = new TPumpStream(fn () => '');
+		self::assertFalse($pump->isWritable());
+		self::assertFalse($pump->isSeekable());
+		self::assertSame([], $pump->getMetadata());
+		self::assertNull($pump->getMetadata('uri'));
+		foreach (['seek' => fn () => $pump->seek(0), 'rewind' => fn () => $pump->rewind()] as $method => $call) {
+			try {
+				$call();
+				self::fail("{$method} throws on a pump stream.");
+			} catch (\RuntimeException $e) {
+				self::assertStringContainsString('TPumpStream', $e->getMessage());
+			}
+		}
+	}
+
+	public function testPumpStreamGetContentsOfADetachedStreamThrows()
+	{
+		$pump = new TPumpStream(fn () => 'x');
+		$pump->detach();
+		$this->expectException(\RuntimeException::class);
+		$pump->getContents();
+	}
+
+	public function testPumpStreamTreatsNullAndFalseAsTheEnd()
+	{
+		foreach ([null, false] as $end) {
+			$parts = ['ab', $end, 'never'];
+			$pump = new TPumpStream(function () use (&$parts) {
+				return array_shift($parts);
+			});
+			self::assertSame('ab', $pump->getContents());
+			self::assertTrue($pump->eof());
+		}
+	}
+
+	// ---- TAppendStream accessors and limits ----
+
+	public function testAppendStreamAccessorsAndUnsupportedOperations()
+	{
+		$a = TStream::fromString('abc');
+		$b = TStream::fromString('de');
+		$all = new TAppendStream([$a, $b]);
+		self::assertSame([$a, $b], $all->getStreams());
+		self::assertTrue($all->isSeekable());
+		self::assertFalse($all->isWritable());
+		self::assertSame([], $all->getMetadata());
+		self::assertNull($all->getMetadata('uri'));
+		self::assertSame('ab', $all->read(2));
+		self::assertSame(2, $all->tell());
+		self::assertFalse($all->eof(), 'The first of two parts is not the end.');
+		try {
+			$all->write('x');
+			self::fail('An append stream is not writable.');
+		} catch (\RuntimeException $e) {
+			self::assertStringContainsString('write', $e->getMessage());
+		}
+		foreach ([[1, SEEK_SET], [0, SEEK_CUR], [0, SEEK_END]] as [$offset, $whence]) {
+			try {
+				$all->seek($offset, $whence);
+				self::fail('Only a seek to the start is supported.');
+			} catch (\RuntimeException $e) {
+				self::assertSame(2, $all->tell(), 'The position is unchanged.');
+			}
+		}
+	}
+
+	public function testAppendStreamWithANonSeekablePart()
+	{
+		$all = new TAppendStream([TStream::fromString('ab'), new TPumpStream(fn () => '')]);
+		self::assertFalse($all->isSeekable());
+		self::assertNull($all->getSize(), 'A part of unknown size makes the total unknown.');
+		self::assertSame('ab', (string) $all, '__toString reads from the current position without rewinding.');
+		$this->expectException(\RuntimeException::class);
+		$all->rewind();
+	}
+
+	public function testAppendStreamEmptyAndZeroLengthReads()
+	{
+		$empty = new TAppendStream();
+		self::assertSame([], $empty->getStreams());
+		self::assertTrue($empty->eof());
+		self::assertSame(0, $empty->getSize());
+		self::assertSame('', $empty->read(4));
+		self::assertSame('', $empty->getContents());
+		$all = new TAppendStream([TStream::fromString(''), TStream::fromString('xy')]);
+		self::assertSame('', $all->read(0));
+		self::assertSame('xy', $all->read(4), 'An empty part is skipped.');
+	}
+
+	public function testAppendStreamDetachEndsTheSequence()
+	{
+		$a = TStream::fromString('abc');
+		$all = new TAppendStream([$a]);
+		self::assertNull($all->detach());
+		self::assertNull($a->detach(), 'The part was detached.');
+		self::assertFalse($all->isReadable());
+		self::assertSame([], $all->getStreams());
+		self::assertSame(0, $all->tell());
+		$this->expectException(\RuntimeException::class);
+		$all->getContents();
+	}
+
+	// ---- TLazyOpenStream after opening ----
+
+	public function testLazyOpenCloseAndDetachAfterUse()
+	{
+		$inner = TStream::fromString('opened');
+		$lazy = new TLazyOpenStream(fn () => $inner);
+		self::assertSame('op', $lazy->read(2));
+		$resource = $lazy->detach();
+		self::assertIsResource($resource, 'Detaching an opened stream returns the inner resource.');
+		fclose($resource);
+
+		$closing = TStream::fromString('opened');
+		$lazy = new TLazyOpenStream(fn () => $closing);
+		$lazy->read(1);
+		$lazy->close();
+		self::assertFalse($closing->isReadable(), 'Closing an opened stream closes the inner stream.');
+	}
+
+	public function testAppendStreamOfEmptyOrUnsizedSingleParts()
+	{
+		$all = new TAppendStream([TStream::fromString('')]);
+		self::assertSame('', $all->read(5), 'The only part is empty.');
+		self::assertTrue($all->eof());
+		self::assertNull((new TAppendStream([new TPumpStream(fn () => '')]))->getSize());
+		$empty = new TAppendStream();
+		$empty->rewind();
+		self::assertSame(0, $empty->tell());
+		$empty->close();
+		self::assertNull((new TAppendStream())->detach());
+	}
+
+	public function testPumpStreamGetContentsAtTheEnd()
+	{
+		$pump = new TPumpStream(fn () => '');
+		$pump->read(1);
+		self::assertSame('', $pump->getContents());
 	}
 }

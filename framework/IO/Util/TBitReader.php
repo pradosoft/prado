@@ -90,8 +90,9 @@ class TBitReader extends TBaseBitStream
 	public function readBits(int $numBits, int $format = TBitFieldFormat::Unsigned): false|int|float
 	{
 		if ($numBits < 0 || $numBits > PHP_INT_SIZE * 8) {
-			if (PHP_INT_SIZE === 4 && $numBits > 32 && $numBits <= 64) {
-				throw new TInvalidDataValueException('bitreader_64bit_php_required', $numBits);
+			// Only a 32-bit build rejects a 33- to 64-bit field here.
+			if (PHP_INT_SIZE === 4 && $numBits > 32 && $numBits <= 64) { // @codeCoverageIgnore
+				throw new TInvalidDataValueException('bitreader_64bit_php_required', $numBits); // @codeCoverageIgnore
 			}
 			throw new TInvalidDataValueException('bitreader_invalid_bits', $numBits);
 		}
@@ -189,7 +190,8 @@ class TBitReader extends TBaseBitStream
 			1 => ord($chunk),
 			2 => unpack('n', $chunk)[1],
 			3 => unpack('N', "\x00" . $chunk)[1],
-			4 => PHP_INT_SIZE === 8 ? unpack('N', $chunk)[1] : ((($p = unpack('n2', $chunk))[1] << 16) | $p[2]),
+			// A 32-bit build packs the 4-byte chunk from two 16-bit halves.
+			4 => PHP_INT_SIZE === 8 ? unpack('N', $chunk)[1] : ((($p = unpack('n2', $chunk))[1] << 16) | $p[2]), // @codeCoverageIgnore
 			5 => unpack('J', "\x00\x00\x00" . $chunk)[1],
 			6 => unpack('J', "\x00\x00" . $chunk)[1],
 			7 => unpack('J', "\x00" . $chunk)[1],

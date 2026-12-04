@@ -5,6 +5,7 @@ namespace Prado\Test\Unit\IO\Util;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\IO\TByteOrder;
 use Prado\IO\TStream;
+use Prado\Util\Helpers\TBitHelper;
 use Prado\IO\Util\TBitReader;
 use Prado\IO\Util\TBitFieldFormat;
 use Prado\IO\Util\TBitWriter;
@@ -105,7 +106,7 @@ class TBitWriterTest extends \PHPUnit\Framework\TestCase
 	public function testInvalidBitsThrows()
 	{
 		$w = new TBitWriter(TStream::fromMemory());
-		self::expectException(TInvalidDataValueException::class);
+		$this->expectException(TInvalidDataValueException::class);
 		$w->writeBits(0, PHP_INT_SIZE * 8 + 1);
 	}
 
@@ -256,7 +257,7 @@ class TBitWriterTest extends \PHPUnit\Framework\TestCase
 		if (PHP_INT_SIZE >= 8) {
 			self::markTestSkipped('Requires a 32-bit PHP build (where 33-64 bit fields are rejected).');
 		}
-		self::expectException(TInvalidDataValueException::class);
+		$this->expectException(TInvalidDataValueException::class);
 		(new TBitWriter(TStream::fromMemory()))->writeBits(0, 40);
 	}
 
@@ -318,7 +319,7 @@ class TBitWriterTest extends \PHPUnit\Framework\TestCase
 	public function testFloatInvalidWidthThrows()
 	{
 		$w = new TBitWriter(TStream::fromMemory());
-		self::expectException(TInvalidDataValueException::class);
+		$this->expectException(TInvalidDataValueException::class);
 		$w->writeBits(1.0, 12, TBitFieldFormat::Float);
 	}
 
@@ -361,5 +362,71 @@ class TBitWriterTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(3, $w->getCurrentBitIndex());
 		$w->writeBits(0, 13);
 		self::assertSame(16, $w->getCurrentBitIndex());
+	}
+
+	public function testGetStreamReturnsTheTarget()
+	{
+		$s = TStream::fromMemory();
+		self::assertSame($s, (new TBitWriter($s))->getStream());
+	}
+
+	public function testLSBFirstUnalignedWholeBytesAndFlush()
+	{
+		$s = TStream::fromMemory();
+		$w = new TBitWriter($s);
+		$w->setLSBFirst(true);
+		$w->writeBits(0b1010, 4);
+		$w->writeBits(0xF0, 8);          // completes a byte off the fast path
+		self::assertSame(chr(TBitHelper::mirrorByte(0xAF)), $this->dump($s), 'The completed byte is mirrored.');
+		$s->seek(0, SEEK_END);
+		self::assertSame(1, $w->flush());
+		self::assertSame(chr(TBitHelper::mirrorByte(0xAF)) . chr(TBitHelper::mirrorByte(0x00)), $this->dump($s), 'The flushed byte is mirrored.');
+		$s2 = TStream::fromMemory();
+		$w2 = new TBitWriter($s2);
+		$w2->setLSBFirst(true);
+		$w2->writeBits(0b101, 3);
+		$w2->flush();
+		self::assertSame(chr(TBitHelper::mirrorByte(0b10100000)), $this->dump($s2));
+	}
+
+	public function testLittleEndian64BitField()
+	{
+		if (PHP_INT_SIZE < 8) {
+			self::markTestSkipped('64-bit integers require a 64-bit PHP build.');
+		}
+		$s = TStream::fromMemory();
+		$w = new TBitWriter($s);
+		$w->setByteOrder(TByteOrder::LittleEndian);
+		$w->writeBits(0x0807060504030201, 64);
+		self::assertSame("\x01\x02\x03\x04\x05\x06\x07\x08", $this->dump($s));
+	}
+
+	public function testFloatConvertScalesEveryWidth()
+	{
+		$one = [
+			8 => chr(TBitHelper::floatToFp8Range(1.0)),
+			16 => "\x3C\x00",
+			32 => pack('G', 1.0),
+			64 => pack('E', 1.0),
+		];
+		foreach ($one as $bits => $bytes) {
+			if ($bits === 64 && PHP_INT_SIZE < 8) {
+				continue;
+			}
+			$s = TStream::fromMemory();
+			$w = new TBitWriter($s);
+			$w->setByteOrder(TByteOrder::BigEndian);
+			$w->setFloatConvert(true);
+			$w->writeBits((float) (2 ** $bits - 1), $bits, TBitFieldFormat::Float);
+			self::assertSame($bytes, $this->dump($s), "The {$bits}-bit field maximum scales to 1.0.");
+		}
+	}
+
+	public function testFloatConvertWithAnInvalidWidthThrows()
+	{
+		$w = new TBitWriter(TStream::fromMemory());
+		$w->setFloatConvert(true);
+		$this->expectException(TInvalidDataValueException::class);
+		$w->writeBits(1.0, 12, TBitFieldFormat::Float);
 	}
 }

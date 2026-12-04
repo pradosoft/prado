@@ -77,7 +77,8 @@ abstract class TStreamFilter extends \php_user_filter
 			throw new TIOException('streamfilter_already_registered', $name);
 		}
 		if (!stream_filter_register($name, static::class)) {
-			throw new TIOException('streamfilter_registration_failed', $name, static::class);
+			// stream_filter_register() fails only for a name stream_get_filters() lists, which the check above rejects.
+			throw new TIOException('streamfilter_registration_failed', $name, static::class); // @codeCoverageIgnore
 		}
 	}
 

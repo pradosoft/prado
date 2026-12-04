@@ -6,6 +6,7 @@ use Prado\Exceptions\TIOException;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\IO\Stream\TReservedSpaceMode;
 use Prado\IO\Stream\TReservedSpaceStream;
+use Prado\IO\Stream\TFnStream;
 use Prado\IO\TStream;
 
 class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
@@ -32,7 +33,7 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 
 	public function testInvalidSpaceThrows()
 	{
-		self::expectException(TInvalidDataValueException::class);
+		$this->expectException(TInvalidDataValueException::class);
 		new TReservedSpaceStream(TStream::fromString('....'), [[1, 0]]);   // non-positive length
 	}
 
@@ -79,7 +80,7 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 	public function testFailReadOverlappingThrows()
 	{
 		$s = $this->reserved('ABCDEFGH####IJKL', [[8, 4]], TReservedSpaceMode::Fail);
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		$s->read(100);
 	}
 
@@ -92,7 +93,7 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 	public function testFailWriteOverlappingThrows()
 	{
 		$s = $this->reserved(str_repeat('.', 20), [[8, 4]], TReservedSpaceMode::Fail);
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		$s->write(str_repeat('A', 12));
 	}
 
@@ -107,7 +108,7 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 	public function testSetModeRejectsAnUnknownMode()
 	{
 		$s = new TReservedSpaceStream(TStream::fromString('....'));
-		self::expectException(TInvalidDataValueException::class);
+		$this->expectException(TInvalidDataValueException::class);
 		$s->setMode('bogus');
 	}
 
@@ -123,7 +124,7 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 	{
 		$s = $this->reserved('ABCDEFGH####IJKL', [[8, 4]], TReservedSpaceMode::Fail);
 		$s->seek(9);
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		$s->read(1);
 	}
 
@@ -156,7 +157,7 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 	public function testGetContentsAcrossAReservedSpaceInFailMode()
 	{
 		$s = $this->reserved('0123456789ABCDEFGHIJ', [[8, 4]], TReservedSpaceMode::Fail);
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		$s->getContents();
 	}
 
@@ -217,5 +218,50 @@ class TReservedSpaceStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('01234567CDEFIJ', $buffer, 'The reader collects every free byte.');
 		self::assertTrue($s->eof());
 		self::assertLessThan(25, $passes);
+	}
+
+	public function testFailWriteFromInsideAReservedSpaceThrows()
+	{
+		$s = $this->reserved(str_repeat('.', 20), [[8, 4]], TReservedSpaceMode::Fail);
+		$s->seek(9);
+		try {
+			$s->write('A');
+			self::fail('A write at a reserved byte fails.');
+		} catch (TIOException $e) {
+			self::assertSame('reservedspace_access_denied', $e->getErrorCode());
+		}
+	}
+
+	public function testWritesThatReachNoReservedSpace()
+	{
+		foreach ([TReservedSpaceMode::Clip, TReservedSpaceMode::Fail] as $mode) {
+			$s = $this->reserved(str_repeat('.', 20), [[8, 4]], $mode);
+			self::assertSame(4, $s->write('AAAA'), "A {$mode} write before the space is whole.");
+			$s->seek(12);
+			self::assertSame(4, $s->write('BBBB'), "A {$mode} write after the last space is whole.");
+			self::assertSame('AAAA........BBBB....', (string) $s->getStream());
+		}
+	}
+
+	public function testFailReadOverAnInnerStreamOfUnknownSize()
+	{
+		$pos = 0;
+		$data = 'ABCDEFGH####IJKL';
+		$inner = new TFnStream([
+			'isReadable' => fn () => true,
+			'getSize' => fn () => null,
+			'tell' => function () use (&$pos) {
+				return $pos;
+			},
+			'read' => function (int $length) use (&$pos, $data) {
+				$chunk = substr($data, $pos, $length);
+				$pos += strlen($chunk);
+				return $chunk;
+			},
+		]);
+		$s = new TReservedSpaceStream($inner, [[8, 4]], TReservedSpaceMode::Fail);
+		self::assertSame('ABCD', $s->read(4), 'A read short of the space succeeds.');
+		$this->expectException(TIOException::class);
+		$s->read(100);   // without a size, the whole requested length counts toward the overlap
 	}
 }
