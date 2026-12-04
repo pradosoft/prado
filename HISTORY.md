@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1497 - `TCurlHttpHandler`, `TCurlMultiHttpHandler`, and `TStreamHttpHandler` throw `THttpNetworkException` for a request body stream that fails to read, as `TSocketHttpHandler` does; the stream's `\RuntimeException` left the PSR-18 client. (belisoful)
 BUG: Issue #1497 - `TStreamHttpHandler` throws the `httpclient_timeout` exception for a response that does not arrive within `timeout`; it threw a transport error that did not say the request timed out. (belisoful)
 BUG: Issue #1497 - `THttpClient::setVerify()` turns TLS verification on for `on`, `yes`, and `1`; `TPropertyValue::ensureBoolean()` read `on` and `yes` as false, so they turned verification off. (belisoful)
 BUG: Issue #1497 - `TMessage`, `TRequest`, and `TResponse` refuse a header name, method, or protocol version with a trailing line feed and a reason phrase with a control character; HTTP handlers drop such a reason phrase from a response. (belisoful)

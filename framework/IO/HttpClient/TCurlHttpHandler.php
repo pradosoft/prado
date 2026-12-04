@@ -189,13 +189,15 @@ class TCurlHttpHandler extends THttpHandler
 		} elseif (!$request->hasHeader('Transfer-Encoding')) {
 			$headers[] = 'Transfer-Encoding: chunked';
 		}
-		curl_setopt($ch, CURLOPT_READFUNCTION, static function ($ch, $fd, int $length) use ($body, $transfer): string {
+		curl_setopt($ch, CURLOPT_READFUNCTION, function ($ch, $fd, int $length) use ($body, $transfer): string {
 			try {
 				return $body->eof() ? '' : $body->read($length);
+			} catch (\RuntimeException $e) {
+				$transfer->setError($this->createBodyReadException($transfer->getRequest(), $e));
 			} catch (\Throwable $e) {
 				$transfer->setError($e);
-				return '';
 			}
+			return '';
 		});
 	}
 

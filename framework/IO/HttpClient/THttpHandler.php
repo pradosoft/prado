@@ -129,15 +129,31 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 	/**
 	 * Reads the whole body of a request, from the start when the body is seekable.
 	 * @param RequestInterface $request The request.
+	 * @throws THttpNetworkException When the body stream fails to read.
 	 * @return string The body.
 	 */
 	protected function getBodyContents(RequestInterface $request): string
 	{
 		$body = $request->getBody();
-		if ($body->isSeekable()) {
-			$body->rewind();
+		try {
+			if ($body->isSeekable()) {
+				$body->rewind();
+			}
+			return $body->getContents();
+		} catch (\RuntimeException $e) {
+			throw $this->createBodyReadException($request, $e);
 		}
-		return $body->getContents();
+	}
+
+	/**
+	 * Returns the exception of a request body stream that fails to read.
+	 * @param RequestInterface $request The request.
+	 * @param \RuntimeException $e The failure of the body stream.
+	 * @return THttpNetworkException The exception, with the failure as its previous one.
+	 */
+	protected function createBodyReadException(RequestInterface $request, \RuntimeException $e): THttpNetworkException
+	{
+		return new THttpNetworkException($request, 'httpclient_transport_error', 0, $e->getMessage(), $e);
 	}
 
 	/**
