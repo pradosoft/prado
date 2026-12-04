@@ -310,6 +310,38 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		$this->send('GET', '/slow?delay=2', [], null, [THttpClientOption::TIMEOUT => 0.3]);
 	}
 
+	public function testStalledBodyThrowsTheTimeout(): void
+	{
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', '/');
+		$this->expectExceptionMessage('timed out after 0.3 seconds');
+		$this->send('GET', '/stall?delay=1', [], null, [THttpClientOption::TIMEOUT => 0.3]);
+	}
+
+	public function testConnectionClosedAfterTheBody(): void
+	{
+		self::assertSame('x', (string) $this->send('GET', '/late-close?delay=0.2', [], null, [THttpClientOption::TIMEOUT => 5.0])->getBody());
+	}
+
+	public function testStatusOutsideTheRangeIsAnInvalidResponse(): void
+	{
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', '/status/999');
+	}
+
+	public function testHttp10RequestIsSentAs10(): void
+	{
+		$request = new TRequest('GET', self::url('/echo'), [], null, '1.0');
+		self::assertSame('HTTP/1.0', $this->echoed($this->createHandler()->handle($request))['protocol']);
+	}
+
+	public function testVerifyOptionsLeaveHttpUnchanged(): void
+	{
+		self::assertSame('hello', (string) $this->send('GET', '/', [], null, [THttpClientOption::VERIFY => __FILE__])->getBody());
+		self::assertSame('hello', (string) $this->send('GET', '/', [], null, [THttpClientOption::VERIFY => __DIR__])->getBody());
+		self::assertSame('hello', (string) $this->send('GET', '/', [], null, [THttpClientOption::VERIFY => false])->getBody());
+	}
+
 	public function testBodyShorterThanItsLengthThrowsNetworkException(): void
 	{
 		$this->expectException(THttpNetworkException::class);

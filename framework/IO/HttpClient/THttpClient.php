@@ -340,17 +340,17 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 		if ($deferSink) {
 			$options[THttpClientOption::SINK] = null;
 		}
-		while (true) {
+		do {
 			$response = $handler->handle($request, $options);
 			$next = $options[THttpClientOption::ALLOW_REDIRECTS] ? $this->createRedirectRequest($request, $response) : null;
-			if ($next === null) {
-				return $deferSink ? $this->copyBodyToSink($response, $sink) : $response;
+			if ($next !== null) {
+				if (++$redirects > $max) {
+					throw new THttpRequestException($request, 'httpclient_too_many_redirects', $max, (string) $request->getUri());
+				}
+				$request = $next;
 			}
-			if (++$redirects > $max) {
-				throw new THttpRequestException($request, 'httpclient_too_many_redirects', $max, (string) $request->getUri());
-			}
-			$request = $next;
-		}
+		} while ($next !== null);
+		return $deferSink ? $this->copyBodyToSink($response, $sink) : $response;
 	}
 
 	/**
@@ -475,11 +475,7 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 				$output[] = '';
 			}
 		}
-		$result = implode('/', $output);
-		if ($path[0] === '/' && ($result === '' || $result[0] !== '/')) {
-			$result = '/' . $result;
-		}
-		return $result;
+		return implode('/', $output);
 	}
 
 	//

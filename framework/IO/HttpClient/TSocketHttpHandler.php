@@ -101,9 +101,7 @@ class TSocketHttpHandler extends THttpHandler implements IAsyncHttpHandler
 			$this->writeRequest($stream, $request, $options, $deadline);
 			return $this->readResponse($stream, $request, $options, $sink, $deadline);
 		} catch (TCancelledException $e) {
-			if ($token !== null && $token->isCancelled()) {
-				throw $token->getReason() ?? $e;
-			}
+			$token?->throwIfCancelled();
 			throw $this->createTimeoutException($request, $timeout);
 		} catch (\RuntimeException $e) {
 			throw new THttpNetworkException($request, 'httpclient_transport_error', 0, $e->getMessage(), $e);
@@ -353,22 +351,21 @@ class TSocketHttpHandler extends THttpHandler implements IAsyncHttpHandler
 	 */
 	protected function readChunked(TAsyncStream $stream, RequestInterface $request, string &$buffer, callable $emit, TCancellationToken $deadline): void
 	{
-		while (true) {
+		do {
 			$line = $this->readLine($stream, $request, $buffer, $deadline);
 			$size = trim(explode(';', $line, 2)[0]);
 			if ($size === '' || !ctype_xdigit($size) || strlen($size) > 15) {
 				throw new THttpNetworkException($request, 'httpclient_invalid_response', $this->getTargetUri($request), 'invalid chunk size');
 			}
 			$length = (int) hexdec($size);
-			if ($length === 0) {
-				while ($this->readLine($stream, $request, $buffer, $deadline) !== '') {
+			if ($length > 0) {
+				$this->readLength($stream, $request, $buffer, $length, $emit, $deadline);
+				if ($this->readLine($stream, $request, $buffer, $deadline) !== '') {
+					throw new THttpNetworkException($request, 'httpclient_invalid_response', $this->getTargetUri($request), 'a chunk is longer than its size');
 				}
-				return;
 			}
-			$this->readLength($stream, $request, $buffer, $length, $emit, $deadline);
-			if ($this->readLine($stream, $request, $buffer, $deadline) !== '') {
-				throw new THttpNetworkException($request, 'httpclient_invalid_response', $this->getTargetUri($request), 'a chunk is longer than its size');
-			}
+		} while ($length > 0);
+		while ($this->readLine($stream, $request, $buffer, $deadline) !== '') {
 		}
 	}
 

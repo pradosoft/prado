@@ -731,4 +731,23 @@ class TRestClientTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('https://api.example.test/users/5?notify=1', $call['url']);
 		$this->assertSame('{"name":"Z"}', $call['body']);
 	}
+
+	public function testEmptyHeaderNameIsRejected(): void
+	{
+		$this->expectException(TInvalidDataValueException::class);
+		$this->client->exposeMergeHeaders(['' => 'value']);
+	}
+
+	public function testSetDefaultHeadersAcceptsAnEmptyMap(): void
+	{
+		$this->client->setDefaultHeaders(['Accept' => 'application/json']);
+		$this->client->setDefaultHeaders([]);
+		$this->assertSame([], $this->client->getDefaultHeaders());
+	}
+
+	public function testInformationalResponseThrows(): void
+	{
+		$this->expectException(THttpResponseException::class);
+		$this->client->exposeHandleResponse(new TResponse(101));
+	}
 }
