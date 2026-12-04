@@ -112,7 +112,7 @@ class TRevoltEventLoopTest extends EventLoopConformanceTestCase
 
 	public function testOnReadableWatchesARawResource(): void
 	{
-		[$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+		[$a, $b] = stream_socket_pair(PHP_OS_FAMILY === 'Windows' ? STREAM_PF_INET : STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
 		$seen = null;
 		$this->loop->onReadable($a, function (string $id, $stream) use (&$seen) {
 			$seen = $stream;

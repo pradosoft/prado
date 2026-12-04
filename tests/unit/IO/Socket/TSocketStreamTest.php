@@ -219,6 +219,9 @@ class TSocketStreamTest extends \PHPUnit\Framework\TestCase
 
 	public function testAPairHasNoAddresses()
 	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			$this->markTestSkipped('Windows has no Unix socket pairs; its pairs are bound to loopback addresses.');
+		}
 		[$a, $b] = TSocketStream::pair();
 		self::assertNull($a->getLocalAddress(), 'An unnamed socket has no local address.');
 		self::assertNull($a->getRemoteAddress());
@@ -283,6 +286,9 @@ class TSocketStreamTest extends \PHPUnit\Framework\TestCase
 
 	public function testShutdownOfAnUnconnectedSocketFails()
 	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			$this->markTestSkipped('Winsock shuts down an unconnected datagram socket without an error.');
+		}
 		$socket = TSocketStream::bind('udp://127.0.0.1:0');
 		$raised = false;
 		$socket->attachEventHandler('onShutdown', function () use (&$raised) {

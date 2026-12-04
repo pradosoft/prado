@@ -460,7 +460,7 @@ class TSocketReactorTest extends \PHPUnit\Framework\TestCase
 
 	public function testARawStreamIsPrunedOnceClosed()
 	{
-		[$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+		[$a, $b] = stream_socket_pair(PHP_OS_FAMILY === 'Windows' ? STREAM_PF_INET : STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
 		$reactor = new TSocketReactor();
 		$id = $reactor->onReadable($a, fn () => null);
 		fclose($a);

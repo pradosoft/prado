@@ -238,6 +238,9 @@ class TSocketServerTest extends \PHPUnit\Framework\TestCase
 
 	public function testLocalAddressOfAnUnnamedSocketIsNull()
 	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			$this->markTestSkipped('Windows has no Unix socket pairs; its pairs are bound to loopback addresses.');
+		}
 		[$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
 		$server = new TSocketServer();
 		$server->attachResource($a);

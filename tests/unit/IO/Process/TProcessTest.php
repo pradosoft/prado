@@ -493,7 +493,7 @@ class TProcessTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('8', $q->getStdout()->getContents(), 'Given descriptors are used in place of the defaults.');
 		$q->close();
 
-		$noPipes = [0 => false, 1 => ['file', '/dev/null', 'w'], 2 => false];
+		$noPipes = [0 => false, 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => false];
 		$r = TProcess::open(escapeshellarg(PHP_BINARY) . ' -r "exit(0);"', $noPipes);
 		self::assertSame(0, count($r), 'A process opened without pipes has none.');
 		self::assertSame(0, $r->wait());
