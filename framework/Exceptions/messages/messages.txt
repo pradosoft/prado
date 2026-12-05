@@ -103,6 +103,7 @@ securitymanager_cookievalidationkey_invalid	= TSecurityManager.CookieValidationK
 securitymanager_encryptionkey_invalid	= TSecurityManager.EncryptionKey must not be empty.
 securitymanager_crypt_algorithm_invalid		= TSecurityManager.CryptAlgorithm must be a cipher supported by the openssl PHP extension.
 securitymanager_hash_algorithm_invalid		= TSecurityManager hash algorithm must be an algorithm supported by the PHP hash extension.
+securitymanager_encryption_version_invalid	= TSecurityManager.EncryptionVersion must be 1 or 2.
 securitymanager_openssl_required			= TSecurityManager encryption requires the openssl PHP extension.
 
 uri_format_invalid						= ''{0}'' is not a valid URI.

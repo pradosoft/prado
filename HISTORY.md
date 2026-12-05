@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+ENH: `TSecurityManager::encrypt()` uses the full key length of its cipher. `EncryptionVersion` `2`, the default, derives the cipher key and the HMAC key with HKDF-SHA512 and always authenticates; the 4.3 format gave `aes-256-cbc` a 128 bit key. `decrypt()` reads both formats, and generated keys hold 256 bits. See UPGRADE.md. (belisoful)
 BUG: `TSecurityManager` and `TCaptcha` key generation throws `\Random\RandomException` on a system without a source of randomness; it fell back to a predictable `sha1(uniqid(mt_rand()))` key. (belisoful)
 BUG: Issue #1711 - `TReservedSpaceStream` and `TFreeSpaceStream` throw `TInvalidDataValueException` for a reserved space that is not a pair of integers or decimal-digit strings, or that ends past `PHP_INT_MAX`; such a space was accepted with a length of 0 or a float end, or failed with a warning, a deprecation, or a `TypeError`. (belisoful)
 BUG: Issue #1712 - `TFreeSpaceStream::seek()` throws `\RuntimeException` for a target whose physical offset is past `PHP_INT_MAX`; the sum was a float and a `TypeError`. (belisoful)

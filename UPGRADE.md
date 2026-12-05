@@ -117,6 +117,16 @@ Upgrading from v4.3.3
   unauthenticated, which let altered or stripped ciphertext decrypt. An application keeping data it encrypted with
   4.3, or sharing encrypted data with Prado versions before 4.3.3, sets `UseEncryptionHmac="false"`; it can re-encrypt
   the data and turn the property on later, since `decrypt()` honors a valid HMAC with either setting.
+- `TSecurityManager::encrypt()` writes the `EncryptionVersion="2"` format: a version byte, an HMAC, the IV, and raw
+  ciphertext, with the cipher key and the HMAC key derived by HKDF. The 4.3 format passed OpenSSL a hexadecimal digest,
+  so an `aes-256-cbc` key held 128 bits; the derived key holds the full 256. `decrypt()` reads both formats, so data
+  encrypted before the upgrade still decrypts, subject to `UseEncryptionHmac` and `EncryptionKeyAlgorithm` above. Prado
+  4.3 cannot read the new format: set `EncryptionVersion="1"` while 4.3 nodes share encrypted data with 4.4 nodes. Code
+  that parses `encrypt()` output reads the new layout.
+- `TSecurityManager` generates 64 hexadecimal character keys, which hold 256 bits. A key a 4.3 application generated
+  stays in its global state with 128 bits. To replace it, set `ValidationKey` and `EncryptionKey` to 64 random
+  hexadecimal characters each, such as the output of `bin2hex(random_bytes(32))`; signed and encrypted data from the
+  old keys is then rejected. A short or guessable configured key limits the derived keys to its own strength.
 - `TDbParameterModule` binds `AutoLoadValue` and `AutoLoadValueFalse` as parameters. A value quoted as an SQL literal,
   such as `'yes'`, is bound without its quotes; an SQL expression is no longer evaluated. `TableName`, `KeyField`,
   `ValueField`, and `AutoLoadField` must be SQL identifiers.
