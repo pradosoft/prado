@@ -38,9 +38,11 @@ Authentication, authorization, user management, and role-based access control (R
 
 ### Cryptography
 
-- **`TSecurityManager`** — Hash computation (`computeHash()`), encryption/decryption (`encrypt()` / `decrypt()`), HMAC token generation and validation. Used by `TPage` for page-state signing.
+- **`TSecurityManager`** — HMAC signing (`hashData()` / `validateData()`), encryption with HKDF derived keys (`encrypt()` / `decrypt()`, `EncryptionVersion`), key generation, and the CSP nonce. Used by `TPage` for page-state signing.
 
 - **`TUserManagerPasswordMode`** — Enum: `Clear`, `MD5`, `SHA1`.
+
+- [Cryptography inventory](./CRYPTOGRAPHY.md) — every primitive the framework uses, its key source and setting, the TLS clients, and the steps to 256 bit strength.
 
 ## Subdirectory: [Permissions/](Permissions/INDEX.md)
 
