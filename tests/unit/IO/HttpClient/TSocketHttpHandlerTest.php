@@ -199,10 +199,10 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 	 * request head it read.
 	 * @return array{0: int, 1: \Prado\IO\Async\TFuture, 2: TSocketServer}
 	 */
-	private function startTlsServer(string $pem, string $reply): array
+	private function startTlsServer(string $pem, string $reply, int $method = STREAM_CRYPTO_METHOD_TLS_SERVER): array
 	{
 		$server = TSocketServer::bind('tcp://127.0.0.1:0');
-		$fiber = TAsync::run(static function () use ($server, $pem, $reply): string {
+		$fiber = TAsync::run(static function () use ($server, $pem, $reply, $method): string {
 			$loop = TAsync::getLoop();
 			$suspension = $loop->suspension();
 			$id = $loop->onReadable($server, static fn () => $suspension->resume());
@@ -211,7 +211,7 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 			$conn = $server->accept(2.0);
 			try {
 				stream_context_set_option($conn->getResource(), 'ssl', 'local_cert', $pem);
-				$conn->enableCryptoAsync(true, STREAM_CRYPTO_METHOD_TLS_SERVER, 5.0)->await();
+				$conn->enableCryptoAsync(true, $method, 5.0)->await();
 				$stream = new TAsyncStream($conn);
 				$head = '';
 				while (!str_contains($head, "\r\n\r\n")) {
@@ -255,6 +255,45 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 			]);
 			self::assertSame('secure', (string) $response->getBody());
 			self::assertStringStartsWith('GET /tls HTTP/1.1', $fiber->await());
+			$server->close();
+		} finally {
+			unlink($pem);
+		}
+	}
+
+	public function testHttpsAcceptsAServerAtTheMinimumTlsVersion(): void
+	{
+		$pem = $this->createCertificate();
+		try {
+			[$port, $fiber, $server] = $this->startTlsServer($pem, "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nsecure", STREAM_CRYPTO_METHOD_TLSv1_2_SERVER);
+			$response = (new TSocketHttpHandler())->handle(new TRequest('GET', "https://127.0.0.1:{$port}/tls"), [
+				THttpClientOption::VERIFY => false,
+				THttpClientOption::TIMEOUT => 5.0,
+			]);
+			self::assertSame('secure', (string) $response->getBody(), 'the default minimum is TLS 1.2');
+			$fiber->await();
+			$server->close();
+		} finally {
+			unlink($pem);
+		}
+	}
+
+	public function testHttpsRejectsAServerBelowTheMinimumTlsVersion(): void
+	{
+		$pem = $this->createCertificate();
+		try {
+			[$port, $fiber, $server] = $this->startTlsServer($pem, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", STREAM_CRYPTO_METHOD_TLSv1_2_SERVER);
+			try {
+				(new TSocketHttpHandler())->handle(new TRequest('GET', "https://127.0.0.1:{$port}/"), [
+					THttpClientOption::VERIFY => false,
+					THttpClientOption::MIN_TLS_VERSION => '1.3',
+					THttpClientOption::TIMEOUT => 5.0,
+				]);
+				self::fail('A TLS 1.2 server is below a TLS 1.3 minimum.');
+			} catch (THttpNetworkException $e) {
+				self::assertStringContainsString('could not connect', $e->getMessage());
+			}
+			$fiber->catch(static fn () => null);
 			$server->close();
 		} finally {
 			unlink($pem);

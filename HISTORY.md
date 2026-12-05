@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+ENH: The TLS clients refuse a server below a minimum TLS version, `1.2` by default: `THttpClient::MinTlsVersion` and `THttpClientOption::MIN_TLS_VERSION` for every HTTP handler, `TCronWakeRedis::MinTlsVersion`, and the default handshake of `TSocketStream::enableCryptoAsync()`. `TTlsVersion` names the versions. (belisoful)
 CHG: `TSecurityManager::HashAlgorithm` refuses HMAC algorithms with a digest under 256 bits, such as `md5` and `sha1`, and `CryptAlgorithm` refuses ciphers without a 16 byte IV, such as ECB, 3DES and the AEAD modes. See UPGRADE.md. (belisoful)
 ENH: `TSecurityManager::encrypt()` uses the full key length of its cipher. `EncryptionVersion` `2`, the default, derives the cipher key and the HMAC key with HKDF-SHA512 and always authenticates; the 4.3 format gave `aes-256-cbc` a 128 bit key. `decrypt()` reads both formats, and generated keys hold 256 bits. See UPGRADE.md. (belisoful)
 BUG: `TSecurityManager` and `TCaptcha` key generation throws `\Random\RandomException` on a system without a source of randomness; it fell back to a predictable `sha1(uniqid(mt_rand()))` key. (belisoful)

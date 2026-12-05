@@ -272,6 +272,7 @@ return [
 'TSocketServerAction' => 'Prado\IO\Socket\TSocketServerAction',
 'TSocketServerModule' => 'Prado\IO\Socket\TSocketServerModule',
 'TSocketStream' => 'Prado\IO\Socket\TSocketStream',
+'TTlsVersion' => 'Prado\IO\Socket\TTlsVersion',
 'IStreamDecoratorPooling' => 'Prado\IO\Stream\IStreamDecoratorPooling',
 'TAppendStream' => 'Prado\IO\Stream\TAppendStream',
 'TBaseSpaceStream' => 'Prado\IO\Stream\TBaseSpaceStream',

@@ -10,6 +10,7 @@
 
 namespace Prado\IO\HttpClient;
 
+use Prado\IO\Socket\TTlsVersion;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 
@@ -139,6 +140,7 @@ class TStreamHttpHandler extends THttpHandler
 			'verify_peer_name' => $verify !== false,
 			'peer_name' => $request->getUri()->getHost(),
 			'SNI_enabled' => true,
+			'min_proto_version' => TTlsVersion::getStreamProtocol($options[THttpClientOption::MIN_TLS_VERSION]),
 		];
 		if (is_string($verify)) {
 			$ssl[is_dir($verify) ? 'capath' : 'cafile'] = $verify;

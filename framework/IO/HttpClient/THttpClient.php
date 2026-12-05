@@ -14,6 +14,7 @@ use Prado\Exceptions\TConfigurationException;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Async\TFuture;
 use Prado\IO\Http\TRequest;
+use Prado\IO\Socket\TTlsVersion;
 use Prado\IO\TResourceUri;
 use Prado\IO\TStream;
 use Prado\Prado;
@@ -111,6 +112,9 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 
 	/** @var bool|string Whether the TLS peer is verified, or the CA file or directory. */
 	private bool|string $_verify = true;
+
+	/** @var string The lowest TLS version accepted, a {@see TTlsVersion} value. */
+	private string $_minTlsVersion = TTlsVersion::DEFAULT_MINIMUM;
 
 	/** @var bool Whether compressed bodies are asked for and decoded. */
 	private bool $_decodeContent = true;
@@ -489,6 +493,7 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 			THttpClientOption::TIMEOUT => $this->getTimeout(),
 			THttpClientOption::CONNECT_TIMEOUT => $this->getConnectTimeout(),
 			THttpClientOption::VERIFY => $this->getVerify(),
+			THttpClientOption::MIN_TLS_VERSION => $this->getMinTlsVersion(),
 			THttpClientOption::DECODE_CONTENT => $this->getDecodeContent(),
 			THttpClientOption::ALLOW_REDIRECTS => $this->getFollowRedirects(),
 			THttpClientOption::MAX_REDIRECTS => $this->getMaxRedirects(),
@@ -628,6 +633,28 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 			$value = TPropertyValue::ensureBoolean($value);
 		}
 		$this->_verify = $value;
+		return $this;
+	}
+
+	/**
+	 * Returns the lowest TLS version an https request accepts.
+	 * @return string A {@see TTlsVersion} value; {@see TTlsVersion::DEFAULT_MINIMUM} unless set.
+	 */
+	public function getMinTlsVersion(): string
+	{
+		return $this->_minTlsVersion;
+	}
+
+	/**
+	 * Sets the lowest TLS version an https request accepts.  A server that negotiates a
+	 * lower version fails the request with a {@see THttpNetworkException}.
+	 * @param float|string $value The version, such as `1.2`, `1.3` or `TLSv1.3`.
+	 * @throws \Prado\Exceptions\TInvalidDataValueException if the value is not a TLS version.
+	 * @return static The client.
+	 */
+	public function setMinTlsVersion($value): static
+	{
+		$this->_minTlsVersion = TTlsVersion::ensure($value);
 		return $this;
 	}
 
