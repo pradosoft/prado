@@ -89,6 +89,7 @@ Turning the property off keeps HMAC-encrypted data readable. Turning it on makes
 - **OpenSSL required** — `encrypt()` and `decrypt()` throw `TNotSupportedException` if the `openssl` extension is absent.
 - **`EncryptionKeyAlgorithm` defaults to `sha256`** since 4.4.0. Set it to `md5` to decrypt data encrypted under the Prado 4.3 default.
 - **`UseEncryptionHmac` defaults to `true`** since 4.4.0, and `decrypt()` then rejects ciphertext without an HMAC. Data encrypted under the 4.3 default (no HMAC) decrypts only with `UseEncryptionHmac="false"`.
+- **Key generation needs a system source of randomness** — `generateRandomKey()` calls `random_bytes()` and lets `\Random\RandomException` propagate. There is no fallback generator.
 - **Empty keys are rejected** — `setValidationKey('')`, `setCookieValidationKey('')`, and `setEncryptionKey('')` throw `TInvalidDataValueException`.
 - **Cookies use `CookieValidationKey`** — `THttpRequest`/`THttpResponse` cookie validation, the `TAuthManager` auto-login cookie, and the `TUserManager` auto-login token. Set it to sign out every remembered user without touching page state or encrypted data.
 - **Bytes, not characters** — HMAC and IV splitting use `strlen()` and `substr()`, which count bytes; PHP 8 removed `mbstring.func_overload`, so the old `mb_strlen(..., '8bit')` guard is gone.

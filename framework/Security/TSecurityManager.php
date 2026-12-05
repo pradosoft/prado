@@ -271,17 +271,13 @@ class TSecurityManager extends \Prado\TModule
 	}
 
 	/**
-	 * Generates a random key.
+	 * Generates a random key from the system source of randomness.
+	 * @throws \Random\RandomException if the system has no source of randomness.
+	 * @return string 32 hexadecimal characters
 	 */
 	protected function generateRandomKey()
 	{
-		try {
-			return bin2hex(random_bytes(16));
-		} catch (\Exception $e) { // @codeCoverageIgnore
-			// @todo from PHP 8.2, this is \Random\RandomException
-			// Fallback for environments without proper random support; random_bytes() throws only without a system source.
-			return sha1(uniqid(mt_rand(), true)); // @codeCoverageIgnore
-		}
+		return bin2hex(random_bytes(16));
 	}
 
 	/**
