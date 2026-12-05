@@ -42,6 +42,7 @@
 | `Tls` | `false` | Connect over TLS. |
 | `CaFile` | null | PEM file (path or dot namespace) of the CA that signed the server certificate; null uses the system bundle. |
 | `VerifyPeer` | `true` | Verify the server certificate and its name; false accepts any certificate. |
+| `MinTlsVersion` | `1.2` | The lowest TLS version accepted, a `TTlsVersion` value; the `min_proto_version` context option. |
 | `PeerName` | null | The name the server certificate must carry; null uses `Host`. |
 | `LocalCert` | null | PEM file of the client certificate, for a server that authenticates clients. |
 | `LocalKey` | null | PEM file of the client private key; null when it is in `LocalCert`. |

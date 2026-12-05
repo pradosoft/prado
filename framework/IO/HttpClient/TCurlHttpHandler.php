@@ -10,6 +10,7 @@
 
 namespace Prado\IO\HttpClient;
 
+use Prado\IO\Socket\TTlsVersion;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
@@ -95,6 +96,7 @@ class TCurlHttpHandler extends THttpHandler
 		curl_setopt($ch, CURLOPT_TIMEOUT_MS, (int) round(1000 * (float) $options[THttpClientOption::TIMEOUT]));
 		curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, (int) round(1000 * (float) $options[THttpClientOption::CONNECT_TIMEOUT]));
 		$this->applyVerify($ch, $options[THttpClientOption::VERIFY]);
+		curl_setopt($ch, CURLOPT_SSLVERSION, $this->getCurlSslVersion($options[THttpClientOption::MIN_TLS_VERSION]));
 		if (strtoupper($method) === 'HEAD') {
 			curl_setopt($ch, CURLOPT_NOBODY, true);
 		}
@@ -197,6 +199,22 @@ class TCurlHttpHandler extends THttpHandler
 		if (is_string($verify)) {
 			curl_setopt($ch, is_dir($verify) ? CURLOPT_CAPATH : CURLOPT_CAINFO, $verify);
 		}
+	}
+
+	/**
+	 * Returns the cURL constant of a minimum TLS version.
+	 * @param mixed $version The minimum version, a {@see TTlsVersion} value.
+	 * @throws \Prado\Exceptions\TInvalidDataValueException if the value is not a TLS version.
+	 * @return int The `CURL_SSLVERSION_TLSv1_*` constant, which cURL reads as a minimum.
+	 */
+	protected function getCurlSslVersion(mixed $version): int
+	{
+		return match (TTlsVersion::ensure($version)) {
+			TTlsVersion::TLS_1_0 => CURL_SSLVERSION_TLSv1_0,
+			TTlsVersion::TLS_1_1 => CURL_SSLVERSION_TLSv1_1,
+			TTlsVersion::TLS_1_2 => CURL_SSLVERSION_TLSv1_2,
+			TTlsVersion::TLS_1_3 => CURL_SSLVERSION_TLSv1_3,
+		};
 	}
 
 	/**

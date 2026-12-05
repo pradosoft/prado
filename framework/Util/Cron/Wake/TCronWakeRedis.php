@@ -12,6 +12,7 @@ namespace Prado\Util\Cron\Wake;
 
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\IO\Async\IEventLoop;
+use Prado\IO\Socket\TTlsVersion;
 use Prado\Prado;
 use Prado\TModule;
 use Prado\TPropertyValue;
@@ -81,6 +82,9 @@ class TCronWakeRedis extends TModule implements ICronWakeTransport
 
 	/** @var bool whether to verify the server certificate and its name */
 	private bool $_verifyPeer = true;
+
+	/** @var string the lowest TLS version accepted, a {@see TTlsVersion} value */
+	private string $_minTlsVersion = TTlsVersion::DEFAULT_MINIMUM;
 
 	/** @var ?string the name the server certificate must carry; null for the host */
 	private ?string $_peerName = null;
@@ -288,6 +292,25 @@ class TCronWakeRedis extends TModule implements ICronWakeTransport
 	}
 
 	/**
+	 * @return string the lowest TLS version accepted, default {@see TTlsVersion::DEFAULT_MINIMUM}
+	 */
+	public function getMinTlsVersion(): string
+	{
+		return $this->_minTlsVersion;
+	}
+
+	/**
+	 * @param float|string $value the lowest TLS version accepted, such as `1.2` or `1.3`
+	 * @throws \Prado\Exceptions\TInvalidDataValueException if the value is not a TLS version
+	 * @return static the current object
+	 */
+	public function setMinTlsVersion($value): static
+	{
+		$this->_minTlsVersion = TTlsVersion::ensure($value);
+		return $this;
+	}
+
+	/**
 	 * @return bool whether to verify the server certificate and its name, default true
 	 */
 	public function getVerifyPeer(): bool
@@ -401,7 +424,7 @@ class TCronWakeRedis extends TModule implements ICronWakeTransport
 
 	/**
 	 * @return array the `ssl` stream context options of a TLS connection: peer verification, the CA
-	 *   file, the peer name, and the client certificate
+	 *   file, the peer name, the minimum TLS version, and the client certificate
 	 */
 	protected function getStreamContextOptions(): array
 	{
@@ -412,6 +435,7 @@ class TCronWakeRedis extends TModule implements ICronWakeTransport
 			'verify_peer' => $this->_verifyPeer,
 			'verify_peer_name' => $this->_verifyPeer,
 			'peer_name' => $this->_peerName ?? $this->_host,
+			'min_proto_version' => TTlsVersion::getStreamProtocol($this->_minTlsVersion),
 		];
 		if ($this->_caFile !== null) {
 			$ssl['cafile'] = $this->_caFile;
