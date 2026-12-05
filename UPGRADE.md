@@ -127,6 +127,12 @@ Upgrading from v4.3.3
   stays in its global state with 128 bits. To replace it, set `ValidationKey` and `EncryptionKey` to 64 random
   hexadecimal characters each, such as the output of `bin2hex(random_bytes(32))`; signed and encrypted data from the
   old keys is then rejected. A short or guessable configured key limits the derived keys to its own strength.
+- `TSecurityManager::HashAlgorithm` accepts the HMAC algorithms with a digest of 256 bits or more; `md5`, `sha1`,
+  `sha224` and `ripemd160` throw `TInvalidDataValueException`. `CryptAlgorithm` accepts the OpenSSL ciphers with a 16
+  byte IV and a key of 16 bytes or more; `*-ecb`, `des-*`, `bf-*`, `rc4`, and the AEAD modes `*-gcm`, `*-ccm` and
+  `*-ocb`, which `encrypt()` never produced output for, throw. `supportedHashAlgorithms()` and
+  `supportedCipherAlgorithms()` return the accepted lists. An application keeping data under an excluded algorithm
+  overrides the matching method in a `TSecurityManager` subclass. `EncryptionKeyAlgorithm` is unchanged.
 - `TDbParameterModule` binds `AutoLoadValue` and `AutoLoadValueFalse` as parameters. A value quoted as an SQL literal,
   such as `'yes'`, is bound without its quotes; an SQL expression is no longer evaluated. `TableName`, `KeyField`,
   `ValueField`, and `AutoLoadField` must be SQL identifiers.

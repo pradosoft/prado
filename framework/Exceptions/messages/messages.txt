@@ -101,8 +101,8 @@ appparameters_final						= Application parameter ''{0}'' is final and cannot be 
 securitymanager_validationkey_invalid	= TSecurityManager.ValidationKey must not be empty.
 securitymanager_cookievalidationkey_invalid	= TSecurityManager.CookieValidationKey must not be empty.
 securitymanager_encryptionkey_invalid	= TSecurityManager.EncryptionKey must not be empty.
-securitymanager_crypt_algorithm_invalid		= TSecurityManager.CryptAlgorithm must be a cipher supported by the openssl PHP extension.
-securitymanager_hash_algorithm_invalid		= TSecurityManager hash algorithm must be an algorithm supported by the PHP hash extension.
+securitymanager_crypt_algorithm_invalid		= TSecurityManager.CryptAlgorithm must be a cipher of TSecurityManager::supportedCipherAlgorithms(): an openssl cipher with a 16 byte IV and a key of 16 bytes or more, such as aes-256-cbc.
+securitymanager_hash_algorithm_invalid		= TSecurityManager hash algorithm must be an algorithm supported by the PHP hash extension. HashAlgorithm must also have a digest of 256 bits or more, such as sha256.
 securitymanager_encryption_version_invalid	= TSecurityManager.EncryptionVersion must be 1 or 2.
 securitymanager_openssl_required			= TSecurityManager encryption requires the openssl PHP extension.
 

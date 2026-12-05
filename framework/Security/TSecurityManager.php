@@ -127,6 +127,21 @@ class TSecurityManager extends \Prado\TModule
 	 * @since 4.4.0
 	 */
 	public const KEY_DERIVATION_ALGORITHM = 'sha512';
+	/**
+	 * The shortest HMAC digest, in bytes, of a {@see supportedHashAlgorithms() supported hash algorithm}.
+	 * @since 4.4.0
+	 */
+	public const MIN_HMAC_LENGTH = 32;
+	/**
+	 * The IV length, in bytes, of a {@see supportedCipherAlgorithms() supported cipher}.
+	 * @since 4.4.0
+	 */
+	public const CIPHER_IV_LENGTH = 16;
+	/**
+	 * The shortest key, in bytes, of a {@see supportedCipherAlgorithms() supported cipher}.
+	 * @since 4.4.0
+	 */
+	public const MIN_CIPHER_KEY_LENGTH = 16;
 
 	private $_validationKey;
 	private ?string $_cookieValidationKey = null;
@@ -432,15 +447,17 @@ class TSecurityManager extends \Prado\TModule
 	}
 
 	/**
-	 * This method accepts all hash algorithms returned by {@see supportedHashAlgorithms()}.
-	 * @param string $value Hashing algorithm used to hash {@see getEncryptionKey} during {@see encrypt()} and {@see decrypt()}.
+	 * This method accepts every algorithm of `hash_hmac_algos()`. `md5` stays accepted, since
+	 * it reads data encrypted under the Prado 4.3 default.
+	 * @param string $value Hashing algorithm used to hash {@see getEncryptionKey} during {@see encrypt()} and {@see decrypt()}
+	 *   of the {@see ENCRYPTION_VERSION_LEGACY} format.
 	 * @throws TInvalidDataValueException if the hash algorithm is not supported.
 	 * @since 4.3.3
 	 */
 	public function setEncryptionKeyAlgorithm($value)
 	{
 		$value = TPropertyValue::ensureString($value);
-		if (!in_array($value, $this->supportedHashAlgorithms())) {
+		if (!in_array($value, hash_hmac_algos())) {
 			throw new TInvalidDataValueException('securitymanager_hash_algorithm_invalid');
 		}
 		$this->_encryptionKeyAlgorithm = $value;
@@ -489,7 +506,9 @@ class TSecurityManager extends \Prado\TModule
 
 	/**
 	 * Sets the crypt algorithm (also known as cipher or cypher) that will be used for {@see encrypt} and {@see decrypt}.
-	 * @param string $value either a string containing the cipher name.
+	 * This method accepts the ciphers returned by {@see supportedCipherAlgorithms()}.
+	 * @param string $value the cipher name, such as `aes-256-cbc` or `aes-256-ctr`.
+	 * @throws TInvalidDataValueException if the cipher is not supported.
 	 */
 	public function setCryptAlgorithm($value)
 	{
@@ -811,23 +830,56 @@ class TSecurityManager extends \Prado\TModule
 	}
 
 	/**
-	 * Returns the hash algorithms `hash_hmac()` supports.
-	 * @return array Array of supported hash methods, eg md5, sha1, sha256
+	 * Returns the hash algorithms {@see setHashAlgorithm HashAlgorithm} accepts: those of
+	 * `hash_hmac_algos()` with a digest of {@see MIN_HMAC_LENGTH} bytes or more. `md5`,
+	 * `sha1` and `sha224` are shorter. A subclass overrides this method to accept others.
+	 * @return array Array of supported hash methods, eg sha256, sha384, sha512
 	 * @since 4.3.3
 	 */
 	public function supportedHashAlgorithms()
 	{
-		return hash_hmac_algos();
+		return array_values(array_filter(
+			hash_hmac_algos(),
+			fn (string $algorithm): bool => $this->strlen(hash($algorithm, '', true)) >= self::MIN_HMAC_LENGTH
+		));
 	}
 
 	/**
-	 * When `openssl_get_cipher_methods` exists it is called and results returned.
-	 * @return array Array of supported cipher methods, e.g. aes-256-cbc, aes-256-gcm
+	 * Returns the ciphers {@see setCryptAlgorithm CryptAlgorithm} accepts: those of
+	 * `openssl_get_cipher_methods()` that {@see isSupportedCipher()} passes. A subclass
+	 * overrides this method to accept others.
+	 * @return array Array of supported cipher methods, e.g. aes-256-cbc, aes-256-ctr
 	 * @since 4.3.3
 	 */
 	public function supportedCipherAlgorithms()
 	{
-		return function_exists('openssl_get_cipher_methods') ? openssl_get_cipher_methods() : [];
+		if (!function_exists('openssl_get_cipher_methods')) {
+			return []; // @codeCoverageIgnore
+		}
+		return array_values(array_filter(openssl_get_cipher_methods(), $this->isSupportedCipher(...)));
+	}
+
+	/**
+	 * Whether {@see encrypt()} supports a cipher. A supported cipher takes an IV of
+	 * {@see CIPHER_IV_LENGTH} bytes and a key of {@see MIN_CIPHER_KEY_LENGTH} bytes or more.
+	 *
+	 * | Excluded | Reason |
+	 * |---|---|
+	 * | `*-ecb`, `rc4` | no IV; equal plaintext encrypts to equal ciphertext |
+	 * | `des-*`, `bf-*`, `cast5-*`, `idea-*` | 64 bit block, 8 byte IV |
+	 * | `*-gcm`, `*-ccm`, `*-ocb`, `chacha20-poly1305` | AEAD; needs a tag argument and a nonce that never repeats under a key |
+	 * | `*-xts`, `*-wrap`, `*-siv`, `*-hmac-*` | disk, key wrap, and TLS record constructions |
+	 * | `*-cts` | ciphertext stealing; fails for data shorter than one block |
+	 * @param string $cipher the OpenSSL cipher name.
+	 * @return bool whether the cipher is supported
+	 * @since 4.4.0
+	 */
+	protected function isSupportedCipher(string $cipher): bool
+	{
+		// OpenSSL warns and returns false for a listed cipher that its providers cannot fetch.
+		return preg_match('/-(xts|cts|hmac)(-|$)/i', $cipher) !== 1
+			&& @openssl_cipher_iv_length($cipher) === self::CIPHER_IV_LENGTH
+			&& @openssl_cipher_key_length($cipher) >= self::MIN_CIPHER_KEY_LENGTH;
 	}
 
 	/**
