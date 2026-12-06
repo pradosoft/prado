@@ -28,6 +28,7 @@ Exception hierarchy and error display for the Prado framework. Provides multilin
 | Class | Use |
 |---|---|
 | [`TApplicationException`](TApplicationException.md) | General application-level errors |
+| [`TCancelledException`](TCancelledException.md) | A wait cancelled by a `TCancellationToken` |
 | [`TConfigurationException`](TConfigurationException.md) | Bad configuration values |
 | [`TDbException`](TDbException.md) / [`TDbConnectionException`](TDbConnectionException.md) | Database errors |
 | [`THttpException`](THttpException.md) | HTTP status code errors (404, 500, …) |

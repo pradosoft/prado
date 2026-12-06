@@ -1,6 +1,6 @@
 # PRADO Framework Classes
 
-**Total Classes: 758**
+**Total Classes: 788**
 
 This document lists all classes in the PRADO framework as defined in `classes.php`.
 
@@ -8,7 +8,7 @@ This document lists all classes in the PRADO framework as defined in `classes.ph
 
 | Directory | Classes | Interfaces | Total | Recursive |
 |-----------|---------|------------|-------|-----------|
-| [Prado](./INDEX.md) | 17 | 7 | 24 | 758 |
+| [Prado](./INDEX.md) | 17 | 7 | 24 | 788 |
 | [Prado\\Caching](./Caching/INDEX.md) | 11 | 2 | 13 | 13 |
 | [Prado\\Collections](./Collections/INDEX.md) | 27 | 7 | 34 | 34 |
 | [Prado\\Data](./Data/INDEX.md) | 10 | 5 | 15 | 132 |
@@ -29,11 +29,16 @@ This document lists all classes in the PRADO framework as defined in `classes.ph
 | [Prado\\Data\\SqlMap\\Configuration](./Data/SqlMap/Configuration/INDEX.md) | 20 | 0 | 20 | 20 |
 | [Prado\\Data\\SqlMap\\DataMapper](./Data/SqlMap/DataMapper/INDEX.md) | 16 | 0 | 16 | 16 |
 | [Prado\\Data\\SqlMap\\Statements](./Data/SqlMap/Statements/INDEX.md) | 15 | 1 | 16 | 16 |
-| [Prado\\Exceptions](./Exceptions/INDEX.md) | 22 | 0 | 22 | 22 |
+| [Prado\\Exceptions](./Exceptions/INDEX.md) | 23 | 0 | 23 | 23 |
 | [Prado\\I18N](./I18N/INDEX.md) | 9 | 0 | 9 | 24 |
 | [Prado\\I18N\\core](./I18N/core/INDEX.md) | 12 | 1 | 13 | 16 |
 | [Prado\\I18N\\core\\Gettext](./I18N/core/Gettext/INDEX.md) | 3 | 0 | 3 | 3 |
-| [Prado\IO](./IO/INDEX.md) | 6 | 1 | 7 | 7 |
+| [Prado\IO](./IO/INDEX.md) | 13 | 2 | 15 | 36 |
+| [Prado\\IO\\Async](./IO/Async/INDEX.md) | 1 | 0 | 1 | 1 |
+| [Prado\\IO\\Filter](./IO/Filter/INDEX.md) | 2 | 0 | 2 | 2 |
+| [Prado\\IO\\Http](./IO/Http/INDEX.md) | 4 | 0 | 4 | 4 |
+| [Prado\\IO\\HttpClient](./IO/HttpClient/INDEX.md) | 12 | 1 | 13 | 13 |
+| [Prado\\IO\\Stream](./IO/Stream/INDEX.md) | 1 | 0 | 1 | 1 |
 | [Prado\PHPStan](./PHPStan/INDEX.md) | 3 | 0 | 3 | 3 |
 | [Prado\Security](./Security/INDEX.md) | 10 | 2 | 12 | 21 |
 | [Prado\\Security\\Permissions](./Security/Permissions/INDEX.md) | 8 | 1 | 9 | 9 |
@@ -60,7 +65,7 @@ This document lists all classes in the PRADO framework as defined in `classes.ph
 
 ## Class Listings
 
-## [Prado](./INDEX.md) - Classes: 17, Interfaces: 7, Total: 24, Recursive: 758
+## [Prado](./INDEX.md) - Classes: 17, Interfaces: 7, Total: 24, Recursive: 788
 
 ### Interfaces (6)
 
@@ -441,11 +446,12 @@ This document lists all classes in the PRADO framework as defined in `classes.ph
 
 ---
 
-## [Prado\Exceptions](./Exceptions/INDEX.md) - Classes: 22, Interfaces: 0, Total: 22, Recursive: 22
+## [Prado\Exceptions](./Exceptions/INDEX.md) - Classes: 23, Interfaces: 0, Total: 23, Recursive: 23
 
-### Classes (21)
+### Classes (22)
 
 - [TApplicationException](./Exceptions/TApplicationException.md)
+- [TCancelledException](./Exceptions/TCancelledException.md)
 - [TConfigurationException](./Exceptions/TConfigurationException.md)
 - [TDbConnectionException](./Exceptions/TDbConnectionException.md)
 - [TDbException](./Exceptions/TDbException.md)
@@ -521,20 +527,87 @@ This document lists all classes in the PRADO framework as defined in `classes.ph
 
 ---
 
-## [Prado\IO](./IO/INDEX.md) - Classes: 6, Interfaces: 1, Total: 7, Recursive: 7
+## [Prado\IO](./IO/INDEX.md) - Classes: 13, Interfaces: 2, Total: 15, Recursive: 36
+
+### Interfaces (2)
+
+- IResource
+- [ITextWriter](./IO/ITextWriter.md)
+
+### Classes (13)
+
+- [TOutputWriter](./IO/TOutputWriter.md)
+- TResource
+- TResourceType
+- TResourceUri
+- [TStdOutWriter](./IO/TStdOutWriter.md)
+- TStream
+- TStreamFactory
+- [TStreamNotificationCallback](./IO/TStreamNotificationCallback.md)
+- [TStreamNotificationParameter](./IO/TStreamNotificationParameter.md)
+- TStreamResourceWrapper
+- [TTarFileExtractor](./IO/TTarFileExtractor.md)
+- [TTextWriter](./IO/TTextWriter.md)
+- TUriDefaultPort
+
+---
+
+## [Prado\IO\Async](./IO/Async/INDEX.md) - Classes: 1, Interfaces: 0, Total: 1, Recursive: 1
+
+### Classes (1)
+
+- [TCancellationToken](./IO/Async/TCancellationToken.md)
+
+---
+
+## [Prado\IO\Filter](./IO/Filter/INDEX.md) - Classes: 2, Interfaces: 0, Total: 2, Recursive: 2
+
+### Classes (2)
+
+- TStreamFilter
+- TStreamFilterHandle
+
+---
+
+## [Prado\IO\Http](./IO/Http/INDEX.md) - Classes: 4, Interfaces: 0, Total: 4, Recursive: 4
+
+### Classes (4)
+
+- THttpFactory
+- TMessage
+- TRequest
+- TResponse
+
+---
+
+## [Prado\IO\HttpClient](./IO/HttpClient/INDEX.md) - Classes: 12, Interfaces: 1, Total: 13, Recursive: 13
 
 ### Interfaces (1)
 
-- [ITextWriter](./IO/ITextWriter.md)
+- IHttpHandler
 
-### Classes (6)
+### Classes (12)
 
-- [TOutputWriter](./IO/TOutputWriter.md)
-- [TStdOutWriter](./IO/TStdOutWriter.md)
-- [TStreamNotificationCallback](./IO/TStreamNotificationCallback.md)
-- [TStreamNotificationParameter](./IO/TStreamNotificationParameter.md)
-- [TTarFileExtractor](./IO/TTarFileExtractor.md)
-- [TTextWriter](./IO/TTextWriter.md)
+- TCachedHttpClient
+- TCurlHttpHandler
+- TCurlTransfer
+- THttpClient
+- THttpClientEventParameter
+- THttpClientException
+- THttpClientOption
+- THttpHandler
+- THttpNetworkException
+- THttpRequestException
+- THttpResponseException
+- TStreamHttpHandler
+
+---
+
+## [Prado\IO\Stream](./IO/Stream/INDEX.md) - Classes: 1, Interfaces: 0, Total: 1, Recursive: 1
+
+### Classes (1)
+
+- TStreamDecorator
 
 ---
 
