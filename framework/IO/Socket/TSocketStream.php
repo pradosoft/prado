@@ -316,7 +316,7 @@ class TSocketStream extends TStream
 	 * read.  The socket stays non-blocking after the future settles.
 	 *
 	 * A null $method with $enable true uses the `crypto_method` option of the socket's `ssl`
-	 * context, or STREAM_CRYPTO_METHOD_TLS_CLIENT when the context has none.  The other `ssl`
+	 * context, or TLS {@see TTlsVersion::DEFAULT_MINIMUM} and later as a client when the context has none.  The other `ssl`
 	 * options of the context, such as `peer_name`, `verify_peer`, `cafile`, and
 	 * `alpn_protocols`, apply to the handshake.
 	 *
@@ -344,7 +344,7 @@ class TSocketStream extends TStream
 			return TFuture::error(new TSocketException(0, 'socketstream_not_open'));
 		}
 		if ($method === null && $enable && !isset(stream_context_get_options($resource)['ssl']['crypto_method'])) {
-			$method = STREAM_CRYPTO_METHOD_TLS_CLIENT;
+			$method = TTlsVersion::getClientCryptoMethod();
 		}
 		$this->setBlocking(false);
 		$timeout ??= (float) ini_get('default_socket_timeout');

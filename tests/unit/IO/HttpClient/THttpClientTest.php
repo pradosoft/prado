@@ -127,6 +127,7 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 		self::assertTrue($client->getFollowRedirects());
 		self::assertSame(5, $client->getMaxRedirects());
 		self::assertTrue($client->getVerify());
+		self::assertSame('1.2', $client->getMinTlsVersion());
 		self::assertTrue($client->getDecodeContent());
 		self::assertFalse($client->getHttpErrors());
 		self::assertSame(['User-Agent' => 'Prado/' . Prado::getVersion()], $client->getHeaders());
@@ -160,6 +161,24 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 		$client->setHandler(\stdClass::class);
 	}
 
+	public function testMinTlsVersionReachesTheHandler(): void
+	{
+		[$client, $handler] = $this->client();
+		self::assertSame($client, $client->setMinTlsVersion('TLSv1.3'));
+		self::assertSame('1.3', $client->getMinTlsVersion());
+		$client->sendRequest(new TRequest('GET', 'https://a.test/'));
+		self::assertSame('1.3', $handler->options[0][THttpClientOption::MIN_TLS_VERSION]);
+		$client->send(new TRequest('GET', 'https://a.test/'), [THttpClientOption::MIN_TLS_VERSION => '1.2']);
+		self::assertSame('1.2', $handler->options[1][THttpClientOption::MIN_TLS_VERSION]);
+		try {
+			$client->setMinTlsVersion('1.4');
+			self::fail('An unknown TLS version must throw');
+		} catch (\Prado\Exceptions\TInvalidDataValueException $e) {
+			self::assertSame('tlsversion_invalid', $e->getErrorCode());
+		}
+		self::assertSame('1.3', $client->getMinTlsVersion());
+	}
+
 	public function testOptionsReachTheHandler(): void
 	{
 		[$client, $handler] = $this->client();
@@ -167,6 +186,7 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 		$client->sendRequest(new TRequest('GET', 'http://a.test/'));
 		self::assertSame(3.0, $handler->options[0][THttpClientOption::TIMEOUT]);
 		self::assertFalse($handler->options[0][THttpClientOption::VERIFY]);
+		self::assertSame('1.2', $handler->options[0][THttpClientOption::MIN_TLS_VERSION]);
 		$client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::TIMEOUT => 1.0]);
 		self::assertSame(1.0, $handler->options[1][THttpClientOption::TIMEOUT]);
 	}

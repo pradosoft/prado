@@ -543,20 +543,13 @@ class TCaptcha extends TImage
 	}
 
 	/**
+	 * Generates a random key from the system source of randomness.
+	 * @throws \Random\RandomException if the system has no source of randomness.
 	 * @return string a randomly generated key
 	 */
 	protected function generateRandomKey()
 	{
-		try {
-			return bin2hex(random_bytes(16));
-			// random_bytes() throws only without a system source of randomness, which a test cannot remove.
-			// @codeCoverageIgnoreStart
-		} catch (\Exception $e) {
-			// @todo from PHP 8.2, this is \Random\RandomException
-			// Fallback for environments without proper random support
-			return sha1(uniqid(mt_rand(), true));
-		}
-		// @codeCoverageIgnoreEnd
+		return bin2hex(random_bytes(16));
 	}
 
 	/**

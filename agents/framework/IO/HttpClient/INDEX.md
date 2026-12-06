@@ -10,7 +10,7 @@ The PSR-18 HTTP client (`Prado\IO\HttpClient`). `THttpClient` sends a PSR-7 requ
 ## Classes
 
 - **`THttpClient`** — `ClientInterface`. `sendRequest()` (PSR-18, never throws for a status), `send($request, $options)`, `sendAsync()` (a `TFuture`, run in a new fiber), `request($method, $uri, $options)`, `requestAsync()`. Properties `Handler`, `Timeout` (30 s), `ConnectTimeout` (10 s), `FollowRedirects`, `MaxRedirects` (5), `Verify`, `DecodeContent`, `HttpErrors`, `Headers` (default `User-Agent: Prado/<version>`), `BaseUri`. `getHasAvailableHandler()`.
-- **`THttpClientOption`** — The `$options` keys: `timeout`, `connect_timeout`, `verify`, `decode_content`, `sink`, `progress`, `token`, `allow_redirects`, `max_redirects`, `http_errors`, and for `request()` `headers`, `body`, `json`, `form_params`, `query`.
+- **`THttpClientOption`** — The `$options` keys: `timeout`, `connect_timeout`, `verify`, `min_tls_version`, `decode_content`, `sink`, `progress`, `token`, `allow_redirects`, `max_redirects`, `http_errors`, and for `request()` `headers`, `body`, `json`, `form_params`, `query`.
 - **`IHttpHandler`** — `handle($request, $options): ResponseInterface`, `getIsAvailable()`. A handler sends exactly the request it gets and follows no redirect.
 - **`IAsyncHttpHandler`** — Adds `handleAsync(): TFuture`.
 - **`THttpHandler`** — Abstract base: option defaults, the http/https scheme check, request header lines, the sink, header-block parsing, `gzip`/`deflate` decoding (`createDecoder()`, `decodeContent()`, `renameEncodedHeaders()`), progress. Extends `TApplicationComponent`, so handlers hear `fx` events.
@@ -45,3 +45,14 @@ An explicit `Handler` overrides the choice. Each handler class is created once p
 - `THttpClientOption::TOKEN` cancellation throws the token's `TCancelledException`, not a client exception.
 - Response bodies are written to the `sink` (default `php://temp`) and rewound; no handler returns a live socket stream.
 - The tests boot PHP's built-in server through `tests/unit/IO/HttpClient/HttpServerTestTrait.php` (router `Fixtures/test-server.php`: `/echo`, `/status/{code}`, `/redirect?status=&to=`, `/redirect-loop`, `/headers`, `/cookies`, `/gzip`, `/deflate`, `/unsized`, `/large?bytes=`, `/slow?delay=`). `HttpHandlerConformanceTestCase` runs the shared cases against every handler. The server is single-threaded; a test proves concurrency by fiber interleaving, not by wall time. `TSocketHttpHandlerTest` reads canned responses over `TSocketStream::pair()` and runs https against an in-process TLS server.
+
+## Minimum TLS version
+
+| Handler | `min_tls_version` becomes |
+|---|---|
+| `TCurlHttpHandler`, `TCurlMultiHttpHandler` | `CURLOPT_SSLVERSION`, which cURL reads as a minimum |
+| `TStreamHttpHandler`, `TSocketHttpHandler` | the `min_proto_version` option of the `ssl` stream context |
+
+- The default is `TTlsVersion::DEFAULT_MINIMUM` (`1.2`), from `THttpClient::getMinTlsVersion()` or the handler defaults. A server that negotiates a lower version fails with `THttpNetworkException`.
+- `1.0` and `1.1` reach a legacy server when the OpenSSL build and its security level still allow them.
+- A value that is not a TLS version throws `TInvalidDataValueException` (`tlsversion_invalid`).

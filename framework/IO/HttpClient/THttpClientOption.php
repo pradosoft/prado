@@ -24,6 +24,7 @@ use Prado\TEnumerable;
  * | {@see TIMEOUT} | float | Seconds for the whole transfer; 0 for no limit. |
  * | {@see CONNECT_TIMEOUT} | float | Seconds to connect; 0 for no limit. |
  * | {@see VERIFY} | bool\|string | Whether to verify the TLS peer, or the CA file or directory to verify it with. |
+ * | {@see MIN_TLS_VERSION} | string | The lowest TLS version accepted, a {@see \Prado\IO\Socket\TTlsVersion} value; `1.2` unless set. |
  * | {@see DECODE_CONTENT} | bool | Whether to ask for and decode a compressed body (`gzip`, `deflate`). |
  * | {@see SINK} | StreamInterface\|resource\|string | Where the response body is written: a stream, a stream resource, or a file path. |
  * | {@see PROGRESS} | callable | Called as `(int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded)`; a total is 0 when unknown. |
@@ -45,6 +46,7 @@ class THttpClientOption extends TEnumerable
 	public const TIMEOUT = 'timeout';
 	public const CONNECT_TIMEOUT = 'connect_timeout';
 	public const VERIFY = 'verify';
+	public const MIN_TLS_VERSION = 'min_tls_version';
 	public const DECODE_CONTENT = 'decode_content';
 	public const SINK = 'sink';
 	public const PROGRESS = 'progress';

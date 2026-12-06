@@ -12,6 +12,7 @@ namespace Prado\IO\HttpClient;
 
 use Prado\IO\Async\TCancellationToken;
 use Prado\IO\Http\TResponse;
+use Prado\IO\Socket\TTlsVersion;
 use Prado\IO\TStream;
 use Prado\TApplicationComponent;
 use Psr\Http\Message\RequestInterface;
@@ -32,6 +33,7 @@ use Psr\Http\Message\StreamInterface;
  * |---|---|
  * | {@see THttpClientOption::TIMEOUT}, {@see THttpClientOption::CONNECT_TIMEOUT} | 0, no limit |
  * | {@see THttpClientOption::VERIFY} | true |
+ * | {@see THttpClientOption::MIN_TLS_VERSION} | {@see \Prado\IO\Socket\TTlsVersion::DEFAULT_MINIMUM}, `1.2` |
  * | {@see THttpClientOption::DECODE_CONTENT} | true |
  * | {@see THttpClientOption::SINK} | a new `php://temp` {@see TStream} |
  *
@@ -69,6 +71,7 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 			THttpClientOption::TIMEOUT => 0.0,
 			THttpClientOption::CONNECT_TIMEOUT => 0.0,
 			THttpClientOption::VERIFY => true,
+			THttpClientOption::MIN_TLS_VERSION => TTlsVersion::DEFAULT_MINIMUM,
 			THttpClientOption::DECODE_CONTENT => true,
 			THttpClientOption::SINK => null,
 			THttpClientOption::PROGRESS => null,

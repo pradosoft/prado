@@ -17,6 +17,7 @@ use Prado\IO\Async\TAsyncStream;
 use Prado\IO\Async\TCancellationToken;
 use Prado\IO\Async\TFuture;
 use Prado\IO\Socket\TSocketStream;
+use Prado\IO\Socket\TTlsVersion;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
@@ -137,6 +138,7 @@ class TSocketHttpHandler extends THttpHandler implements IAsyncHttpHandler
 			'verify_peer' => $verify !== false,
 			'verify_peer_name' => $verify !== false,
 			'SNI_enabled' => true,
+			'min_proto_version' => TTlsVersion::getStreamProtocol($options[THttpClientOption::MIN_TLS_VERSION]),
 		];
 		if (is_string($verify)) {
 			$ssl[is_dir($verify) ? 'capath' : 'cafile'] = $verify;

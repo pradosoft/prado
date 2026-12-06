@@ -88,6 +88,7 @@ class TCronWakeRedisTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($t->getTls());
 		self::assertNull($t->getCaFile());
 		self::assertTrue($t->getVerifyPeer());
+		self::assertSame('1.2', $t->getMinTlsVersion());
 		self::assertNull($t->getPeerName());
 		self::assertNull($t->getLocalCert());
 		self::assertNull($t->getLocalKey());
@@ -95,11 +96,13 @@ class TCronWakeRedisTest extends \PHPUnit\Framework\TestCase
 		self::assertSame([], $t->contextPublic(), 'no ssl options without TLS');
 		self::assertSame($t, $t->setTls('true')->setHost('redis.internal'));
 		self::assertSame('tls://redis.internal:6379', $t->addressPublic());
-		self::assertSame(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => 'redis.internal']], $t->contextPublic(), 'the peer name defaults to the host');
+		self::assertSame(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => 'redis.internal', 'min_proto_version' => STREAM_CRYPTO_PROTO_TLSv1_2]], $t->contextPublic(), 'the peer name defaults to the host');
+		self::assertSame($t, $t->setMinTlsVersion('TLSv1.3'));
+		self::assertSame('1.3', $t->getMinTlsVersion());
 		$t->setCaFile('/etc/ssl/redis-ca.pem')->setPeerName('redis.example.com')->setLocalCert('/etc/ssl/client.pem')->setLocalKey('/etc/ssl/client.key')->setVerifyPeer('false');
 		self::assertSame([
 			'ssl' => [
-				'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => 'redis.example.com',
+				'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => 'redis.example.com', 'min_proto_version' => STREAM_CRYPTO_PROTO_TLSv1_3,
 				'cafile' => '/etc/ssl/redis-ca.pem', 'local_cert' => '/etc/ssl/client.pem', 'local_pk' => '/etc/ssl/client.key',
 			],
 		], $t->contextPublic());
@@ -438,12 +441,24 @@ class TCronWakeRedisTest extends \PHPUnit\Framework\TestCase
 		self::assertNull($t->getPeerName());
 	}
 
+	public function testMinTlsVersionRejectsAnUnknownVersion()
+	{
+		$t = new TCronWakeRedis();
+		try {
+			$t->setMinTlsVersion('SSLv3');
+			self::fail('An unknown TLS version must throw');
+		} catch (\Prado\Exceptions\TInvalidDataValueException $e) {
+			self::assertSame('tlsversion_invalid', $e->getErrorCode());
+		}
+		self::assertSame('1.2', $t->getMinTlsVersion());
+	}
+
 	public function testTlsContextOfEachFileCombination()
 	{
 		$t = (new TCronWakeRedis())->setTls(true)->setHost('redis.internal');
 		$files = ['cafile' => 'setCaFile', 'local_cert' => 'setLocalCert', 'local_pk' => 'setLocalKey'];
 		for ($mask = 0; $mask < 8; $mask++) {
-			$expected = ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => 'redis.internal'];
+			$expected = ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => 'redis.internal', 'min_proto_version' => STREAM_CRYPTO_PROTO_TLSv1_2];
 			$bit = 1;
 			foreach ($files as $option => $setter) {
 				$file = ($mask & $bit) ? '/etc/ssl/' . $option . '.pem' : null;
