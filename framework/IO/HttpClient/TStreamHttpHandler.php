@@ -39,6 +39,13 @@ use Psr\Http\Message\ResponseInterface;
 class TStreamHttpHandler extends THttpHandler
 {
 	/**
+	 * Seconds before the deadline at which a failed open counts as a timeout.  The
+	 * wrapper's timer can expire up to one system clock tick (about 16 ms on Windows)
+	 * before `hrtime()` reaches the deadline.
+	 */
+	public const TIMEOUT_TOLERANCE = 0.05;
+
+	/**
 	 * Reports whether `allow_url_fopen` is on.  `ini_get()` returns the directive as a
 	 * string, so `"Off"` is read through `FILTER_VALIDATE_BOOLEAN` rather than cast.
 	 * @return bool Whether `allow_url_fopen` is on.
@@ -46,6 +53,17 @@ class TStreamHttpHandler extends THttpHandler
 	public static function getIsAvailable(): bool
 	{
 		return filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN);
+	}
+
+	/**
+	 * Reports whether the clock is within {@see TIMEOUT_TOLERANCE} of a transfer's
+	 * deadline or past it.
+	 * @param ?int $deadline The `hrtime()` deadline in nanoseconds, or null for no timeout.
+	 * @return bool Whether a failure now counts as a timeout.
+	 */
+	protected function isNearDeadline(?int $deadline): bool
+	{
+		return $deadline !== null && hrtime(true) >= $deadline - (int) (static::TIMEOUT_TOLERANCE * 1e9);
 	}
 
 	/**
@@ -71,7 +89,7 @@ class TStreamHttpHandler extends THttpHandler
 		error_clear_last();
 		$source = @fopen($uri, 'rb', false, $this->createContext($request, $options));
 		if ($source === false) {
-			if ($deadline !== null && hrtime(true) >= $deadline) {
+			if ($this->isNearDeadline($deadline)) {
 				throw $this->createTimeoutException($request, $timeout);
 			}
 			throw new THttpNetworkException($request, 'httpclient_transport_error', 0, error_get_last()['message'] ?? "Failed to open '{$uri}'.");
