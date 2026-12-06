@@ -130,4 +130,44 @@ class TAsyncStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('part one part two', $stream->getContents());
 		$a->close();
 	}
+
+	public function testWriteWithRoomReturnsAtOnce(): void
+	{
+		[$a, $b] = TSocketStream::pair();
+		$stream = new TAsyncStream($a);
+		self::assertSame(0, $stream->write(''), 'An empty write writes nothing.');
+		self::assertSame(3, $stream->write('abc'), 'A write the buffer holds needs no wait.');
+		self::assertSame('abc', $b->read(3));
+		$a->close();
+		$b->close();
+	}
+
+	public function testReadThatWaitsReturnsEmptyWhenThePeerCloses(): void
+	{
+		[$a, $b] = TSocketStream::pair();
+		$stream = new TAsyncStream($a);
+		TAsync::getLoop()->delay(0.01, fn () => $b->close());
+		self::assertSame('', $stream->read(16), 'The wait ends at end of stream.');
+		$a->close();
+	}
+
+	public function testAClosedInnerStreamIsKeptAndCannotBeWaitedOn(): void
+	{
+		[$a, $b] = TSocketStream::pair();
+		$a->close();
+		$b->close();
+		$stream = new TAsyncStream($a);
+		self::assertSame($a, $stream->getStream(), 'A closed stream is wrapped as is.');
+		$this->expectException(TInvalidOperationException::class);
+		$stream->waitReadable();
+	}
+
+	public function testReadOfNoBytesDoesNotWait(): void
+	{
+		[$a, $b] = TSocketStream::pair();
+		$stream = new TAsyncStream($a);
+		self::assertSame('', $stream->read(0), 'A read of no bytes returns at once.');
+		$a->close();
+		$b->close();
+	}
 }

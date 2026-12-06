@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO;
 
+use Prado\Exceptions\TIOException;
 use Prado\IO\TFileStream;
 use Prado\IO\TInputStream;
 use Prado\IO\TMemoryStream;
@@ -18,6 +19,9 @@ use Prado\IO\TTempStream;
  */
 class TStreamSubclassesTest extends \PHPUnit\Framework\TestCase
 {
+	/** A URI of a wrapper that is not registered. */
+	public const NO_WRAPPER = 'prado-no-such-wrapper://stream';
+
 	public function testMemoryStreamRoundTrips()
 	{
 		$s = new TMemoryStream();
@@ -99,4 +103,80 @@ class TStreamSubclassesTest extends \PHPUnit\Framework\TestCase
 			self::assertFalse($s->getOwnsResource(), "{$uri} is non-owning (never closes the process handle).");
 		}
 	}
+
+	public static function unopenableProvider(): array
+	{
+		return [
+			'memory' => [TStreamSubclassesTestMemoryStream::class],
+			'temp' => [TStreamSubclassesTestTempStream::class],
+			'input' => [TStreamSubclassesTestInputStream::class],
+			'output' => [TStreamSubclassesTestOutputStream::class],
+			'stdin' => [TStreamSubclassesTestStdInStream::class],
+			'stdout' => [TStreamSubclassesTestStdOutStream::class],
+			'stderr' => [TStreamSubclassesTestStdErrStream::class],
+		];
+	}
+
+	/**
+	 * @dataProvider unopenableProvider
+	 */
+	public function testUnopenableUriThrows(string $class)
+	{
+		try {
+			new $class();
+			self::fail("{$class} opened an unregistered wrapper.");
+		} catch (TIOException $e) {
+			self::assertStringContainsString(self::NO_WRAPPER, $e->getMessage());
+		}
+	}
+
+	public function testFileStreamWithAContext()
+	{
+		$path = tempnam(sys_get_temp_dir(), 'prado-fstream');
+		file_put_contents($path, 'context');
+		try {
+			$s = new TFileStream($path, 'rb', false, stream_context_create());
+			self::assertSame('context', $s->getContents());
+			$s->close();
+			self::expectException(TIOException::class);
+			new TFileStream($path . '.missing', 'rb', false, stream_context_create());
+		} finally {
+			@unlink($path);
+		}
+	}
+}
+
+class TStreamSubclassesTestMemoryStream extends TMemoryStream
+{
+	public const URI = TStreamSubclassesTest::NO_WRAPPER;
+}
+
+class TStreamSubclassesTestTempStream extends TTempStream
+{
+	public const URI = TStreamSubclassesTest::NO_WRAPPER;
+}
+
+class TStreamSubclassesTestInputStream extends TInputStream
+{
+	public const URI = TStreamSubclassesTest::NO_WRAPPER;
+}
+
+class TStreamSubclassesTestOutputStream extends TOutputStream
+{
+	public const URI = TStreamSubclassesTest::NO_WRAPPER;
+}
+
+class TStreamSubclassesTestStdInStream extends TStdInStream
+{
+	public const URI = TStreamSubclassesTest::NO_WRAPPER;
+}
+
+class TStreamSubclassesTestStdOutStream extends TStdOutStream
+{
+	public const URI = TStreamSubclassesTest::NO_WRAPPER;
+}
+
+class TStreamSubclassesTestStdErrStream extends TStdErrStream
+{
+	public const URI = TStreamSubclassesTest::NO_WRAPPER;
 }

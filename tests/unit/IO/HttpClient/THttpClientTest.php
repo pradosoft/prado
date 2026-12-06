@@ -18,6 +18,7 @@ use Prado\IO\HttpClient\THttpResponseException;
 use Prado\IO\HttpClient\TSocketHttpHandler;
 use Prado\IO\Stream\TPumpStream;
 use Prado\IO\TResourceUri;
+use Prado\IO\TStream;
 use Prado\Prado;
 use Prado\TComponent;
 use Prado\Util\TBehavior;
@@ -452,5 +453,52 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 			THttpClientOption::HEADERS => ['Authorization' => 'Bearer secret'],
 		])->getBody(), true);
 		self::assertArrayNotHasKey('Authorization', $echo['headers']);
+	}
+
+	public static function provideSinks(): array
+	{
+		return [
+			'stream' => [fn () => TStream::fromTemp()],
+			'resource' => [fn () => fopen('php://temp', 'w+b')],
+		];
+	}
+
+	/**
+	 * @dataProvider provideSinks
+	 */
+	public function testSinkReceivesOnlyTheFinalBodyOfARedirect(callable $factory): void
+	{
+		[$client] = $this->client();
+		$client->setHandler(new TSocketHttpHandler());
+		$this->requireRunningHttpServer();
+		$sink = $factory();
+		$response = $client->request('GET', self::url('/redirect?to=/&body=64'), [THttpClientOption::SINK => $sink]);
+		self::assertSame('hello', (string) $response->getBody());
+		if (is_resource($sink)) {
+			rewind($sink);
+			self::assertSame('hello', stream_get_contents($sink));
+			fclose($sink);
+		} else {
+			self::assertSame($sink, $response->getBody());
+		}
+	}
+
+	public function testSinkWithoutRedirectsReceivesTheBody(): void
+	{
+		[$client, $handler] = $this->client([new TResponse(302, ['Location' => '/x'], 'RRRR')]);
+		$sink = TStream::fromTemp();
+		$response = $client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::SINK => $sink, THttpClientOption::ALLOW_REDIRECTS => false]);
+		self::assertSame($sink, $handler->options[0][THttpClientOption::SINK], 'Without redirects the handler writes to the sink itself');
+		self::assertSame(302, $response->getStatusCode());
+	}
+
+	public function testSinkCopyKeepsTheSinkPosition(): void
+	{
+		[$client, $handler] = $this->client([new TResponse(200, [], 'body')]);
+		$sink = TStream::fromTemp();
+		$sink->write('prefix-');
+		$response = $client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::SINK => $sink]);
+		self::assertNull($handler->options[0][THttpClientOption::SINK], 'Each hop is read into its own stream');
+		self::assertSame('prefix-body', (string) $response->getBody());
 	}
 }

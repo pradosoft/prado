@@ -78,7 +78,7 @@ These protected methods are designed for overriding in subclasses:
 |--------|---------|
 | `getDbConnectionActivationType()` | Returns `true` — auto-activates the connection on every `getDbConnection()` call |
 | `getCustomDbConnection()` | Builds a `TDbConnection` from `ConnectionString`/`Username`/`Password` when set; returns `null` if not configured |
-| `getSqliteDatabaseName()` | Returns `'sqlite3.cache'` — the SQLite file name within the runtime path; override to use a different filename |
+| `getSqliteDatabaseName()` | Returns `'sqlite3.cache'` — the SQLite file name within the runtime path, opened in WAL mode by default (`SqliteJournalMode`, 4.4.0); override to use a different filename |
 
 ## See Also
 

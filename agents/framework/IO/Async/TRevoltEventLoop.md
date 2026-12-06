@@ -37,4 +37,5 @@ The default `IEventLoop`: a thin adapter over the process-wide `Revolt\EventLoop
 ## Gotchas
 - Timers read Revolt's `hrtime()` clock, which a test cannot move. Use `TSocketReactor` and its `setMonotonicClock()` for tests that drive time.
 - After an uncaught exception from `run()` the loop stays usable; the other callbacks remain registered.
+- A stream closed while a callback watches it must have the callback cancelled before the next wait. Revolt's `stream_select()` driver throws an `\Error` (from PHP's `TypeError`) out of `run()`; `TSocketReactor` prunes closed streams itself.
 - A `{main}` suspension that Revolt reports dead (loop emptied while main was suspended) throws from the next `suspend()`.

@@ -38,7 +38,11 @@ class TByteOrder extends TEnumerable
 	 */
 	public static function native(): int
 	{
-		return TBitHelper::isSystemBigEndian() ? self::BigEndian : self::LittleEndian;
+		if (TBitHelper::isSystemBigEndian()) {
+			// Only a big-endian machine reaches this.
+			return self::BigEndian; // @codeCoverageIgnore
+		}
+		return self::LittleEndian;
 	}
 
 	/**
