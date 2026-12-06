@@ -56,7 +56,7 @@ return [
 | `CryptAlgorithm` | `aes-256-cbc` | OpenSSL cipher algorithm |
 | `EncryptionVersion` | `1` | Format `encrypt()` writes: `1` legacy, `2` derived keys. `decrypt()` reads both. @since 4.3.3 |
 | `EncryptionKeyAlgorithm` | `md5` | Algorithm used to hash `EncryptionKey` before passing to OpenSSL in the version `1` format. @since 4.3.3 |
-| `UseEncryptionHmac` | `false` | When `true`, `encrypt()` prepends an HMAC over `[IV][ciphertext]` to enable authenticated encryption. `decrypt()` always probes for an HMAC header regardless of this flag. @since 4.3.3 |
+| `UseEncryptionHmac` | `false` | When `true`, `encrypt()` prepends an HMAC over `[IV][ciphertext]` to enable authenticated encryption. and `decrypt()` returns `false` for input without a valid HMAC. @since 4.3.3 |
 
 ## Key Methods
 
@@ -88,7 +88,7 @@ return [
 
 ## Authenticated Encryption (`UseEncryptionHmac`)
 
-`UseEncryptionHmac` applies to the version `1` format.
+`UseEncryptionHmac` adds the HMAC to the version `1` format; version `2` always carries one.
 
 When `UseEncryptionHmac=true`, encrypted data layout is:
 
@@ -96,11 +96,12 @@ When `UseEncryptionHmac=true`, encrypted data layout is:
 [HMAC (raw, N bytes)] [IV (raw, iv_len bytes)] [ciphertext (base64)]
 ```
 
-`decrypt()` always tries HMAC verification first:
+`decrypt()` of version `1` input tries HMAC verification first:
 - HMAC valid → strips it, decrypts the authenticated payload, returns plaintext or `false` on cipher failure.
-- HMAC absent/invalid → falls back to unauthenticated decryption of the full input.
+- HMAC absent/invalid, `UseEncryptionHmac=true` → `false`.
+- HMAC absent/invalid, `UseEncryptionHmac=false` → unauthenticated decryption of the full input.
 
-This dual-path design means ciphertext produced before or after enabling `UseEncryptionHmac` is always decryptable — migration in both directions is seamless.
+Data encrypted with `UseEncryptionHmac=false` does not decrypt once the property is `true`. Data encrypted with `true` decrypts with either value. The rule covers both encryption versions: `EncryptionVersion="2"` with `UseEncryptionHmac="true"` accepts authenticated input only.
 
 ## Gotchas
 

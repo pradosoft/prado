@@ -819,10 +819,10 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
-	 * Ciphertext produced with UseEncryptionHmac=false must still be decryptable
-	 * after the property is switched to true (forward migration).
+	 * Ciphertext produced with UseEncryptionHmac=false carries no HMAC, so it is
+	 * rejected once the property is true and decrypts again once it is false.
 	 */
-	public function testDecryptPlainCiphertextWhenHmacEnabled()
+	public function testDecryptPlainCiphertextWhenHmacEnabledReturnsFalse()
 	{
 		if (!extension_loaded('openssl')) {
 			self::markTestSkipped('openssl extension not loaded');
@@ -839,10 +839,12 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		$sec->setUseEncryptionHmac(false);
 		$encryptedWithoutHmac = $sec->encrypt($plainText);
 
-		// Switch property to true — decrypt must still recover the plaintext.
+		// Switch property to true: input without an HMAC is not decrypted.
 		$sec->setUseEncryptionHmac(true);
-		$decrypted = $sec->decrypt($encryptedWithoutHmac);
-		self::assertEquals($plainText, $decrypted);
+		self::assertFalse($sec->decrypt($encryptedWithoutHmac));
+
+		$sec->setUseEncryptionHmac(false);
+		self::assertEquals($plainText, $sec->decrypt($encryptedWithoutHmac));
 	}
 
 	/**
@@ -1202,10 +1204,9 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 	/**
 	 * Changing the ValidationKey after HMAC-encrypt causes the HMAC probe to fail
-	 * during decrypt.  The fallback plain path then treats the HMAC prefix bytes
-	 * as part of the IV, so the recovered bytes are garbage — not the original text.
+	 * during decrypt, and input without a valid HMAC is rejected.
 	 */
-	public function testUseEncryptionHmacWithChangedValidationKeyProducesGarbage()
+	public function testUseEncryptionHmacWithChangedValidationKeyReturnsFalse()
 	{
 		if (!extension_loaded('openssl')) {
 			self::markTestSkipped('openssl extension not loaded');
@@ -1221,13 +1222,12 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		$encrypted = $sec->encrypt($plainText);
 
 		$sec->setValidationKey('differentKey');
-		self::assertNotEquals($plainText, $sec->decrypt($encrypted));
+		self::assertFalse($sec->decrypt($encrypted));
 	}
 
 	/**
 	 * Changing HashAlgorithm between HMAC-encrypt and decrypt alters both the
-	 * expected HMAC length and its value.  The probe fails, decrypt falls back to
-	 * the plain path with the HMAC bytes acting as a mangled IV, returning garbage.
+	 * expected HMAC length and its value.  The probe fails and the input is rejected.
 	 */
 	public function testUseEncryptionHmacWithChangedHashAlgorithmOnDecrypt()
 	{
@@ -1247,7 +1247,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		// Switch to md5 — different HMAC length (16 raw bytes vs 32) and value.
 		$sec->setHashAlgorithm('md5');
-		self::assertNotEquals($plainText, $sec->decrypt($encrypted));
+		self::assertFalse($sec->decrypt($encrypted));
 	}
 
 	/**
@@ -1342,12 +1342,18 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
-	 * Asserts that decrypt() does not return the plain text. Without an HMAC the legacy
-	 * format decrypts altered input to `false` or to other bytes.
+	 * Asserts that decrypt() does not return the plain text. With UseEncryptionHmac off the
+	 * legacy format decrypts altered input to `false` or to other bytes; with it on the
+	 * result is `false`.
 	 */
 	private function assertNotDecrypted(TSecurityManager $sec, string $encrypted, string $plain = 'the plain text'): void
 	{
+		$useHmac = $sec->getUseEncryptionHmac();
+		$sec->setUseEncryptionHmac(false);
 		self::assertNotSame($plain, $sec->decrypt($encrypted));
+		$sec->setUseEncryptionHmac(true);
+		self::assertFalse($sec->decrypt($encrypted));
+		$sec->setUseEncryptionHmac($useHmac);
 	}
 
 	public function testEncryptionVersionDefaultsToLegacy()
@@ -1665,7 +1671,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_DERIVED);
 		self::assertSame('the plain text', $sec->decrypt($authenticated));
-		self::assertSame('the plain text', $sec->decrypt($plain));
+		self::assertFalse($sec->decrypt($plain));
 
 		$sec->setUseEncryptionHmac(false);
 		self::assertSame('the plain text', $sec->decrypt($authenticated));
