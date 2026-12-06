@@ -6,7 +6,9 @@ use Prado\IO\Process\TPipeStream;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Process\TProcess;
 use Prado\IO\Process\TProcessStatus;
+use Prado\Exceptions\TIOException;
 use Prado\IO\TStream;
+use Prado\Test\Unit\PradoUnit;
 use Psr\Http\Message\StreamInterface;
 
 class TProcessTest extends \PHPUnit\Framework\TestCase
@@ -461,6 +463,252 @@ class TProcessTest extends \PHPUnit\Framework\TestCase
 			$p->getStdout()->getContents();
 			$p->close();
 		}
+	}
+
+	public function testOpenFailureThrowsAndNamesTheCommand()
+	{
+		$unopenable = [1 => ['file', '/nonexistent-prado-dir/out.txt', 'w']];
+		try {
+			TProcess::open([PHP_BINARY, '-r', 'echo 1;'], $unopenable);
+			self::fail('An array command that cannot open throws.');
+		} catch (TIOException $e) {
+			self::assertStringContainsString(PHP_BINARY . ' -r echo 1;', $e->getMessage(), 'The array command is joined into the message.');
+		}
+		try {
+			TProcess::open('echo 1', $unopenable);
+			self::fail('A string command that cannot open throws.');
+		} catch (TIOException $e) {
+			self::assertStringContainsString('echo 1', $e->getMessage());
+		}
+	}
+
+	public function testOpenAStringCommand()
+	{
+		$p = TProcess::open(escapeshellarg(PHP_BINARY) . ' -r "echo 7;"');
+		self::assertSame(escapeshellarg(PHP_BINARY) . ' -r "echo 7;"', $p->getCommand(), 'A string command is kept as given.');
+		self::assertSame('7', $p->getStdout()->getContents());
+		$p->close();
+
+		$q = TProcess::open(escapeshellarg(PHP_BINARY) . ' -r "echo 8;"', [1 => 'pipe']);
+		self::assertSame('8', $q->getStdout()->getContents(), 'Given descriptors are used in place of the defaults.');
+		$q->close();
+
+		$noPipes = [0 => false, 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => false];
+		$r = TProcess::open(escapeshellarg(PHP_BINARY) . ' -r "exit(0);"', $noPipes);
+		self::assertSame(0, count($r), 'A process opened without pipes has none.');
+		self::assertSame(0, $r->wait());
+		$r->close();
+		$s = TProcess::open([PHP_BINARY, '-r', 'exit(0);'], $noPipes);
+		self::assertSame(0, count($s));
+		self::assertSame(0, $s->wait());
+		$s->close();
+	}
+
+	public function testNormalizeDescriptorCoversEverySpecKind()
+	{
+		$normalize = fn (int $fd, mixed $spec) => PradoUnit::invoke(TProcess::class, 'normalizeDescriptor', $fd, $spec);
+
+		self::assertSame(['pty'], $normalize(1, 'pty'), "'pty' becomes ['pty'].");
+		self::assertSame(['pty'], $normalize(1, ['pty']), 'Another array spec passes through.');
+		self::assertSame([], $normalize(1, []), 'An array without a type passes through.');
+		self::assertSame(['pipe', 'w', 'x'], $normalize(1, ['pipe', 'w', 'x']), 'A complete pipe array passes through.');
+		self::assertSame(42, $normalize(1, 42), 'A spec of another type passes through to proc_open.');
+		self::assertSame(TProcess::DEFAULT_STDOUT, $normalize(TProcess::STDOUT, null));
+		self::assertSame(TProcess::DEFAULT_STDERR, $normalize(TProcess::STDERR, null));
+		self::assertSame(['pipe', 'w'], $normalize(5, null), 'An extra fd defaults to a write pipe.');
+
+		$file = realpath(__FILE__);
+		self::assertSame(['file', $file, 'r'], $normalize(TProcess::STDIN, ['file', $file]), 'An existing path resolves; stdin reads.');
+		self::assertSame(['file', $file, 'a'], $normalize(TProcess::STDERR, ['file', $file]), 'stderr appends.');
+		self::assertSame(['file', $file, 'w'], $normalize(TProcess::STDOUT, ['file', $file]), 'Another fd writes.');
+		self::assertSame(['file', '/no/such/file', 'r+'], $normalize(3, ['file', '/no/such/file', 'r+']), 'A missing path and an explicit mode stay as given.');
+
+		$foreign = new ForeignPsrStream('foreign');
+		self::assertTrue(is_resource($normalize(0, $foreign)), 'A foreign PSR-7 stream is bridged to a resource.');
+	}
+
+	public function testAnEmptyFilePathIsNotTheWorkingDirectory()
+	{
+		$normalize = fn (int $fd, mixed $spec) => PradoUnit::invoke(TProcess::class, 'normalizeDescriptor', $fd, $spec);
+		self::assertSame(['file', '', 'w'], $normalize(1, ['file']), 'A file spec without a path stays empty.');
+		self::assertSame(['file', '', 'w'], $normalize(1, ''), 'An empty path stays empty.');
+	}
+
+	public function testClosedProcessReportsNoPidAndCannotBeSignaled()
+	{
+		$p = TProcess::open([PHP_BINARY, '-r', 'echo "a";']);
+		self::assertSame([TProcess::STDIN, TProcess::STDOUT, TProcess::STDERR], array_keys($p->getPipes()), 'getPipes() lists every pipe by fd.');
+		$p->getStdout()->getContents();
+		$p->close();
+		self::assertNull($p->getPid(), 'A closed process has no PID.');
+		self::assertFalse($p->terminate(), 'A closed process cannot be signaled.');
+		self::assertFalse(PradoUnit::invoke($p, 'closeResource', null), 'Closing a missing resource reports false.');
+	}
+
+	public function testWaitOnAnExitedProcessReturnsTheRecordedCode()
+	{
+		$p = TProcess::open([PHP_BINARY, '-r', 'exit(4);']);
+		self::assertSame(4, $p->wait(), 'wait() returns the exit code.');
+		self::assertSame(4, $p->wait(), 'A second wait returns the recorded code at once.');
+		$p->close();
+
+		self::assertSame(-1, (new TProcess())->wait(), 'A process that never opened waits as -1.');
+	}
+
+	public function testStatusOfAChildReapedElsewhereHasNoExitCode()
+	{
+		if (!function_exists('pcntl_waitpid')) {
+			self::markTestSkipped('pcntl is required to reap the child.');
+		}
+		$p = TProcess::open([PHP_BINARY, '-r', 'exit(3);']);
+		$pid = $p->getPid();
+		$status = 0;
+		pcntl_waitpid($pid, $status);   // another reaper collects the exit first
+		$snapshot = $p->getStatus();
+		self::assertFalse($snapshot->getRunning());
+		self::assertNull($p->getExitCode(), 'The exit code is unknown when another reaper collected it.');
+		$p->close();
+	}
+
+	/**
+	 * The wait status fields mapped to an exit code.
+	 * @return array<string, array{0: array, 1: int}> The status and the exit code.
+	 */
+	public static function effectiveExitCodeProvider(): array
+	{
+		return [
+			'exit code' => [['exitcode' => 3], 3],
+			'exit code wins over a signal' => [['exitcode' => 0, 'signaled' => true, 'termsig' => 9], 0],
+			'no exit code' => [[], -1],
+			'unknown, not signaled' => [['exitcode' => -1, 'signaled' => false], -1],
+			'unknown, signaled without a signal' => [['exitcode' => -1, 'signaled' => true, 'termsig' => 0], -1],
+			'unknown, signaled' => [['exitcode' => -1, 'signaled' => true, 'termsig' => 9], 137],
+			'missing, signaled' => [['signaled' => true, 'termsig' => 15], 143],
+			'missing, signaled without a signal number' => [['signaled' => true], -1],
+		];
+	}
+
+	/**
+	 * @dataProvider effectiveExitCodeProvider
+	 * @param array $status The status fields.
+	 * @param int $expected The exit code.
+	 */
+	public function testEffectiveExitCode(array $status, int $expected)
+	{
+		$p = new TProcess();
+		self::assertSame($expected, PradoUnit::invoke($p, 'effectiveExitCode', $status));
+	}
+
+	public function testOffsetChecksRejectNonNumericAndAbsentOffsets()
+	{
+		$p = TProcess::open([PHP_BINARY, '-r', 'echo "x";']);
+		try {
+			self::assertFalse(isset($p['stdout']), 'A non-numeric offset is not set.');
+			self::assertTrue(isset($p['1']), 'A numeric string offset names a pipe.');
+			$p['0'] = '';   // a numeric string offset writes to the pipe
+			try {
+				$p[7] = 'x';
+				self::fail('An absent pipe cannot be written.');
+			} catch (\Prado\Exceptions\TInvalidDataValueException $e) {
+			}
+			try {
+				unset($p['bad']);
+				self::fail('A non-numeric offset cannot be unset.');
+			} catch (\Prado\Exceptions\TInvalidDataValueException $e) {
+			}
+			$p->getStdin()->close();
+			unset($p[TProcess::STDIN]);   // a pipe already closed is removed without closing again
+			self::assertFalse(isset($p[TProcess::STDIN]));
+		} finally {
+			$p->getStdout()->getContents();
+			$p->close();
+		}
+	}
+}
+
+/** A PSR-7 stream that is not a Prado stream, bridged to a resource by TStream::asResource(). */
+class ForeignPsrStream implements StreamInterface
+{
+	private int $_position = 0;
+
+	public function __construct(private string $_data)
+	{
+	}
+
+	public function __toString(): string
+	{
+		return $this->_data;
+	}
+
+	public function close(): void
+	{
+	}
+
+	public function detach()
+	{
+		return null;
+	}
+
+	public function getSize(): ?int
+	{
+		return strlen($this->_data);
+	}
+
+	public function tell(): int
+	{
+		return $this->_position;
+	}
+
+	public function eof(): bool
+	{
+		return $this->_position >= strlen($this->_data);
+	}
+
+	public function isSeekable(): bool
+	{
+		return true;
+	}
+
+	public function seek(int $offset, int $whence = SEEK_SET): void
+	{
+		$this->_position = $whence === SEEK_SET ? $offset : ($whence === SEEK_CUR ? $this->_position + $offset : strlen($this->_data) + $offset);
+	}
+
+	public function rewind(): void
+	{
+		$this->_position = 0;
+	}
+
+	public function isWritable(): bool
+	{
+		return false;
+	}
+
+	public function write(string $string): int
+	{
+		throw new \RuntimeException('Not writable.');
+	}
+
+	public function isReadable(): bool
+	{
+		return true;
+	}
+
+	public function read(int $length): string
+	{
+		$chunk = substr($this->_data, $this->_position, $length);
+		$this->_position += strlen($chunk);
+		return $chunk;
+	}
+
+	public function getContents(): string
+	{
+		return $this->read(PHP_INT_MAX);
+	}
+
+	public function getMetadata(?string $key = null)
+	{
+		return $key === null ? [] : null;
 	}
 }
 

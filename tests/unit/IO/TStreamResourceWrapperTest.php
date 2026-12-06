@@ -144,4 +144,21 @@ class TStreamResourceWrapperTest extends \PHPUnit\Framework\TestCase
 		fclose($res);
 		$stream->close();
 	}
+
+	public function testOpenWithoutAStreamInTheContextFails()
+	{
+		TStreamResourceWrapper::register();
+		$uri = TStreamResourceWrapper::PROTOCOL . '://stream';
+		self::assertFalse(@fopen($uri, 'r'), 'No context option.');
+		$context = stream_context_create([TStreamResourceWrapper::PROTOCOL => ['stream' => 'not a stream']]);
+		self::assertFalse(@fopen($uri, 'r', false, $context), 'The option is no StreamInterface.');
+	}
+
+	public function testUrlStatReportsAnEmptyEntry()
+	{
+		TStreamResourceWrapper::register();
+		$stat = stat(TStreamResourceWrapper::PROTOCOL . '://stream');
+		self::assertSame(0, $stat['size']);
+		self::assertSame(0, $stat['mode']);
+	}
 }

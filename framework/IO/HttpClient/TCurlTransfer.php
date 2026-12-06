@@ -18,8 +18,8 @@ use Psr\Http\Message\StreamInterface;
  *
  * TCurlTransfer holds the state of one cURL transfer of a {@see TCurlHttpHandler} or
  * {@see TCurlMultiHttpHandler}: the request, its options, the cURL handle, the response
- * body sink, the response header lines collected so far, and the first exception a
- * cURL callback raised.  The cURL callbacks write to it while the transfer runs.
+ * body sink, the response header lines collected so far, the decoder of the response
+ * body, and the first exception a cURL callback raised.  The cURL callbacks write to it while the transfer runs.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
@@ -34,6 +34,12 @@ class TCurlTransfer
 
 	/** @var ?\Throwable The first exception a callback raised. */
 	private ?\Throwable $_error = null;
+
+	/** @var mixed The `inflate_init()` context of the response body, or null when it is not decoded. */
+	private mixed $_decoder = null;
+
+	/** @var string The `Content-Encoding` of the decoded response body. */
+	private string $_contentEncoding = '';
 
 	/**
 	 * Builds the state of a transfer.
@@ -115,6 +121,35 @@ class TCurlTransfer
 	public function clearHeaderLines(): void
 	{
 		$this->_headerLines = [];
+	}
+
+	/**
+	 * Returns the decoder of the response body.
+	 * @return mixed The `inflate_init()` context, or null when the body is not decoded.
+	 */
+	public function getDecoder(): mixed
+	{
+		return $this->_decoder;
+	}
+
+	/**
+	 * Returns the `Content-Encoding` of the decoded response body.
+	 * @return string The content coding, or `''` when the body is not decoded.
+	 */
+	public function getContentEncoding(): string
+	{
+		return $this->_contentEncoding;
+	}
+
+	/**
+	 * Sets the decoder of the response body and its content coding.
+	 * @param mixed $decoder The `inflate_init()` context, or null when the body is not decoded.
+	 * @param string $encoding The `Content-Encoding` header value.
+	 */
+	public function setDecoder(mixed $decoder, string $encoding = ''): void
+	{
+		$this->_decoder = $decoder;
+		$this->_contentEncoding = $decoder === null ? '' : $encoding;
 	}
 
 	/**

@@ -169,4 +169,106 @@ class TAsyncTest extends \PHPUnit\Framework\TestCase
 		self::assertNotNull($elapsed, 'The destructor ran.');
 		self::assertGreaterThanOrEqual(0.005, $elapsed, 'A sleep where no fiber switch is possible still pauses.');
 	}
+
+	public function testSleepInsideADestructorInAWorkerFiberFallsBackToBlocking(): void
+	{
+		$elapsed = null;
+		$future = TAsync::run(function () use (&$elapsed) {
+			$object = new class ($elapsed) {
+				public function __construct(private ?float &$elapsed)
+				{
+				}
+
+				public function __destruct()
+				{
+					$start = microtime(true);
+					TAsync::sleep(0.01);
+					$this->elapsed = microtime(true) - $start;
+				}
+			};
+			unset($object);
+			return 'done';
+		});
+		self::assertSame('done', $future->await());
+		self::assertGreaterThanOrEqual(0.005, $elapsed, 'The sleep pauses whether or not the fiber may switch.');
+		self::assertSame([], TAsync::getLoop()->getIdentifiers(), 'No timer is left behind.');
+	}
+
+	public function testResetLoopForChildReplacesTheLoop(): void
+	{
+		$reactor = new TSocketReactor();
+		TAsync::setLoop($reactor);
+		TAsync::resetLoopForChild();
+		self::assertInstanceOf(TSocketReactor::class, TAsync::getLoop());
+		self::assertNotSame($reactor, TAsync::getLoop(), 'A loop of another class is replaced by a new instance.');
+
+		$revolt = new TRevoltEventLoop();
+		TAsync::setLoop($revolt);
+		$id = $revolt->delay(10, fn () => null);
+		TAsync::resetLoopForChild();
+		self::assertSame($revolt, TAsync::getLoop(), 'A Revolt loop is kept; its driver is replaced.');
+		self::assertNotContains($id, $revolt->getIdentifiers(), 'The fresh driver holds none of the old callbacks.');
+
+		TAsync::setLoop(null);
+		TAsync::resetLoopForChild();
+		self::assertInstanceOf(TRevoltEventLoop::class, TAsync::getLoop(), 'No loop set stays the default.');
+	}
+
+	public function testAwaitWaitsOnTheFuture(): void
+	{
+		self::assertSame('value', TAsync::await(TFuture::complete('value')));
+	}
+
+	public function testAllAndAnyOfFuturesAlreadyComplete(): void
+	{
+		self::assertSame(['a' => 1, 'b' => 2], TAsync::all(['a' => TFuture::complete(1), 'b' => TFuture::complete(2)])->await(), 'all() of complete futures resolves at once.');
+		$failure = new \RuntimeException('first');
+		$all = TAsync::all([TFuture::error($failure), TFuture::error(new \RuntimeException('second'))]);
+		self::assertSame($failure, $all->catch(fn ($e) => $e)->await(), 'all() keeps the first rejection.');
+
+		self::assertSame(1, TAsync::any([TFuture::complete(1), TFuture::complete(2)])->await(), 'any() of complete futures resolves with the first.');
+		$last = new \RuntimeException('last');
+		$any = TAsync::any([TFuture::error(new \RuntimeException('one')), TFuture::error($last)]);
+		self::assertSame($last, $any->catch(fn ($e) => $e)->await(), 'any() of rejected futures rejects with the last.');
+		self::assertSame(2, TAsync::any([TFuture::error(new \RuntimeException('one')), TFuture::complete(2)])->await(), 'A rejection that is not the last does not end any().');
+	}
+
+	public function testAllAndAnyAcceptAGenerator(): void
+	{
+		$generate = function () {
+			yield 'x' => TFuture::complete(1);
+			yield 'y' => TFuture::complete(2);
+		};
+		self::assertSame(['x' => 1, 'y' => 2], TAsync::all($generate())->await());
+		self::assertSame(1, TAsync::any($generate())->await());
+	}
+
+	public function testAllAndAnyOfOneFutureOrAnEmptyIterator(): void
+	{
+		$one = fn () => yield 'k' => TFuture::complete('v');
+		self::assertSame([0 => 'v'], TAsync::all([TFuture::complete('v')])->await());
+		self::assertSame(['k' => 'v'], TAsync::all($one())->await());
+		self::assertSame([], TAsync::all(new \ArrayIterator([]))->await());
+		self::assertSame('v', TAsync::any([TFuture::complete('v')])->await());
+		self::assertSame('v', TAsync::any($one())->await());
+		self::assertTrue(TAsync::any(new \ArrayIterator([]))->isRejected(), 'An empty iterator rejects as an empty array does.');
+	}
+
+	public function testTimeoutPassesARejectionThrough(): void
+	{
+		$deferred = new TDeferred();
+		$bounded = TAsync::timeout($deferred->getFuture(), 10);
+		$failure = new \RuntimeException('input');
+		$deferred->reject($failure);
+		self::assertSame($failure, $bounded->catch(fn ($e) => $e)->await(), 'A rejection before the deadline passes through.');
+	}
+
+	public function testTimeoutIgnoresAnInputCompletingAfterTheDeadline(): void
+	{
+		$deferred = new TDeferred();
+		$bounded = TAsync::timeout($deferred->getFuture(), 0.001);
+		self::assertInstanceOf(TCancelledException::class, $bounded->catch(fn ($e) => $e)->await());
+		$deferred->resolve('late');
+		self::assertTrue($bounded->isRejected(), 'The deadline stays the result.');
+	}
 }
