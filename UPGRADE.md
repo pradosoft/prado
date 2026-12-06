@@ -29,6 +29,11 @@ and upgrades without them. The 4.4 UPGRADE.md lists every change.
     which names the posted fields: `ctl0:Main:Note`. The OWASP Core Rule Set rule 942290 rejects `$` before
     an ID such as `Note` or `Order`. With `:`, application JavaScript, tests, and `findControl()` paths that
     write a name with `$` change to `:`. Code that builds or parses a name reads `TControl::getIdSeparator()`.
+- 4.4 limits the `TSecurityManager` algorithms. `HashAlgorithm` takes an HMAC algorithm with a digest of 256
+  bits or more, so `md5`, `sha1`, and `sha224` are refused. `CryptAlgorithm` takes a cipher with a 16 byte IV
+  and a key of 128 bits or more, so ECB ciphers, DES, 3DES, Blowfish, the AEAD ciphers (GCM, CCM, OCB,
+  ChaCha20-Poly1305), XTS, and CTS are refused. Set a value 4.4 accepts on 4.3.3, such as `sha256` and
+  `aes-256-cbc`; data signed or encrypted under the old value is then invalid.
 - 4.4 refuses a postback or callback without the page's CSRF token. A form or script outside Prado that
   posts to a page adds the token when it moves to 4.4.
 - ActiveRecord, SqlMap, and RPC leave the framework in 4.4. An application that uses them requires
