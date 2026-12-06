@@ -39,10 +39,11 @@ if (preg_match('#^/status/(\d{3})$#', $path, $m)) {
 	return true;
 }
 
-// /redirect?status=302&to=/echo — a redirect with the given status (default 302) to the given location (default /echo)
+// /redirect?status=302&to=/echo&body=N — a redirect with the given status (default 302) to the given location (default /echo), with a body of N 'R's (default none)
 if ($path === '/redirect') {
 	header('Location: ' . ($_GET['to'] ?? '/echo'));
 	http_response_code((int) ($_GET['status'] ?? 302));
+	echo str_repeat('R', (int) ($_GET['body'] ?? 0));
 	return true;
 }
 
@@ -60,6 +61,39 @@ if ($path === '/gzip' || $path === '/deflate') {
 	header('Content-Encoding: ' . substr($path, 1));
 	header('Content-Length: ' . strlen($data));
 	echo $data;
+	return true;
+}
+
+// /coding?name=X — an uncompressed body labeled with the content coding X
+if ($path === '/coding') {
+	header('Content-Encoding: ' . ($_GET['name'] ?? 'x-custom'));
+	echo 'raw bytes';
+	return true;
+}
+
+// /gzip-invalid — a body labeled gzip that is not gzip data
+if ($path === '/gzip-invalid') {
+	header('Content-Encoding: gzip');
+	echo 'not gzip data';
+	return true;
+}
+
+// /gzip-truncated?length=0|1 — the first half of a gzip stream, sent with a matching Content-Length (length=1, default) or to the end of the connection (length=0)
+if ($path === '/gzip-truncated') {
+	$data = gzencode(str_repeat('compressed body ', 200));
+	$data = substr($data, 0, intdiv(strlen($data), 2));
+	header('Content-Encoding: gzip');
+	if (($_GET['length'] ?? '1') === '1') {
+		header('Content-Length: ' . strlen($data));
+	}
+	echo $data;
+	return true;
+}
+
+// /gzip-empty — an empty body labeled gzip
+if ($path === '/gzip-empty') {
+	header('Content-Encoding: gzip');
+	header('Content-Length: 0');
 	return true;
 }
 

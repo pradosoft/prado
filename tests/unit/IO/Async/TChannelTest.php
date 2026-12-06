@@ -182,4 +182,22 @@ class TChannelTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(TCancelledException::class);
 		$channel->receive($cancelled);
 	}
+
+	public function testTrySendOnAClosedChannelThrowsAndCloseTwiceIsANoOp(): void
+	{
+		$channel = new TChannel();
+		$channel->close();
+		$channel->close();   // already closed: nothing to release
+		self::assertTrue($channel->isClosed());
+		$this->expectException(TInvalidOperationException::class);
+		$channel->trySend('late');
+	}
+
+	public function testReceiveFromABufferWithoutWaitingSendersAdmitsNone(): void
+	{
+		$channel = new TChannel(2);
+		$channel->send('a');
+		self::assertSame('a', $channel->receive(), 'A receive with no waiting sender only takes from the buffer.');
+		self::assertTrue($channel->isEmpty());
+	}
 }
