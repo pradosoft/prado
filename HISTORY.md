@@ -1,4 +1,11 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1725 - `TSocketServerModule` stops watching a server or connection that any code closes during `serve()`, so the slot is freed and Revolt no longer throws a `TypeError`. (belisoful)
+BUG: Issue #1721 - `TSocketReactor` instances watching one signal restore the prior handlers in any release order, and a reactor keeps a handler installed over its own; releasing out of creation order installed the wrong handler. (belisoful)
+BUG: Issue #1497 - The `TSocketReactor` signal handler holds the reactor weakly, so a released reactor restores the prior signal handlers; the handler kept the reactor alive and its handler installed. (belisoful)
+BUG: Issue #1497 - `TRevoltEventLoop::disable()` throws `TInvalidDataValueException` for an unknown callback identifier, as `IEventLoop` documents; Revolt ignored it. (belisoful)
+BUG: Issue #1497 - `TAsync::all()` and `any()` count a future that is already complete; `all()` of complete futures resolved with only the first value, and `any()` rejected at the first rejected future. (belisoful)
+BUG: Issue #1497 - `TProcess` keeps an empty descriptor file path, as in `['file']`, as given; `realpath()` resolved it to the working directory. (belisoful)
+BUG: Issue #1497 - `TProcessFork::getExitCode()` of a child that a signal ended is 128 plus the signal number, as `TProcess` reports it; it was the signal number. (belisoful)
 BUG: Issue #1497 - `TCachedHttpClient` has `MaxBodySize` (4 MiB; 0 for no limit) and returns a longer response without storing it; it read every cacheable body into memory, so a large response exhausted the memory limit. (belisoful)
 BUG: Issue #1497 - `TCachedHttpClient` stores no `206 Partial Content` response and sends a `Range` request straight to the inner client; a cached range answered a later full `GET`. (belisoful)
 BUG: Issue #1497 - `TCurlHttpHandler` and `TSocketHttpHandler` throw `THttpNetworkException` (`httpclient_response_incomplete`) for a `gzip` or `deflate` body whose compressed stream is cut short; it was returned as a complete response with part of the body. (belisoful)

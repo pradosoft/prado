@@ -125,6 +125,14 @@ class TSocketStreamAsyncTest extends \PHPUnit\Framework\TestCase
 		self::assertSame([], TAsync::getLoop()->getIdentifiers());
 	}
 
+	public function testConnectAsyncOfAnUnknownTransportRejectsAtOnce(): void
+	{
+		$future = TSocketStream::connectAsync('bogus://127.0.0.1:1', 1.0);
+		self::assertTrue($future->isRejected(), 'A connect that fails to start rejects without a wait.');
+		self::assertInstanceOf(TSocketException::class, $this->rejectionOf($future));
+		self::assertSame([], TAsync::getLoop()->getIdentifiers());
+	}
+
 	public function testConnectAsyncTimeoutRejectsAndCancelsTheWait(): void
 	{
 		$prior = TAsync::getLoop();
@@ -224,6 +232,21 @@ class TSocketStreamAsyncTest extends \PHPUnit\Framework\TestCase
 		self::assertStringContainsString('TLS negotiation failed', $error->getMessage());
 		self::assertFalse($client->isOpen(), 'A failed handshake closes the socket.');
 		self::assertSame([], TAsync::getLoop()->getIdentifiers());
+		$server->close();
+	}
+
+	public function testEnableCryptoAsyncUsesTheContextCryptoMethod(): void
+	{
+		$server = TSocketServer::bind('tcp://127.0.0.1:0');
+		$context = stream_context_create(['ssl' => ['crypto_method' => STREAM_CRYPTO_METHOD_TLS_CLIENT]]);
+		$client = TSocketStream::connect('tcp://127.0.0.1:' . $server->getPort(), 2.0, STREAM_CLIENT_CONNECT, $context);
+		$conn = $server->accept(2.0);
+		$conn->write("HTTP/1.1 400 Bad Request\r\n\r\n");
+		$conn->close();
+
+		$error = $this->rejectionOf($client->enableCryptoAsync(true, null, 5.0));
+		self::assertInstanceOf(TSocketException::class, $error, 'The handshake with the method of the context fails on a plain peer.');
+		self::assertFalse($client->isOpen());
 		$server->close();
 	}
 

@@ -257,13 +257,11 @@ class TChannel extends TComponent implements \IteratorAggregate, \Countable
 	}
 
 	/**
-	 * Moves the longest waiting sender's value into the buffer once room is available.
+	 * Moves the longest waiting sender's value into the buffer after a receive takes from it.  The
+	 * buffer never holds more than the capacity, so the receive leaves room for one value.
 	 */
 	private function admitSender(): void
 	{
-		if ($this->_capacity !== null && count($this->_buffer) >= $this->_capacity) {
-			return;
-		}
 		foreach ($this->_senders as $id => [$suspension, $value]) {
 			unset($this->_senders[$id]);
 			$this->_buffer[] = $value;
