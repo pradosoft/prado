@@ -363,8 +363,18 @@ csmanager_pradoscript_notloaded			= Prado script library name ''{0}'' has not be
 csmanager_pradostyle_invalid			= Unknown Prado style library name ''{0}''.
 csmanager_invalid_packages				= Unkownn packages ''{1}'' for javascript packages defined in ''{0}''. Valid packages are ''{2}''.
 
-httpclient_transport_error				= HTTP client transport error (code {0}): {1}
-httpclient_http_error						= HTTP error response with status {0}.
+httpclient_transport_error					= HTTP client transport error (code {0}): {1}
+httpclient_http_error						= HTTP error response: {0} {1}.
+httpclient_transport_required				= No HTTP handler is available: none of the THttpClient handlers can run on this PHP.
+httpclient_scheme_unsupported				= THttpClient cannot send a request with the scheme ''{0}'': only http and https are supported.
+httpclient_host_missing						= THttpClient cannot send a request to ''{0}'': the URI has no host.
+httpclient_too_many_redirects				= THttpClient stopped after {0} redirects at ''{1}''.
+httpclient_redirect_body_unrewindable		= THttpClient cannot resend the body of the request to ''{0}'' on a {1} redirect: the body stream is not seekable.
+httpclient_timeout							= The HTTP request to ''{0}'' timed out after {1} seconds.
+httpclient_invalid_response					= The HTTP response from ''{0}'' is invalid: {1}
+httpclient_response_incomplete				= The HTTP response from ''{0}'' ended before its body was complete.
+httpclient_sink_invalid						= The THttpClient sink must be a stream, a stream resource, or a file path; {0} given.
+httpclient_handler_invalid					= The THttpClient handler must be an IHttpHandler; ''{0}'' given.
 
 contentplaceholder_id_required			= TContentPlaceHolder must have an ID.
 
@@ -598,11 +608,13 @@ dbtablegateway_mismatch_column_name		= In dynamic __call() method ''{0}'', no ma
 dbtablegateway_invalid_table_info		= Table must be a string or an instance of TDbTableInfo.
 
 resource_not_a_resource					= Expected an open PHP resource but got ''{0}''.
-stream_open_failed						= Unable to open stream ''{0}'' with mode ''{1}''.
+stream_open_failed						= Unable to open stream ''{0}'' with mode ''{1}'': {2}
 streamresourcewrapper_unusable_stream	= The stream is neither readable nor writable and cannot be exposed as a resource.
+streamfilter_already_registered			= Stream filter ''{0}'' is already registered.
+streamfilter_registration_failed		= Unable to register stream filter ''{0}'' for class ''{1}''.
 
-httpclient_transport_error				= HTTP client transport error (code {0}): {1}
-httpclient_http_error					= HTTP error response with status {0}.
+async_cancelled							= The operation was cancelled.
+async_timeout_unsupported				= TCancellationToken cannot time out on PRADO 4.3: a timeout needs the event loop of PRADO 4.4. Call cancel() on the token instead.
 
 soapservice_configfile_invalid			= TSoapService.ConfigFile ''{0}'' does not exist. Note, it has to be specified in a namespace format and the file extension must be '.xml' or '.php'.
 soapservice_request_invalid				= SOAP server ''{0}'' not found.

@@ -9,6 +9,7 @@ use Prado\Exceptions\TInvalidDataTypeException;
 use Prado\Exceptions\TInvalidOperationException;
 use Prado\Exceptions\TUnknownMethodException;
 use Prado\TComponent;
+use Prado\TEventParameter;
 use Prado\TEventResults;
 use Prado\Util\IDynamicMethods;
 use Prado\Util\IInstanceCheck;
@@ -248,6 +249,31 @@ class TComponentRaiseEventTest extends \PHPUnit\Framework\TestCase
 
 		$component->raiseEvent('OnMyEvent', $this, null);
 		$this->assertTrue($this->component->isEventHandled());
+	}
+
+	public function testRaiseEventWithNullDyPreRaiseEventKeepsTheEventName()
+	{
+		// The component's __dycall returns null for every dynamic event, dyPreRaiseEvent included.
+		$component = new DynamicCatchingComponent();
+		$handled = null;
+		$component->attachEventHandler('OnMyEvent', function ($sender, $param) use (&$handled) {
+			$handled = $param;
+		});
+		$param = new TEventParameter();
+		$this->assertSame([], $component->raiseEvent('OnMyEvent', $component, $param));
+		$this->assertSame($param, $handled);
+
+		// A behavior's __dycall returning null in the call chain keeps the name as well.
+		$component = new NewComponent();
+		$component->attachBehavior('nullDy', new TDynamicBehavior());
+		$handled = null;
+		$component->attachEventHandler('OnMyEvent', function ($sender, $param) use (&$handled) {
+			$handled = $param;
+			return 'response';
+		});
+		$this->assertSame(['response'], $component->raiseEvent('OnMyEvent', $component, $param));
+		$this->assertSame($param, $handled);
+		$this->assertEquals('dyPostRaiseEvent', $component->getLastBehaviorDynamicMethodCalled());
 	}
 }
 

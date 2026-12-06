@@ -55,6 +55,9 @@ and upgrades without them. The 4.4 UPGRADE.md lists every change.
   `TPsrLogger` and `TPsrLogRoute` (with `psr/log`), have the same class names on 4.3.3 and 4.4. All caching in
   Prado 5 is PSR compliant, so cache access through `TPsrSimpleCache` or `TPsrCacheItemPool` carries over
   to 4.4 and 5 unchanged.
+- The PSR-18 `THttpClient`, the PSR-7 `TRequest` and `TResponse`, and `TCachedHttpClient` (with
+  `psr/http-message` and `psr/http-client`) have the same class names and synchronous methods on 4.3.3 and 4.4.
+  4.4 adds `sendAsync()` and `requestAsync()`, and lets a `TCancellationToken` time out.
 
 Upgrading from v4.3.2
 ---------------------
@@ -65,6 +68,13 @@ Upgrading from v4.3.2
   `php -r "echo bin2hex(random_bytes(32));"`; data signed or encrypted under the old keys is then invalid.
   `TSecurityManager.EncryptionVersion="2"` encrypts with the full key length of the cipher; see "Preparing
   for v4.4".
+- The synchronous PSR-18 HTTP client from 4.4, `Prado\IO\HttpClient\THttpClient`, is in the framework, with
+  the PSR-7 messages in `Prado\IO\Http` and the `TStream` and `TResourceUri` it is built on. An application that
+  uses it requires `psr/http-message` and `psr/http-client`, and `psr/http-factory` for `THttpFactory`. A
+  `TCancellationToken` cannot time out on 4.3: a timeout throws `TNotSupportedException`; cancel the token instead.
+- A behavior or component whose `__dycall()` returns null for `dyPreRaiseEvent`, `dyPostRaiseEvent`,
+  `dyEvaluateExpressionFilter`, `dyEvaluateStatementsFilter`, or `dyCreatedOnTemplate` keeps the value, through
+  `TComponent::callBehaviorsFilter()`; the null replaced it.
 - Error message files are ICU MessageFormat patterns, as in 4.4, formatted in the language of the file, so a
   message can use `plural`, `select`, and `number` arguments. ICU quotes literal text with apostrophes: an
   apostrophe beside a brace is doubled, so `''{0}''` renders the argument in single quotes, and an apostrophe
