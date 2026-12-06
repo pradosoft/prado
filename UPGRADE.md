@@ -19,6 +19,10 @@ and upgrades without them. The 4.4 UPGRADE.md lists every change.
     one value, such as auto-login cookies and encrypted page state, does not decrypt under the other.
   - `TSecurityManager.UseEncryptionHmac`: 4.4 defaults to `true`; 4.3 to `false`. With `true`, data
     encrypted without an HMAC does not decrypt.
+  - `TSecurityManager.EncryptionVersion`: 4.4 defaults to `2`; 4.3 to `1`. Version `2` derives the cipher
+    key with HKDF and uses the full key length of the cipher; version `1` gives OpenSSL 128 bits of a
+    hexadecimal digest. 4.3.3 and 4.4 decrypt both versions; 4.3.2 and earlier decrypt only `1`. Set `2`
+    once every node runs 4.3.3 or later, or keep `1` on 4.4 while 4.3.2 nodes read its data.
   - `TUserManager.PasswordMode`: 4.4 defaults to `SHA1`; 4.3 to `MD5`.
   - `THttpCookie.HttpOnly`: 4.4 defaults to `true`. A cookie that JavaScript reads sets `HttpOnly="false"`.
   - `TPageService.IdSeparator`: 4.4 defaults to `:`; 4.3 to `$`. It separates the IDs of a control `UniqueID`,
@@ -49,6 +53,13 @@ and upgrades without them. The 4.4 UPGRADE.md lists every change.
 
 Upgrading from v4.3.2
 ---------------------
+- A ValidationKey or EncryptionKey that `TSecurityManager` generates is 64 hexadecimal characters, 256 bits;
+  it was 32 characters. A key already in the application global state is kept, so existing signed and
+  encrypted data stays valid. To move an existing application to 256 bit keys, configure new ValidationKey
+  and EncryptionKey values of 64 random hexadecimal characters, such as the output of
+  `php -r "echo bin2hex(random_bytes(32));"`; data signed or encrypted under the old keys is then invalid.
+  `TSecurityManager.EncryptionVersion="2"` encrypts with the full key length of the cipher; see "Preparing
+  for v4.4".
 - Error message files are ICU MessageFormat patterns, as in 4.4, formatted in the language of the file, so a
   message can use `plural`, `select`, and `number` arguments. ICU quotes literal text with apostrophes: an
   apostrophe beside a brace is doubled, so `''{0}''` renders the argument in single quotes, and an apostrophe

@@ -36,13 +36,25 @@ use Prado\TPropertyValue;
  *
  * To encrypt and decrypt data, call {@see encrypt()} and {@see decrypt()}
  * respectively. The encryption algorithm can be set by {@see setCryptAlgorithm CryptAlgorithm}.
- * The algorithm used to hash the encryption key can be set by
- * {@see setEncryptionKeyAlgorithm EncryptionKeyAlgorithm}. By default this is `md5` for
- * backward compatibility. It is highly recommended that EncryptionKeyAlgorithm be set to,
- * at least, `sha1` or `sha256`.
+ * {@see setEncryptionVersion EncryptionVersion} selects the format {@see encrypt()} writes;
+ * {@see decrypt()} reads both formats.
  *
- * Optionally, {@see setUseEncryptionHmac UseEncryptionHmac} (default `false`) enables
- * authenticated encryption: {@see encrypt()} prepends a raw HMAC (keyed on
+ * EncryptionVersion `1` (the default) is the format of Prado 4.3. Its cipher key is the
+ * hexadecimal digest of EncryptionKey, of which OpenSSL reads the first 32 characters, so
+ * the key holds 128 bits. {@see setEncryptionKeyAlgorithm EncryptionKeyAlgorithm} sets the
+ * digest and defaults to `md5` for backward compatibility.
+ *
+ * EncryptionVersion `2` is the default format of Prado 4.4. It derives the cipher key and
+ * the HMAC key with HKDF from EncryptionKey and ValidationKey. The cipher key has the full
+ * key length of CryptAlgorithm, 256 bits for `aes-256-cbc`, and every ciphertext carries an
+ * HMAC. A derived key is as strong as the key property it comes from. A generated key holds
+ * 256 bits; a configured key matches that with 64 random hexadecimal characters. Set `2`
+ * once every node that reads the data runs 4.3.3 or later. On PHP 8.1, version `2` takes
+ * an AES, ARIA or Camellia cipher in the CBC, CFB, CTR, OFB or ECB mode; PHP 8.2 takes
+ * every cipher.
+ *
+ * {@see setUseEncryptionHmac UseEncryptionHmac} (default `false`) authenticates the
+ * version `1` format: {@see encrypt()} prepends a raw HMAC (keyed on
  * {@see getValidationKey ValidationKey} with {@see getHashAlgorithm HashAlgorithm}) over
  * the IV+ciphertext block. {@see decrypt()} always attempts HMAC verification first
  * regardless of the property value, so data encrypted in either mode can be decrypted
@@ -63,6 +75,7 @@ use Prado\TPropertyValue;
  *       EncryptionKey="your-secret-encryption-key"
  *       HashAlgorithm="sha256"
  *       CryptAlgorithm="aes-256-cbc"
+ *       EncryptionVersion="2"
  *       UseEncryptionHmac="true" />
  * </modules>
  * ```
@@ -78,6 +91,7 @@ use Prado\TPropertyValue;
  *                 'EncryptionKey' => 'your-secret-encryption-key',
  *                 'HashAlgorithm' => 'sha256',
  *                 'CryptAlgorithm' => 'aes-256-cbc',
+ *                 'EncryptionVersion' => '2',
  *                 'UseEncryptionHmac' => 'true',
  *             ],
  *         ],
@@ -94,12 +108,40 @@ class TSecurityManager extends \Prado\TModule
 	public const STATE_VALIDATION_KEY = 'prado:securitymanager:validationkey';
 	public const STATE_ENCRYPTION_KEY = 'prado:securitymanager:encryptionkey';
 
+	/**
+	 * The Prado 4.3 encryption format: the cipher key is a hexadecimal digest of EncryptionKey.
+	 * @since 4.3.3
+	 */
+	public const ENCRYPTION_VERSION_LEGACY = 1;
+
+	/**
+	 * The encryption format with HKDF derived keys and a mandatory HMAC, the default of Prado 4.4.
+	 * @since 4.3.3
+	 */
+	public const ENCRYPTION_VERSION_DERIVED = 2;
+
+	/**
+	 * The hash algorithm of the HKDF that derives the {@see ENCRYPTION_VERSION_DERIVED} keys.
+	 * @since 4.3.3
+	 */
+	public const KEY_DERIVATION_ALGORITHM = 'sha512';
+
 	private $_validationKey;
 	private $_encryptionKey;
 	private $_hashAlgorithm = 'sha256';
 	private $_cryptAlgorithm = 'aes-256-cbc';
 	private $_encryptionKeyAlgorithm = 'md5';
 	private $_useEncryptionHmac = false;	// @todo v4.4 change to true.
+
+	/**
+	 * @var int the format {@see encrypt()} writes
+	 */
+	private int $_encryptionVersion = self::ENCRYPTION_VERSION_LEGACY;
+
+	/**
+	 * @var array<string, string> the HKDF derived keys, indexed by their info string
+	 */
+	private array $_derivedKeys = [];
 	private $_mbstring;
 
 	/**
@@ -118,11 +160,11 @@ class TSecurityManager extends \Prado\TModule
 	 * Generates a random key from the system source of randomness.
 	 * @throws \Exception if the system has no source of randomness; from PHP 8.2 this is
 	 *   `\Random\RandomException`.
-	 * @return string 32 hexadecimal characters, which hold 128 bits
+	 * @return string 64 hexadecimal characters, which hold 256 bits
 	 */
 	protected function generateRandomKey()
 	{
-		return bin2hex(random_bytes(16));
+		return bin2hex(random_bytes(32));
 	}
 
 	/**
@@ -151,6 +193,7 @@ class TSecurityManager extends \Prado\TModule
 		}
 
 		$this->_validationKey = $value;
+		$this->_derivedKeys = [];
 	}
 
 	/**
@@ -180,6 +223,7 @@ class TSecurityManager extends \Prado\TModule
 		}
 
 		$this->_encryptionKey = $value;
+		$this->_derivedKeys = [];
 	}
 
 	/**
@@ -205,7 +249,8 @@ class TSecurityManager extends \Prado\TModule
 	}
 
 	/**
-	 * @return string Hashing algorithm used to hash {@see getEncryptionKey} during {@see encrypt()} and {@see decrypt()}. Defaults to 'md5'.
+	 * @return string Hashing algorithm used to hash {@see getEncryptionKey} during {@see encrypt()} and {@see decrypt()}
+	 *   of the {@see ENCRYPTION_VERSION_LEGACY} format. Defaults to 'md5'.
 	 * @since 4.3.3
 	 */
 	public function getEncryptionKeyAlgorithm()
@@ -215,7 +260,8 @@ class TSecurityManager extends \Prado\TModule
 
 	/**
 	 * This method accepts all hash algorithms returned by {@see supportedHashAlgorithms()}.
-	 * @param string $value Hashing algorithm used to hash {@see getEncryptionKey} during {@see encrypt()} and {@see decrypt()}.
+	 * @param string $value Hashing algorithm used to hash {@see getEncryptionKey} during {@see encrypt()} and {@see decrypt()}
+	 *   of the {@see ENCRYPTION_VERSION_LEGACY} format.
 	 * @throws TInvalidDataValueException if the hash algorithm is not supported.
 	 * @since 4.3.3
 	 */
@@ -229,9 +275,11 @@ class TSecurityManager extends \Prado\TModule
 	}
 
 	/**
-	 * @return bool Whether {@see encrypt()} prepends an HMAC over the IV+ciphertext block.
-	 * When `true`, {@see decrypt()} detects ciphertext tampering reliably and returns `false`
-	 * deterministically rather than relying on PKCS7 padding luck. Defaults to `false`.
+	 * @return bool Whether {@see encrypt()} prepends an HMAC over the IV+ciphertext block
+	 * of the {@see ENCRYPTION_VERSION_LEGACY} format. When `true`, {@see decrypt()} detects
+	 * ciphertext tampering reliably and returns `false` deterministically rather than relying
+	 * on PKCS7 padding luck. Defaults to `false`. The {@see ENCRYPTION_VERSION_DERIVED} format
+	 * carries an HMAC with either value.
 	 * @since 4.3.3
 	 */
 	public function getUseEncryptionHmac(): bool
@@ -240,7 +288,7 @@ class TSecurityManager extends \Prado\TModule
 	}
 
 	/**
-	 * Controls whether {@see encrypt()} authenticates its output with an HMAC.
+	 * Controls whether {@see encrypt()} authenticates {@see ENCRYPTION_VERSION_LEGACY} output with an HMAC.
 	 *
 	 * When set to `true`, {@see encrypt()} prepends a raw HMAC (keyed on
 	 * {@see getValidationKey ValidationKey} using {@see getHashAlgorithm HashAlgorithm})
@@ -281,7 +329,187 @@ class TSecurityManager extends \Prado\TModule
 	}
 
 	/**
-	 * Encrypts data with {@see getEncryptionKey EncryptionKey}.
+	 * @return int the format {@see encrypt()} writes, {@see ENCRYPTION_VERSION_LEGACY} (the
+	 *   default) or {@see ENCRYPTION_VERSION_DERIVED}.
+	 * @since 4.3.3
+	 */
+	public function getEncryptionVersion(): int
+	{
+		return $this->_encryptionVersion;
+	}
+
+	/**
+	 * Sets the format {@see encrypt()} writes. {@see decrypt()} reads both formats with
+	 * either value.
+	 *
+	 * | Value | Cipher key | Authentication |
+	 * |---|---|---|
+	 * | `1` {@see ENCRYPTION_VERSION_LEGACY} | digest of EncryptionKey, 128 bits | {@see setUseEncryptionHmac UseEncryptionHmac} |
+	 * | `2` {@see ENCRYPTION_VERSION_DERIVED} | HKDF of EncryptionKey, full cipher key length | always |
+	 *
+	 * Prado 4.3.2 and earlier read only version `1`. Prado 4.4 writes version `2` by default.
+	 * @param int|string $value the format version, `1` or `2`.
+	 * @throws TInvalidDataValueException if the version is not `1` or `2`.
+	 * @since 4.3.3
+	 */
+	public function setEncryptionVersion($value): void
+	{
+		$value = TPropertyValue::ensureInteger($value);
+		if ($value !== self::ENCRYPTION_VERSION_LEGACY && $value !== self::ENCRYPTION_VERSION_DERIVED) {
+			throw new TInvalidDataValueException('securitymanager_encryption_version_invalid');
+		}
+		$this->_encryptionVersion = $value;
+	}
+
+	/**
+	 * Encrypts data with {@see getEncryptionKey EncryptionKey} in the format of
+	 * {@see getEncryptionVersion EncryptionVersion}.
+	 * @param string $data data to be encrypted.
+	 * @throws TNotSupportedException if PHP OpenSSL extension is not loaded
+	 * @return string the encrypted data, a binary string
+	 */
+	public function encrypt($data)
+	{
+		if (!extension_loaded('openssl')) {
+			throw new TNotSupportedException('securitymanager_openssl_required');
+		}
+		if ($this->getEncryptionVersion() === self::ENCRYPTION_VERSION_DERIVED) {
+			return $this->encryptDerived($data);
+		}
+		return $this->encryptLegacy($data);
+	}
+
+	/**
+	 * Decrypts data with {@see getEncryptionKey EncryptionKey}. The data is read in the
+	 * {@see ENCRYPTION_VERSION_DERIVED} format when its version byte and HMAC are valid, and
+	 * in the {@see ENCRYPTION_VERSION_LEGACY} format otherwise.
+	 * @param string $data data to be decrypted.
+	 * @throws TNotSupportedException if PHP OpenSSL extension is not loaded
+	 * @return false|string the decrypted data, or `false` on failure
+	 */
+	public function decrypt($data)
+	{
+		if (!extension_loaded('openssl')) {
+			throw new TNotSupportedException('securitymanager_openssl_required');
+		}
+		return $this->decryptDerived($data) ?? $this->decryptLegacy($data);
+	}
+
+	/**
+	 * Encrypts data in the {@see ENCRYPTION_VERSION_DERIVED} format.
+	 *
+	 * Layout, all raw bytes: `[version 0x02][HMAC][IV][ciphertext]`. The cipher key and the
+	 * HMAC key come from {@see deriveKey()}. The HMAC uses {@see getHashAlgorithm
+	 * HashAlgorithm} and covers the version byte, the cipher name, the IV and the ciphertext.
+	 * @param string $data data to be encrypted.
+	 * @return string the encrypted data
+	 * @since 4.3.3
+	 */
+	protected function encryptDerived($data)
+	{
+		$cryptAlgorithm = $this->getCryptAlgorithm();
+		$ivLen = openssl_cipher_iv_length($cryptAlgorithm);
+		$iv = $ivLen > 0 ? random_bytes($ivLen) : '';
+		$payload = $iv . openssl_encrypt($data, $cryptAlgorithm, $this->getDerivedEncryptionKey(), OPENSSL_RAW_DATA, $iv);
+		$version = chr(self::ENCRYPTION_VERSION_DERIVED);
+		return $version . $this->computeDerivedHmac($version, $payload) . $payload;
+	}
+
+	/**
+	 * Decrypts data in the {@see ENCRYPTION_VERSION_DERIVED} format.
+	 * @param string $data data to be decrypted.
+	 * @return null|false|string the decrypted data; `false` when the HMAC is valid and the
+	 *   cipher fails; null when the data does not carry the version byte and a valid HMAC.
+	 * @since 4.3.3
+	 */
+	protected function decryptDerived($data)
+	{
+		$version = chr(self::ENCRYPTION_VERSION_DERIVED);
+		$hmacLen = $this->strlen(hash($this->getHashAlgorithm(), '', true));
+		$ivLen = openssl_cipher_iv_length($this->getCryptAlgorithm());
+		if ($this->strlen($data) < 1 + $hmacLen + $ivLen || $data[0] !== $version) {
+			return null;
+		}
+		$payload = $this->substr($data, 1 + $hmacLen);
+		if (!hash_equals($this->computeDerivedHmac($version, $payload), $this->substr($data, 1, $hmacLen))) {
+			return null;
+		}
+		$iv = $this->substr($payload, 0, $ivLen);
+		return openssl_decrypt($this->substr($payload, $ivLen), $this->getCryptAlgorithm(), $this->getDerivedEncryptionKey(), OPENSSL_RAW_DATA, $iv);
+	}
+
+	/**
+	 * Computes the HMAC of the {@see ENCRYPTION_VERSION_DERIVED} format. The cipher name is
+	 * part of the input, so data encrypted under another CryptAlgorithm fails the HMAC.
+	 * @param string $version the version byte.
+	 * @param string $payload the IV followed by the ciphertext.
+	 * @return string the raw HMAC
+	 * @since 4.3.3
+	 */
+	protected function computeDerivedHmac($version, $payload)
+	{
+		$key = $this->deriveKey($this->getValidationKey(), 64, 'prado:securitymanager:v2:authenticate');
+		return hash_hmac($this->getHashAlgorithm(), $version . strtolower($this->getCryptAlgorithm()) . "\0" . $payload, $key, true);
+	}
+
+	/**
+	 * @return string the cipher key of the {@see ENCRYPTION_VERSION_DERIVED} format: the bytes
+	 *   {@see getCryptAlgorithm CryptAlgorithm} takes, derived from {@see getEncryptionKey
+	 *   EncryptionKey}.
+	 * @since 4.3.3
+	 */
+	protected function getDerivedEncryptionKey()
+	{
+		$cryptAlgorithm = strtolower($this->getCryptAlgorithm());
+		return $this->deriveKey($this->getEncryptionKey(), $this->getCipherKeyLength($cryptAlgorithm), 'prado:securitymanager:v2:encrypt:' . $cryptAlgorithm);
+	}
+
+	/**
+	 * Returns the key length of a cipher. PHP 8.2 reports it for every cipher; PHP 8.1 has no
+	 * such function, so the length comes from {@see parseCipherKeyLength()}.
+	 * @param string $cipher the lowercase cipher name.
+	 * @throws TNotSupportedException if PHP 8.1 runs and the cipher name does not state its key length.
+	 * @return int the key length in bytes
+	 * @since 4.3.3
+	 */
+	protected function getCipherKeyLength(string $cipher): int
+	{
+		$length = function_exists('openssl_cipher_key_length') ? openssl_cipher_key_length($cipher) : false;
+		return $length !== false ? $length : $this->parseCipherKeyLength($cipher);
+	}
+
+	/**
+	 * Reads the key length from the name of an AES, ARIA or Camellia cipher in a mode whose
+	 * key is that length, such as `aes-256-cbc`.
+	 * @param string $cipher the lowercase cipher name.
+	 * @throws TNotSupportedException if the name is not one of those ciphers.
+	 * @return int the key length in bytes
+	 * @since 4.3.3
+	 */
+	protected function parseCipherKeyLength(string $cipher): int
+	{
+		if (preg_match('/^(?:aes|aria|camellia)-(128|192|256)-(?:cbc|cfb|cfb1|cfb8|ctr|ofb|ecb)$/', $cipher, $match) !== 1) {
+			throw new TNotSupportedException('securitymanager_cipher_key_length_unknown', $cipher);
+		}
+		return (int) $match[1] >> 3;
+	}
+
+	/**
+	 * Derives a key with HKDF (RFC 5869) over {@see KEY_DERIVATION_ALGORITHM}. Each info string
+	 * yields an independent key, and the result is kept until a key property changes.
+	 * @param string $key the EncryptionKey or ValidationKey.
+	 * @param int $length the number of bytes to derive.
+	 * @param string $info the purpose of the derived key.
+	 * @return string the raw derived key
+	 * @since 4.3.3
+	 */
+	protected function deriveKey($key, int $length, string $info)
+	{
+		return $this->_derivedKeys[$info] ??= hash_hkdf(self::KEY_DERIVATION_ALGORITHM, $key, $length, $info);
+	}
+
+	/**
+	 * Encrypts data in the {@see ENCRYPTION_VERSION_LEGACY} format.
 	 *
 	 * When {@see getUseEncryptionHmac UseEncryptionHmac} is `true`, the output is prefixed
 	 * with a raw HMAC (computed over the IV+ciphertext using {@see getValidationKey ValidationKey}
@@ -289,14 +517,11 @@ class TSecurityManager extends \Prado\TModule
 	 * Layout: `[HMAC][IV][ciphertext(base64)]`.
 	 *
 	 * @param string $data data to be encrypted.
-	 * @throws TNotSupportedException if PHP OpenSSL extension is not loaded
 	 * @return string the encrypted data
+	 * @since 4.3.3
 	 */
-	public function encrypt($data)
+	protected function encryptLegacy($data)
 	{
-		if (!extension_loaded('openssl')) {
-			throw new TNotSupportedException('securitymanager_openssl_required');
-		}
 		$key = hash($this->getEncryptionKeyAlgorithm(), $this->getEncryptionKey());
 		$cryptAlgorithm = $this->getCryptAlgorithm();
 		$iv = openssl_random_pseudo_bytes(openssl_cipher_iv_length($cryptAlgorithm));
@@ -309,7 +534,7 @@ class TSecurityManager extends \Prado\TModule
 	}
 
 	/**
-	 * Decrypts data with {@see getEncryptionKey EncryptionKey}.
+	 * Decrypts data in the {@see ENCRYPTION_VERSION_LEGACY} format.
 	 *
 	 * This method always attempts HMAC verification first, regardless of the current
 	 * {@see getUseEncryptionHmac UseEncryptionHmac} setting. If the leading bytes form a
@@ -322,15 +547,12 @@ class TSecurityManager extends \Prado\TModule
 	 * changes is always decryptable, enabling seamless migration in both directions.
 	 *
 	 * @param string $data data to be decrypted.
-	 * @throws TNotSupportedException if PHP OpenSSL extension is not loaded
 	 * @return false|string the decrypted data, or `false` on failure (including
 	 *   detected HMAC tampering when the ciphertext carries a valid HMAC header)
+	 * @since 4.3.3
 	 */
-	public function decrypt($data)
+	protected function decryptLegacy($data)
 	{
-		if (!extension_loaded('openssl')) {
-			throw new TNotSupportedException('securitymanager_openssl_required');
-		}
 		$key = hash($this->getEncryptionKeyAlgorithm(), $this->getEncryptionKey());
 		$cryptAlgorithm = $this->getCryptAlgorithm();
 

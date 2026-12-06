@@ -92,6 +92,11 @@ appconfig_tag_invalid					= Application configuration cannot contain element <{0
 
 securitymanager_validationkey_invalid	= TSecurityManager.ValidationKey must not be empty.
 securitymanager_encryptionkey_invalid	= TSecurityManager.EncryptionKey must not be empty.
+securitymanager_crypt_algorithm_invalid		= TSecurityManager.CryptAlgorithm must be a cipher supported by the openssl PHP extension.
+securitymanager_hash_algorithm_invalid		= TSecurityManager hash algorithm must be an algorithm supported by the PHP hash extension.
+securitymanager_openssl_required			= TSecurityManager encryption requires the openssl PHP extension.
+securitymanager_encryption_version_invalid	= TSecurityManager.EncryptionVersion must be 1 or 2.
+securitymanager_cipher_key_length_unknown	= TSecurityManager.EncryptionVersion 2 with the cipher ''{0}'' requires PHP 8.2 or later.
 securitymanager_mcryptextension_required = Mcrypt PHP extension is required in order to use TSecurityManager's encryption feature.
 securitymanager_mcryptextension_initfailed = TSecurityManager failed to initialize the mcrypt module.
 
