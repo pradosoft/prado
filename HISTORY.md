@@ -1,4 +1,5 @@
 ## Version 4.3.3 - TBA
+BUG: `TSecurityManager::decrypt()` returns `false` for input shorter than the cipher IV; the `openssl_decrypt()` warning for the short IV was thrown as `TPhpErrorException`. (belisoful)
 BUG: `TSecurityManager::decrypt()` with `UseEncryptionHmac` on returns `false` for input without a valid HMAC, as in 4.4 (#1510); it decrypted such input unauthenticated, so altered or stripped ciphertext still decrypted. (belisoful)
 ENH: `TSecurityManager.EncryptionVersion` selects the format `encrypt()` writes, as in 4.4 (#1726). `1`, the default, is the 4.3 format, whose cipher key is a hexadecimal digest of which OpenSSL reads 128 bits. `2` derives the cipher key and the HMAC key with HKDF-SHA512, uses the full key length of the cipher, and always carries an HMAC; it is the default of 4.4. `decrypt()` reads both formats. A generated ValidationKey or EncryptionKey holds 256 bits; a key already in the global state is kept. See UPGRADE.md. (belisoful)
 BUG: `TSecurityManager` and `TCaptcha` key generation throws when the system has no source of randomness; it fell back to a key built from `mt_rand()` and `uniqid()`, which is predictable. (belisoful)

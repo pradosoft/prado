@@ -99,7 +99,7 @@ When `UseEncryptionHmac=true`, encrypted data layout is:
 `decrypt()` of version `1` input tries HMAC verification first:
 - HMAC valid → strips it, decrypts the authenticated payload, returns plaintext or `false` on cipher failure.
 - HMAC absent/invalid, `UseEncryptionHmac=true` → `false`.
-- HMAC absent/invalid, `UseEncryptionHmac=false` → unauthenticated decryption of the full input.
+- HMAC absent/invalid, `UseEncryptionHmac=false` → unauthenticated decryption of the full input; input shorter than the IV is `false`.
 
 Data encrypted with `UseEncryptionHmac=false` does not decrypt once the property is `true`. Data encrypted with `true` decrypts with either value. The rule covers both encryption versions: `EncryptionVersion="2"` with `UseEncryptionHmac="true"` accepts authenticated input only.
 

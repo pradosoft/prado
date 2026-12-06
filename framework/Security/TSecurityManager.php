@@ -545,7 +545,7 @@ class TSecurityManager extends \Prado\TModule
 	 * - valid HMAC → the HMAC is stripped and the IV+ciphertext payload is decrypted.
 	 * - no valid HMAC, {@see getUseEncryptionHmac UseEncryptionHmac} `true` → `false`.
 	 * - no valid HMAC, UseEncryptionHmac `false` → the full input is decrypted as plain
-	 *   IV+ciphertext.
+	 *   IV+ciphertext; input shorter than the IV is `false`.
 	 *
 	 * @param string $data data to be decrypted.
 	 * @return false|string the decrypted data, or `false` on failure: a missing or
@@ -556,6 +556,7 @@ class TSecurityManager extends \Prado\TModule
 	{
 		$key = hash($this->getEncryptionKeyAlgorithm(), $this->getEncryptionKey());
 		$cryptAlgorithm = $this->getCryptAlgorithm();
+		$ivLen = openssl_cipher_iv_length($cryptAlgorithm);
 
 		// The HMAC is a raw digest of fixed length, so the digest of '' gives its length.
 		// A valid HMAC prefix is honored with UseEncryptionHmac on or off; with it on, input
@@ -567,17 +568,15 @@ class TSecurityManager extends \Prado\TModule
 			$payload = $this->substr($data, $hmacLen);
 			$expectedHmac = hash_hmac($this->getHashAlgorithm(), $payload, $this->getValidationKey(), true);
 			if (hash_equals($expectedHmac, $storedHmac)) {
-				$ivLen = openssl_cipher_iv_length($cryptAlgorithm);
 				$iv = $this->substr($payload, 0, $ivLen);
 				return openssl_decrypt($this->substr($payload, $ivLen), $cryptAlgorithm, $key, 0, $iv);
 			}
 		}
-		if ($this->getUseEncryptionHmac()) {
+		if ($this->getUseEncryptionHmac() || $this->strlen($data) < $ivLen) {
 			return false;
 		}
 
 		// UseEncryptionHmac off: the full input is plain IV+ciphertext.
-		$ivLen = openssl_cipher_iv_length($cryptAlgorithm);
 		$iv = $this->substr($data, 0, $ivLen);
 		return openssl_decrypt($this->substr($data, $ivLen), $cryptAlgorithm, $key, 0, $iv);
 	}

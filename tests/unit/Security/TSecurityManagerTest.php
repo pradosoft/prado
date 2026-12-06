@@ -1688,6 +1688,25 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(16 + 24, strlen($sec->encrypt('short')));
 	}
 
+	public static function inputsShorterThanTheIv(): array
+	{
+		return ['empty' => [''], '1 byte' => ['a'], '3 bytes' => ['abc'], '15 bytes' => [str_repeat('a', 15)], 'version byte' => ["\x02"]];
+	}
+
+	/**
+	 * The short IV raised an openssl_decrypt() warning, which Prado throws as TPhpErrorException.
+	 * @dataProvider inputsShorterThanTheIv
+	 */
+	public function testInputShorterThanTheIvReturnsFalse(string $input)
+	{
+		foreach ([TSecurityManager::ENCRYPTION_VERSION_LEGACY, TSecurityManager::ENCRYPTION_VERSION_DERIVED] as $version) {
+			$sec = $this->newKeyedManager($version);
+			self::assertFalse($sec->decrypt($input));
+			$sec->setUseEncryptionHmac(true);
+			self::assertFalse($sec->decrypt($input));
+		}
+	}
+
 	public function testGeneratedKeysHold256Bits()
 	{
 		$sec = new TCustomTestSecurityManager();
