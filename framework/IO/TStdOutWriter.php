@@ -36,8 +36,9 @@ class TStdOutWriter extends TTextWriter
 	 */
 	public function __destruct()
 	{
-		if (!defined('STDOUT') && $this->_stdout) {
-			fclose($this->_stdout);
+		if ($this->_stdout && !defined('STDOUT')) {
+			// Only a SAPI other than the CLI leaves STDOUT undefined.
+			fclose($this->_stdout); // @codeCoverageIgnore
 		}
 		parent::__destruct();
 	}
@@ -52,7 +53,8 @@ class TStdOutWriter extends TTextWriter
 
 		if (!$this->_stdout) {
 			if (!defined('STDOUT')) {
-				$this->_stdout = fopen(TStdOutWriter::STDOUT_URI, 'wb');
+				// Only a SAPI other than the CLI leaves STDOUT undefined.
+				$this->_stdout = fopen(TStdOutWriter::STDOUT_URI, 'wb'); // @codeCoverageIgnore
 			} else {
 				$this->_stdout = STDOUT;
 			}
