@@ -84,6 +84,7 @@ This dual-path design means ciphertext produced before or after enabling `UseEnc
 - **OpenSSL required** — `encrypt()` and `decrypt()` throw `TNotSupportedException` if the `openssl` extension is absent.
 - **`EncryptionKeyAlgorithm` defaults to `md5`** for backward compatibility. New deployments should set it to `sha256` or stronger.
 - **`UseEncryptionHmac` defaults to `false`** for backward compatibility. New deployments should enable it.
+- **Key generation needs a random source** — `generateRandomKey()` returns `bin2hex(random_bytes(16))` and lets the `random_bytes()` exception propagate; there is no fallback key.
 - **Empty keys are rejected** — `setValidationKey('')` and `setEncryptionKey('')` throw `TInvalidDataValueException`.
 - **mbstring** — when the `mbstring` extension is present, binary-safe `mb_strlen`/`mb_substr` with `'8bit'` encoding are used internally to avoid multibyte-string splitting errors.
 
