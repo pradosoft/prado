@@ -1829,7 +1829,10 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		$offset = $offset < 0 ? strlen($encrypted) + $offset : $offset;
 		$encrypted[$offset] = chr(ord($encrypted[$offset]) ^ 0x01);
 
-		self::assertFalse($sec->decrypt($encrypted));
+		// The derived format rejects it. The input is then read as the legacy format without
+		// an HMAC, which returns `false` or, about 4 times in a million, other bytes.
+		self::assertNull(PradoUnit::invoke($sec, 'decryptDerived', $encrypted));
+		self::assertNotSame('the plain text', $sec->decrypt($encrypted));
 	}
 
 	public function testDerivedIsAuthenticatedWithUseEncryptionHmacOff()

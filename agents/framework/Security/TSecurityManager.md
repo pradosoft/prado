@@ -117,6 +117,7 @@ Turning the property off keeps HMAC-encrypted data readable. Turning it on makes
 - **AEAD ciphers are excluded** — `openssl_encrypt()` needs a tag argument for `*-gcm`, `*-ccm` and `*-ocb`, and a random 96 bit nonce repeats too soon under one long-lived key. Both formats authenticate with HMAC instead.
 - **OpenSSL required** — `encrypt()` and `decrypt()` throw `TNotSupportedException` if the `openssl` extension is absent.
 - **`EncryptionKeyAlgorithm` defaults to `sha256`** since 4.4.0. Set it to `md5` to decrypt data encrypted under the Prado 4.3 default.
+- **`UseEncryptionHmac="false"` leaves `decrypt()` unauthenticated for both versions** — version 2 input that fails its HMAC is read as version 1, and with the property `false` it is decrypted as plain IV+ciphertext: `false` in nearly every case, other bytes otherwise. With `true`, the result is always `false`.
 - **`UseEncryptionHmac` defaults to `true`** since 4.4.0, and `decrypt()` then rejects ciphertext without an HMAC. Data encrypted under the 4.3 default (no HMAC) decrypts only with `UseEncryptionHmac="false"`.
 - **Key generation needs a system source of randomness** — `generateRandomKey()` calls `random_bytes()` and lets `\Random\RandomException` propagate. There is no fallback generator.
 - **Empty keys are rejected** — `setValidationKey('')`, `setCookieValidationKey('')`, and `setEncryptionKey('')` throw `TInvalidDataValueException`.
