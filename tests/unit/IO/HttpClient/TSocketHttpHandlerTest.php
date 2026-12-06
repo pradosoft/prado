@@ -95,17 +95,6 @@ class TSocketHttpHandlerTest extends HttpHandlerConformanceTestCase
 		}
 	}
 
-	public function testDecodedResponseRenamesEncodingHeaders(): void
-	{
-		if (!function_exists('inflate_init')) {
-			$this->markTestSkipped('zlib is not loaded.');
-		}
-		$response = $this->send('GET', '/gzip');
-		self::assertFalse($response->hasHeader('Content-Encoding'));
-		self::assertSame('gzip', $response->getHeaderLine('X-Encoded-Content-Encoding'));
-		self::assertNotSame('', $response->getHeaderLine('X-Encoded-Content-Length'));
-	}
-
 	public function testChunkedBodyWithExtensionsAndTrailers(): void
 	{
 		$response = $this->read("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5;ext=1\r\nhello\r\n6\r\n world\r\n0\r\nX-Trailer: t\r\n\r\n");

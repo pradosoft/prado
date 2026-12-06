@@ -25,6 +25,14 @@ class TFutureTest extends \PHPUnit\Framework\TestCase
 		$rejected->await();
 	}
 
+	public function testAFutureWithoutAnExecutorIsPending(): void
+	{
+		$future = new TFuture();
+		self::assertFalse($future->isComplete());
+		self::assertFalse($future->isResolved(), 'A pending future is not resolved.');
+		self::assertFalse($future->isRejected());
+	}
+
 	public function testExecutorSettlesTheFutureAndAThrowingExecutorRejects(): void
 	{
 		$future = new TFuture(fn ($resolve) => $resolve('x'));
@@ -126,5 +134,59 @@ class TFutureTest extends \PHPUnit\Framework\TestCase
 		$token->cancel();
 		$this->expectException(TCancelledException::class);
 		(new TDeferred())->getFuture()->await($token);
+	}
+
+	public function testDerivedFuturesPassRejectionsAndHandlerFailures(): void
+	{
+		$failure = new \RuntimeException('source');
+		$rejected = TFuture::error($failure);
+
+		$mapped = $rejected->map(fn ($value) => 'never');
+		self::assertSame($failure, $mapped->catch(fn ($e) => $e)->await(), 'map() passes a rejection through.');
+
+		$handlerFailure = new \LogicException('handler');
+		$caught = $rejected->catch(function () use ($handlerFailure) {
+			throw $handlerFailure;
+		});
+		self::assertTrue($caught->isRejected(), 'A catch() handler that throws rejects.');
+		self::assertSame($handlerFailure, $caught->catch(fn ($e) => $e)->await());
+
+		$callbackFailure = new \LogicException('finally');
+		$finalized = TFuture::complete('kept')->finally(function () use ($callbackFailure) {
+			throw $callbackFailure;
+		});
+		self::assertSame($callbackFailure, $finalized->catch(fn ($e) => $e)->await(), 'A finally() callback that throws rejects.');
+	}
+
+	public function testAFutureSettlesOnce(): void
+	{
+		$future = new TFuture(function ($resolve, $reject) {
+			$resolve('first');
+			$resolve('second');
+			$reject(new \RuntimeException('late'));
+		});
+		self::assertTrue($future->isResolved());
+		self::assertSame('first', $future->await(), 'Only the first settlement counts.');
+	}
+
+	public function testACancellationAfterTheFutureResolvesIsIgnored(): void
+	{
+		$deferred = new TDeferred();
+		$token = new TCancellationToken();
+		$waiting = TAsync::run(fn () => $deferred->getFuture()->await($token));
+		$deferred->resolve('resolved');
+		$token->cancel();   // the waiter is already settled
+		self::assertSame('resolved', $waiting->await(), 'The value wins over a later cancellation.');
+	}
+
+	public function testAResolutionAfterTheCancellationIsIgnored(): void
+	{
+		$deferred = new TDeferred();
+		$token = new TCancellationToken();
+		$waiting = TAsync::run(fn () => $deferred->getFuture()->await($token));
+		$token->cancel();
+		$deferred->resolve('late');   // the waiter is already settled
+		$this->expectException(TCancelledException::class);
+		$waiting->await();
 	}
 }

@@ -70,13 +70,12 @@ class TAsyncStream extends TStreamDecorator
 		if ($length <= 0) {
 			return $this->getStream()->read($length);
 		}
-		while (true) {
-			$data = $this->getStream()->read($length);
-			if ($data !== '' || $this->getStream()->eof()) {
-				return $data;
-			}
+		$data = $this->getStream()->read($length);
+		while ($data === '' && !$this->getStream()->eof()) {
 			$this->waitReadable($token);
+			$data = $this->getStream()->read($length);
 		}
+		return $data;
 	}
 
 	/**

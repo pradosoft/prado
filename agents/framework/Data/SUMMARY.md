@@ -17,3 +17,4 @@ Database access layer providing PDO wrapper plus two complementary data-access p
 - **`TDbColumnCaseMode`** — Enum: `Preserved`, `LowerCase`, `UpperCase`.
 
 - **`TDbNullConversionMode`** — Enum: `Preserved`, `EmptyStringToNull`, `NullToEmptyString`.
+- **`TDbSqliteJournalMode`** — Enum of the SQLite journal modes: `Wal`, `Delete`, `Truncate`, `Persist`, `Memory`. 4.4.0.
