@@ -19,12 +19,21 @@ and upgrades without them. The 4.4 UPGRADE.md lists every change.
     one value, such as auto-login cookies and encrypted page state, does not decrypt under the other.
   - `TSecurityManager.UseEncryptionHmac`: 4.4 defaults to `true`; 4.3 to `false`. With `true`, data
     encrypted without an HMAC does not decrypt.
+  - `TSecurityManager.EncryptionVersion`: 4.4 defaults to `2`; 4.3 to `1`. Version `2` derives the cipher
+    key with HKDF and uses the full key length of the cipher; version `1` gives OpenSSL 128 bits of a
+    hexadecimal digest. 4.3.3 and 4.4 decrypt both versions; 4.3.2 and earlier decrypt only `1`. Set `2`
+    once every node runs 4.3.3 or later, or keep `1` on 4.4 while 4.3.2 nodes read its data.
   - `TUserManager.PasswordMode`: 4.4 defaults to `SHA1`; 4.3 to `MD5`.
   - `THttpCookie.HttpOnly`: 4.4 defaults to `true`. A cookie that JavaScript reads sets `HttpOnly="false"`.
   - `TPageService.IdSeparator`: 4.4 defaults to `:`; 4.3 to `$`. It separates the IDs of a control `UniqueID`,
     which names the posted fields: `ctl0:Main:Note`. The OWASP Core Rule Set rule 942290 rejects `$` before
     an ID such as `Note` or `Order`. With `:`, application JavaScript, tests, and `findControl()` paths that
     write a name with `$` change to `:`. Code that builds or parses a name reads `TControl::getIdSeparator()`.
+- 4.4 limits the `TSecurityManager` algorithms. `HashAlgorithm` takes an HMAC algorithm with a digest of 256
+  bits or more, so `md5`, `sha1`, and `sha224` are refused. `CryptAlgorithm` takes a cipher with a 16 byte IV
+  and a key of 128 bits or more, so ECB ciphers, DES, 3DES, Blowfish, the AEAD ciphers (GCM, CCM, OCB,
+  ChaCha20-Poly1305), XTS, and CTS are refused. Set a value 4.4 accepts on 4.3.3, such as `sha256` and
+  `aes-256-cbc`; data signed or encrypted under the old value is then invalid.
 - 4.4 refuses a postback or callback without the page's CSRF token. A form or script outside Prado that
   posts to a page adds the token when it moves to 4.4.
 - ActiveRecord, SqlMap, and RPC leave the framework in 4.4. An application that uses them requires
@@ -52,6 +61,13 @@ and upgrades without them. The 4.4 UPGRADE.md lists every change.
 
 Upgrading from v4.3.2
 ---------------------
+- A ValidationKey or EncryptionKey that `TSecurityManager` generates is 64 hexadecimal characters, 256 bits;
+  it was 32 characters. A key already in the application global state is kept, so existing signed and
+  encrypted data stays valid. To move an existing application to 256 bit keys, configure new ValidationKey
+  and EncryptionKey values of 64 random hexadecimal characters, such as the output of
+  `php -r "echo bin2hex(random_bytes(32));"`; data signed or encrypted under the old keys is then invalid.
+  `TSecurityManager.EncryptionVersion="2"` encrypts with the full key length of the cipher; see "Preparing
+  for v4.4".
 - The synchronous PSR-18 HTTP client from 4.4, `Prado\IO\HttpClient\THttpClient`, is in the framework, with
   the PSR-7 messages in `Prado\IO\Http` and the `TStream` and `TResourceUri` it is built on. An application that
   uses it requires `psr/http-message` and `psr/http-client`, and `psr/http-factory` for `THttpFactory`. A

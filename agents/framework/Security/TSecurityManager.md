@@ -19,6 +19,7 @@ Provides cryptographic utilities: HMAC generation, data hashing/validation, and 
         EncryptionKey="your-secret-encryption-key"
         HashAlgorithm="sha256"
         CryptAlgorithm="aes-256-cbc"
+        EncryptionVersion="2"
         UseEncryptionHmac="true" />
 </modules>
 ```
@@ -41,6 +42,9 @@ return [
 |----------|-------------|
 | `STATE_VALIDATION_KEY` | Global state key for persisting the auto-generated validation key |
 | `STATE_ENCRYPTION_KEY` | Global state key for persisting the auto-generated encryption key |
+| `ENCRYPTION_VERSION_LEGACY` | `1`, the 4.3 encryption format. @since 4.3.3 |
+| `ENCRYPTION_VERSION_DERIVED` | `2`, the format with HKDF derived keys and a mandatory HMAC; the 4.4 default. @since 4.3.3 |
+| `KEY_DERIVATION_ALGORITHM` | `sha512`, the HKDF hash of the version `2` keys. @since 4.3.3 |
 
 ## Key Properties
 
@@ -50,8 +54,9 @@ return [
 | `EncryptionKey` | auto-generated | Key for encrypt/decrypt; persisted in global state when auto-generated |
 | `HashAlgorithm` | `sha256` | Hash algorithm for HMAC (any value from `hash_hmac_algos()`) |
 | `CryptAlgorithm` | `aes-256-cbc` | OpenSSL cipher algorithm |
-| `EncryptionKeyAlgorithm` | `md5` | Algorithm used to hash `EncryptionKey` before passing to OpenSSL. Upgrade to `sha256` for new deployments. @since 4.3.3 |
-| `UseEncryptionHmac` | `false` | When `true`, `encrypt()` prepends an HMAC over `[IV][ciphertext]` to enable authenticated encryption. `decrypt()` always probes for an HMAC header regardless of this flag. @since 4.3.3 |
+| `EncryptionVersion` | `1` | Format `encrypt()` writes: `1` legacy, `2` derived keys. `decrypt()` reads both. @since 4.3.3 |
+| `EncryptionKeyAlgorithm` | `md5` | Algorithm used to hash `EncryptionKey` before passing to OpenSSL in the version `1` format. @since 4.3.3 |
+| `UseEncryptionHmac` | `false` | When `true`, `encrypt()` prepends an HMAC over `[IV][ciphertext]` to enable authenticated encryption. and `decrypt()` returns `false` for input without a valid HMAC. @since 4.3.3 |
 
 ## Key Methods
 
@@ -59,13 +64,31 @@ return [
 |--------|-------------|
 | `hashData(string $data): string` | Prefixes data with HMAC (hex) |
 | `validateData(string $data): string\|false` | Strips and validates HMAC; returns raw data or `false` |
-| `encrypt(string $data): string` | Encrypts with OpenSSL; prepends HMAC when `UseEncryptionHmac=true` |
-| `decrypt(string $data): string\|false` | Decrypts; always probes for HMAC header first; returns `false` on tamper |
+| `encrypt(string $data): string` | Encrypts in the `EncryptionVersion` format through `encryptLegacy()` or `encryptDerived()` |
+| `decrypt(string $data): string\|false` | `decryptDerived()` first; when it returns null, `decryptLegacy()` |
+| `deriveKey($key, int $length, string $info): string` | Protected: HKDF-SHA512 of a key property, cached per info string until a key property changes. @since 4.3.3 |
 | `computeHMAC(string $data): string` | Protected: computes `hash_hmac(algo, data, validationKey)` |
 | `supportedHashAlgorithms(): array` | @since 4.3.3 — returns `hash_hmac_algos()` or `hash_algos()` |
 | `supportedCipherAlgorithms(): array` | @since 4.3.3 — returns `openssl_get_cipher_methods()` |
 
+## Encryption Formats (`EncryptionVersion`)
+
+| | Version `1` (default) | Version `2` |
+|---|---|---|
+| Layout | `[HMAC raw, optional][IV raw][ciphertext base64]` | `[0x02][HMAC raw][IV raw][ciphertext raw]` |
+| Cipher key | hex `hash(EncryptionKeyAlgorithm, EncryptionKey)`; OpenSSL reads the first 32 characters, 128 bits | `hash_hkdf('sha512', EncryptionKey, cipher key length, 'prado:securitymanager:v2:encrypt:<cipher>')` |
+| HMAC key | `ValidationKey` | `hash_hkdf('sha512', ValidationKey, 64, 'prado:securitymanager:v2:authenticate')` |
+| HMAC input | IV + ciphertext | version byte + lowercase cipher name + `"\0"` + IV + ciphertext |
+| Authentication | `UseEncryptionHmac` | always |
+
+- The version `2` bytes are the same on 4.3.3 and 4.4, so each reads what the other writes. `testDecryptsCiphertextWrittenByPrado44` holds a 4.4 ciphertext.
+- 4.3.2 and earlier read only version `1`.
+- PHP 8.1 has no `openssl_cipher_key_length()`. `getCipherKeyLength()` then calls `parseCipherKeyLength()`, which reads the length from an `aes`, `aria` or `camellia` name in the `cbc`, `cfb`, `cfb1`, `cfb8`, `ctr`, `ofb` or `ecb` mode and throws `securitymanager_cipher_key_length_unknown` for any other cipher.
+- `decryptDerived()` returns null for input without the version byte and a valid HMAC, and `decrypt()` then reads the input as version `1`.
+
 ## Authenticated Encryption (`UseEncryptionHmac`)
+
+`UseEncryptionHmac` adds the HMAC to the version `1` format; version `2` always carries one.
 
 When `UseEncryptionHmac=true`, encrypted data layout is:
 
@@ -73,17 +96,20 @@ When `UseEncryptionHmac=true`, encrypted data layout is:
 [HMAC (raw, N bytes)] [IV (raw, iv_len bytes)] [ciphertext (base64)]
 ```
 
-`decrypt()` always tries HMAC verification first:
+`decrypt()` of version `1` input tries HMAC verification first:
 - HMAC valid → strips it, decrypts the authenticated payload, returns plaintext or `false` on cipher failure.
-- HMAC absent/invalid → falls back to unauthenticated decryption of the full input.
+- HMAC absent/invalid, `UseEncryptionHmac=true` → `false`.
+- HMAC absent/invalid, `UseEncryptionHmac=false` → unauthenticated decryption of the full input; input shorter than the IV is `false`.
 
-This dual-path design means ciphertext produced before or after enabling `UseEncryptionHmac` is always decryptable — migration in both directions is seamless.
+Data encrypted with `UseEncryptionHmac=false` does not decrypt once the property is `true`. Data encrypted with `true` decrypts with either value. The rule covers both encryption versions: `EncryptionVersion="2"` with `UseEncryptionHmac="true"` accepts authenticated input only.
 
 ## Gotchas
 
 - **OpenSSL required** — `encrypt()` and `decrypt()` throw `TNotSupportedException` if the `openssl` extension is absent.
-- **`EncryptionKeyAlgorithm` defaults to `md5`** for backward compatibility. New deployments should set it to `sha256` or stronger.
+- **`EncryptionVersion` defaults to `1`** for backward compatibility; the version `1` cipher key holds 128 bits with any `EncryptionKeyAlgorithm`. New deployments set `EncryptionVersion="2"`.
+- **Generated keys hold 256 bits** — `generateRandomKey()` returns 64 hexadecimal characters. A key persisted by 4.3.2 holds 128 bits until it is replaced.
 - **`UseEncryptionHmac` defaults to `false`** for backward compatibility. New deployments should enable it.
+- **Key generation needs a random source** — `generateRandomKey()` returns `bin2hex(random_bytes(32))` and lets the `random_bytes()` exception propagate; there is no fallback key.
 - **Empty keys are rejected** — `setValidationKey('')` and `setEncryptionKey('')` throw `TInvalidDataValueException`.
 - **mbstring** — when the `mbstring` extension is present, binary-safe `mb_strlen`/`mb_substr` with `'8bit'` encoding are used internally to avoid multibyte-string splitting errors.
 

@@ -439,17 +439,14 @@ class TCaptcha extends TImage
 	}
 
 	/**
-	 * @return string a randomly generated key
+	 * Generates a random key from the system source of randomness.
+	 * @throws \Exception if the system has no source of randomness; from PHP 8.2 this is
+	 *   `\Random\RandomException`.
+	 * @return string 32 hexadecimal characters
 	 */
 	protected function generateRandomKey()
 	{
-		try {
-			return bin2hex(random_bytes(16));
-		} catch (\Exception $e) {
-			// @todo from PHP 8.2, this is \Random\RandomException
-			// Fallback for environments without proper random support
-			return sha1(uniqid(mt_rand(), true));
-		}
+		return bin2hex(random_bytes(16));
 	}
 
 	/**
