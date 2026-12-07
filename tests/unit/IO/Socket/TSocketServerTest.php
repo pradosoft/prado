@@ -23,6 +23,18 @@ class OneConnectionSocketServer extends TSocketServer
 	}
 }
 
+/** A stream that counts the reads of its resource. */
+class ResourceCountingSocketStream extends TSocketStream
+{
+	public int $resourceReads = 0;
+
+	public function getResource(): mixed
+	{
+		$this->resourceReads++;
+		return parent::getResource();
+	}
+}
+
 class TSocketServerTest extends \PHPUnit\Framework\TestCase
 {
 	use THighDescriptorTrait;
@@ -294,6 +306,30 @@ class TSocketServerTest extends \PHPUnit\Framework\TestCase
 			pcntl_signal(SIGALRM, $prior);
 			$a->close();
 			$b->close();
+		}
+	}
+
+	public function testSelectMapsTheReadyStreamsBackByKey()
+	{
+		$streams = $peers = [];
+		for ($i = 0; $i < 4; $i++) {
+			[$a, $peers[$i]] = TSocketStream::pair();
+			$streams['s' . $i] = $stream = new ResourceCountingSocketStream();
+			$stream->attachResource($a->detach(), true);
+		}
+		$peers[1]->write('x');
+		$peers[3]->write('x');
+		$read = $streams;
+		$write = null;
+		$except = null;
+		self::assertSame(2, TSocketServer::select($read, $write, $except, 1));
+		self::assertSame(['s1' => $streams['s1'], 's3' => $streams['s3']], $read, 'The ready originals keep their keys and order.');
+		foreach ($streams as $key => $stream) {
+			self::assertSame(1, $stream->resourceReads, "select() reads the resource of $key once.");
+			$stream->close();
+		}
+		foreach ($peers as $peer) {
+			$peer->close();
 		}
 	}
 

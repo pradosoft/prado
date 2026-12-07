@@ -238,7 +238,8 @@ class TSocketServer extends TResource implements \IteratorAggregate
 	/**
 	 * Waits for readiness across sets of streams ({@see stream_select()} wrapper).
 	 * Each set may mix {@see IResource} objects and raw resources; on return, each
-	 * array is rewritten to contain only the ready originals (objects preserved).
+	 * array is rewritten to contain only the ready originals (objects preserved).  The ready
+	 * streams map back to the originals by key, in one pass over each set.
 	 *
 	 * A signal that interrupts the wait returns false and leaves the sets as given.  Any other
 	 * failure throws.  `stream_select()` refuses the whole call when a stream's descriptor is
@@ -264,19 +265,8 @@ class TSocketServer extends TResource implements \IteratorAggregate
 			}
 			return $resources;
 		};
-		$rebuild = static function (?array $original, array $ready): ?array {
-			if ($original === null) {
-				return null;
-			}
-			$result = [];
-			foreach ($original as $key => $item) {
-				$resource = ($item instanceof IResource) ? $item->getResource() : $item;
-				if (is_resource($resource) && in_array($resource, $ready, true)) {
-					$result[$key] = $item;
-				}
-			}
-			return $result;
-		};
+		// stream_select() keeps the keys of the streams it reports ready.
+		$rebuild = static fn (?array $original, array $ready): ?array => ($original === null) ? null : array_intersect_key($original, $ready);
 
 		$r = $extract($read);
 		$w = $extract($write);
