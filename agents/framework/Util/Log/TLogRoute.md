@@ -30,6 +30,7 @@ abstract protected function processLogs(array $logs, bool $final, array $meta): 
 | `ProcessInterval` | int | 1000 | Batch logs before calling `processLogs()` |
 | `PrefixCallback` | callable | null | Custom log prefix formatter |
 | `DisplaySubSeconds` | bool | false | Include sub-second precision in timestamps |
+| `EscapeControlCharacters` | bool | true | `formatLogMessage()` keeps the message on its entry's lines (4.4.0); false for output that is not line-based |
 | `MaxDelta` | float | 0 | Maximum time delta to include (0 = unlimited) |
 
 ## Key Methods
@@ -46,7 +47,24 @@ $route->setEnabled(bool|callable $value): static
 $route->getLogPrefix(array $log): string         // formats log entry prefix
 $route->formatLogMessage(array $log): string     // time, prefix, level, category, message, traces
 $route->messageToString(mixed $message): string  // protected; a Throwable as its string, other non-strings as a TVarDumper dump
+$route->formatMessageText(mixed $message): string // protected; messageToString(), then escapeMessage() while EscapeControlCharacters
+$route->escapeMessage(string $message): string   // protected; see Message escaping
 ```
+
+## Message escaping
+
+`formatLogMessage()` of `TLogRoute`, `TStdOutLogRoute` and `TSysLogRoute` passes the message through `formatMessageText()`. While `EscapeControlCharacters` is true, `escapeMessage()` rewrites it:
+
+| Characters | Written as |
+|---|---|
+| LF, CR LF | LF and four spaces, as the trace lines are indented |
+| Tab | itself |
+| other C0 controls (ESC, NUL, a lone CR), DEL | `\xNN` |
+
+- A line feed in a logged value (a header, a user name, a path) cannot start a forged entry at the first column, and an ESC sequence does not reach the terminal of whoever tails the file.
+- A `Throwable` keeps one indented line per stack frame. A parser that splits entries on a leading timestamp is unaffected.
+- Only the message is escaped; the prefix, category, and traces are not. A backslash is kept, so `\x1B` in a message is ambiguous with an escaped ESC.
+- `TBrowserLogRoute` HTML-encodes; without `AddPrefix` it uses `messageToString()` and is not escaped. `TPsrLogRoute` with `FormatMessage` false sends the raw message.
 
 ## Level Constants (from TLogger)
 

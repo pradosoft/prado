@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+ENH: Issue #1728 - `TLogRoute::formatLogMessage()` indents the continuation lines of a message and writes its other control characters as `\xNN`, so a logged line feed cannot forge an entry; `TLogRoute.EscapeControlCharacters` (default true) turns it off. See UPGRADE.md. (belisoful)
 BUG: Issue #1728 - `TSocketReactor` refuses a stream at or above `FD_SETSIZE` where it enters, with a `TSocketException`, and `TSocketServer::select()` throws for a refused wait; one such stream stopped the loop for every stream. (belisoful)
 ENH: Issue #1731 - `TSocketServerModule` hosts an `ISocketLoopServer`, a server that serves its own connections through loop callbacks with the module's `MaxConnections` and `IdleTimeout`. `configureServer()` sets up the created server, and `SERVER_TYPE` and `EVENT_LOOP_TYPE` narrow the server and loop classes of a subclass. (belisoful)
 BUG: Issue #1729 - `TSocketServerModule::setMaxConnections()` applies a new cap at once while serving; a cap raised or lifted while the listener was paused at the cap took effect only when a connection closed, and a lowered cap one connection late. (belisoful)

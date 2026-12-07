@@ -34,6 +34,13 @@ use Prado\TPropertyValue;
  * Level filter and category filter are combinational, i.e., only messages
  * satisfying both filter conditions will they be returned.
  *
+ * {@see formatLogMessage()} keeps a message on the lines of its own entry while
+ * {@see setEscapeControlCharacters EscapeControlCharacters} is true, the default.  Each
+ * line after the first is indented by four spaces, as the trace lines are, so a line feed in a
+ * logged value cannot start a forged entry at the first column.  The other C0 control
+ * characters and DEL, which include ESC and a lone CR, are written as `\xNN`.  Tab is kept.
+ * A route whose output is not line-based sets the property false.
+ *
  * Log route subclasses are not configured as standalone modules; they are
  * declared as `<route>` elements inside a {@see \Prado\Util\Log\TLogRouter} module:
  * ```xml
@@ -143,6 +150,11 @@ abstract class TLogRoute extends \Prado\TApplicationComponent
 	 * @since 4.3.0
 	 */
 	private float $_totalTime = 0;
+	/**
+	 * @var bool whether {@see formatLogMessage()} escapes the message's control characters, default true.
+	 * @since 4.4.0
+	 */
+	private bool $_escapeControlCharacters = true;
 
 	/**
 	 * Initializes the route.
@@ -366,7 +378,32 @@ abstract class TLogRoute extends \Prado\TApplicationComponent
 	}
 
 	/**
-	 * Formats a log message given different fields.
+	 * @return bool whether {@see formatLogMessage()} indents the message's continuation lines
+	 *   and escapes its other control characters, default true.
+	 * @since 4.4.0
+	 */
+	public function getEscapeControlCharacters(): bool
+	{
+		return $this->_escapeControlCharacters;
+	}
+
+	/**
+	 * Sets whether {@see formatLogMessage()} indents the message's continuation lines and
+	 * escapes its other control characters.
+	 * @param bool|string $value whether to escape the message's control characters.
+	 * @return static The current object.
+	 * @since 4.4.0
+	 */
+	public function setEscapeControlCharacters($value): static
+	{
+		$this->_escapeControlCharacters = TPropertyValue::ensureBoolean($value);
+
+		return $this;
+	}
+
+	/**
+	 * Formats a log message given different fields.  The message is escaped with
+	 * {@see escapeMessage()} while {@see getEscapeControlCharacters EscapeControlCharacters} is true.
 	 * @param array $log The log to format
 	 * @return string formatted message
 	 */
@@ -374,12 +411,46 @@ abstract class TLogRoute extends \Prado\TApplicationComponent
 	{
 		$prefix = $this->getLogPrefix($log);
 		$traces = [];
-		$log[TLogger::LOG_MESSAGE] = $this->messageToString($log[TLogger::LOG_MESSAGE]);
+		$log[TLogger::LOG_MESSAGE] = $this->formatMessageText($log[TLogger::LOG_MESSAGE]);
 		if (isset($log[TLogger::LOG_TRACES])) {
 			$traces = array_map(fn ($trace) => "in {$trace['file']}:{$trace['line']}", $log[TLogger::LOG_TRACES]);
 		}
 		return $this->getTime($log[TLogger::LOG_TIME]) . ' ' . $prefix . '[' . $this->getLevelName($log[TLogger::LOG_LEVEL]) . '] [' . $log[TLogger::LOG_CATEGORY] . '] ' . $log[TLogger::LOG_MESSAGE]
 			. (empty($traces) ? '' : "\n    " . implode("\n    ", $traces));
+	}
+
+	/**
+	 * Converts a logged message to the text of an entry: {@see messageToString()}, then
+	 * {@see escapeMessage()} while {@see getEscapeControlCharacters EscapeControlCharacters} is true.
+	 * @param mixed $message the logged message.
+	 * @return string the text of the message.
+	 * @since 4.4.0
+	 */
+	protected function formatMessageText(mixed $message): string
+	{
+		$message = $this->messageToString($message);
+		return $this->getEscapeControlCharacters() ? $this->escapeMessage($message) : $message;
+	}
+
+	/**
+	 * Keeps a message on the lines of its entry.
+	 *
+	 * | Characters | Written as |
+	 * |---|---|
+	 * | LF, CR LF | a line feed and four spaces |
+	 * | Tab | itself |
+	 * | another C0 control character, a lone CR, DEL | `\xNN`, two upper-case hex digits |
+	 * @param string $message the message text.
+	 * @return string the escaped message text.
+	 * @since 4.4.0
+	 */
+	protected function escapeMessage(string $message): string
+	{
+		return preg_replace_callback(
+			'/\r?\n|[\x00-\x08\x0B-\x1F\x7F]/',
+			static fn (array $match): string => str_ends_with($match[0], "\n") ? "\n    " : sprintf('\\x%02X', ord($match[0])),
+			$message
+		);
 	}
 
 	/**
