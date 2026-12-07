@@ -10,7 +10,7 @@ Socket streams and servers over PHP's stream transports (TCP, UDP, UNIX, UDG, wi
 ## Classes
 
 - **`TSocketStream`** — A connected or datagram socket `TStream`: `connect()`, `bind()`, `pair()`, `recvFrom()`/`sendTo()`, local and remote `TSocketAddress`, TLS negotiation. `connectAsync()` and `enableCryptoAsync()` return a `TFuture` and wait on `TAsync::getLoop()`.
-- **`TSocketServer`** — A listening socket: `bind()`, `accept()`, the connection registry, and the static `select()` over `IResource` objects or raw resources that every loop wait goes through.
+- **`TSocketServer`** — A listening socket: `bind()`, `accept()`, the connection registry, and the static `select()` over `IResource` objects or raw resources that every loop wait goes through. `select()` returns `false` for a wait a signal interrupts and throws `TSocketException` (`socketserver_select_failed`) for a refused one, such as a descriptor at or above `FD_SETSIZE`.
 - **`TSocketAddress`** — A parsed socket address (host, port, path, family).
 - **`TTlsVersion`** — The TLS versions `1.0` to `1.3` and `DEFAULT_MINIMUM` (`1.2`). `ensure()` normalizes `1.2`, `'TLSv1.2'` and `1.3`; `getStreamProtocol()` returns the `STREAM_CRYPTO_PROTO_*` value of the `min_proto_version` context option; `getClientCryptoMethod()` returns the client method bits of a minimum and every later version.
 - **[`TSocketReactor`](./TSocketReactor.md)** — The `select()` event loop: an [`IEventLoop`](../Async/IEventLoop.md) and [`ITickableEventLoop`](../Async/ITickableEventLoop.md) with the `register()` source API for servers.
@@ -33,7 +33,7 @@ Socket streams and servers over PHP's stream transports (TCP, UDP, UNIX, UDG, wi
 | `MaxConnections` | 512 | the listener's callback is disabled; new clients wait in the listen backlog. `updateListener()` sets the callback from the open count and the cap after each accept, each forgotten connection, and each `setMaxConnections()` while serving, so a raised or lifted cap applies at once and a lowered one pauses the listener at once. | unlimited |
 | `IdleTimeout` | 60.0 s | the connection's `delay()` timer calls `disconnectClient()`: `onClientDisconnect`, then close. Each `onClientData` restarts the timer (`armIdleTimer()`). | no timer |
 
-- `TSocketReactor` and Revolt's `StreamSelectDriver` wait with `stream_select()`, which handles descriptors below `FD_SETSIZE` (1,024). Past it the Revolt driver throws out of `run()` and `serve()` ends; the reactor stops accepting. A cap above about 1,000 needs `TRevoltEventLoop` with the ev, event, or uv extension, and a `ulimit -n` above the cap.
+- `TSocketReactor` and Revolt's `StreamSelectDriver` wait with `stream_select()`, which handles descriptors below `FD_SETSIZE` (1,024). Past it the Revolt driver throws out of `run()` and `serve()` ends; the reactor refuses the stream, and its `onReadable()` throws `TSocketException`. A cap above about 1,000 needs `TRevoltEventLoop` with the ev, event, or uv extension, and a `ulimit -n` above the cap.
 - A server whose connections stay quiet, such as one that only pushes data, sets `IdleTimeout` to 0.
 - The setters read the value strictly (`readLimit()`): an int, a float, or a numeric string, finite and zero or more, and whole for `MaxConnections`. Anything else (`"abc"`, `"10M"`, `"0x200"`, `"NAN"`, `INF`, a bool) throws `TInvalidDataValueException` and leaves the limit unchanged; `TPropertyValue` casts would make it 0, the value that turns the limit off. Null or a blank string restores the `DEFAULT_*` constant.
 

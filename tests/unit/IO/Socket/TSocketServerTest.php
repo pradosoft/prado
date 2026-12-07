@@ -6,6 +6,7 @@ use Prado\Exceptions\TSocketException;
 use Prado\IO\Socket\TSocketAddress;
 use Prado\IO\Socket\TSocketServer;
 use Prado\IO\Socket\TSocketStream;
+use Prado\Test\Unit\Harness\Traits\THighDescriptorTrait;
 
 /** A server that accepts one connection, then closes on the next accept and finds none. */
 class OneConnectionSocketServer extends TSocketServer
@@ -24,6 +25,13 @@ class OneConnectionSocketServer extends TSocketServer
 
 class TSocketServerTest extends \PHPUnit\Framework\TestCase
 {
+	use THighDescriptorTrait;
+
+	protected function tearDown(): void
+	{
+		$this->releaseDescriptors();
+	}
+
 	public function testBindAndLocalAddressShortcuts()
 	{
 		$server = TSocketServer::bind('tcp://127.0.0.1:0');   // ephemeral port
@@ -287,6 +295,29 @@ class TSocketServerTest extends \PHPUnit\Framework\TestCase
 			$a->close();
 			$b->close();
 		}
+	}
+
+	public function testSelectRefusingADescriptorAboveFdSetSizeThrows()
+	{
+		[$low, $lowPeer] = TSocketStream::pair();
+		$this->padDescriptors();
+		[$high, $highPeer] = TSocketStream::pair();
+		$lowPeer->write('x');
+		$read = ['low' => $low, 'high' => $high];
+		$write = null;
+		$except = null;
+		try {
+			TSocketServer::select($read, $write, $except, 0);
+			self::fail('select() refuses a descriptor at or above FD_SETSIZE.');
+		} catch (TSocketException $e) {
+			self::assertStringContainsString('FD_SETSIZE', $e->getMessage(), 'The exception carries the warning of stream_select().');
+			self::assertSame('socketserver_select_failed', $e->getErrorCode());
+		}
+		self::assertSame(['low' => $low, 'high' => $high], $read, 'The sets are left as given.');
+		$high->close();
+		$highPeer->close();
+		$low->close();
+		$lowPeer->close();
 	}
 
 	public function testSerializeExcludesTheConnections()

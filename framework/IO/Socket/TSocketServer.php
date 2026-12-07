@@ -239,12 +239,18 @@ class TSocketServer extends TResource implements \IteratorAggregate
 	 * Waits for readiness across sets of streams ({@see stream_select()} wrapper).
 	 * Each set may mix {@see IResource} objects and raw resources; on return, each
 	 * array is rewritten to contain only the ready originals (objects preserved).
+	 *
+	 * A signal that interrupts the wait returns false and leaves the sets as given.  Any other
+	 * failure throws.  `stream_select()` refuses the whole call when a stream's descriptor is
+	 * `FD_SETSIZE` (1,024) or higher, so one such stream fails every wait it joins.
 	 * @param ?array &$read Streams to watch for readability.
 	 * @param ?array &$write Streams to watch for writability.
 	 * @param ?array &$except Streams to watch for out-of-band data.
 	 * @param ?int $seconds Timeout seconds; null blocks indefinitely.
 	 * @param int $microseconds Additional timeout microseconds.
-	 * @return false|int The number of ready streams, or false on error.
+	 * @throws TSocketException When `stream_select()` refuses the call, as for a descriptor at or above `FD_SETSIZE`.
+	 * @throws \ValueError When no set holds a stream `stream_select()` can watch.
+	 * @return false|int The number of ready streams, or false when a signal interrupts the wait.
 	 */
 	public static function select(?array &$read, ?array &$write, ?array &$except, ?int $seconds = null, int $microseconds = 0): false|int
 	{
@@ -275,14 +281,37 @@ class TSocketServer extends TResource implements \IteratorAggregate
 		$r = $extract($read);
 		$w = $extract($write);
 		$e = $extract($except);
-		$count = @stream_select($r, $w, $e, $seconds, $microseconds);
+		$reason = '';
+		set_error_handler(static function (int $errno, string $errstr) use (&$reason): bool {
+			$reason = $errstr;
+			return true;
+		});
+		try {
+			$count = stream_select($r, $w, $e, $seconds, $microseconds);
+		} finally {
+			restore_error_handler();
+		}
 		if ($count === false) {
-			return false;
+			$errorCode = preg_match('/Unable to select \[(\d+)\]/', $reason, $match) ? (int) $match[1] : 0;
+			if ($errorCode === self::getInterruptedErrorCode()) {
+				return false;
+			}
+			throw new TSocketException($errorCode, 'socketserver_select_failed', $reason !== '' ? $reason : 'no error was reported');
 		}
 		$read = $rebuild($read, $r);
 		$write = $rebuild($write, $w);
 		$except = $rebuild($except, $e);
 		return $count;
+	}
+
+	/**
+	 * Returns the error code of a system call that a signal interrupted.  `stream_select()` names
+	 * it in its warning, so {@see select()} tells an interrupted wait from a refused one.
+	 * @return int SOCKET_EINTR when ext-sockets is loaded, otherwise 4, the EINTR of Linux, macOS and the BSDs.
+	 */
+	private static function getInterruptedErrorCode(): int
+	{
+		return defined('SOCKET_EINTR') ? (int) constant('SOCKET_EINTR') : 4;
 	}
 
 	// =========================================================================
