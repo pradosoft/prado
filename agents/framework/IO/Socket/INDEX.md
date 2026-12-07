@@ -28,7 +28,7 @@ Socket streams and servers over PHP's stream transports (TCP, UDP, UNIX, UDG, wi
 
 | Property | Default | At the limit | 0 |
 |---|---|---|---|
-| `MaxConnections` | 512 | `acceptClient()` disables the listener's callback; new clients wait in the listen backlog. `forgetConnection()` enables it once the open connections fall below the cap. | unlimited |
+| `MaxConnections` | 512 | the listener's callback is disabled; new clients wait in the listen backlog. `updateListener()` sets the callback from the open count and the cap after each accept, each forgotten connection, and each `setMaxConnections()` while serving, so a raised or lifted cap applies at once and a lowered one pauses the listener at once. | unlimited |
 | `IdleTimeout` | 60.0 s | the connection's `delay()` timer calls `disconnectClient()`: `onClientDisconnect`, then close. Each `onClientData` restarts the timer (`armIdleTimer()`). | no timer |
 
 - `TSocketReactor` and Revolt's `StreamSelectDriver` wait with `stream_select()`, which handles descriptors below `FD_SETSIZE` (1,024). Past it the Revolt driver throws out of `run()` and `serve()` ends; the reactor stops accepting. A cap above about 1,000 needs `TRevoltEventLoop` with the ev, event, or uv extension, and a `ulimit -n` above the cap.

@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1729 - `TSocketServerModule::setMaxConnections()` applies a new cap at once while serving; a cap raised or lifted while the listener was paused at the cap took effect only when a connection closed, and a lowered cap one connection late. (belisoful)
 BUG: Issue #1730 - `TSocketServerModule::setMaxConnections()` and `setIdleTimeout()` refuse a value that is not a number of zero or more, and a blank value restores the default; a mistyped value such as `"abc"` became 0 and turned the limit off. (belisoful)
 BUG: Issue #1412 - `Prado.Element.morph()` runs new and changed scripts through `Prado.Element.runScripts()`, so an inline script waits for an external script above it to load. (belisoful)
 ENH: Issue #1718 - `TCachedHttpClient` has `CredentialHeaders` (default `Authorization`, `Cookie`, `Proxy-Authorization`), whose values every cache key includes, in place of `KEY_HEADERS`; a response to a `Proxy-Authorization` or API-key request was shared across credentials. (belisoful)

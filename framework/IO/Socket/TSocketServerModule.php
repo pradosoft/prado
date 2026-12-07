@@ -295,7 +295,8 @@ class TSocketServerModule extends TModule implements IPermissions
 	/**
 	 * Accepts one pending connection, sets it non-blocking, and watches it on the loop for readable
 	 * data and idleness.  Raises {@see onClientConnect}.  The connection that reaches
-	 * {@see getMaxConnections() MaxConnections} disables the listener's callback.
+	 * {@see getMaxConnections() MaxConnections} disables the listener's callback
+	 * ({@see updateListener()}).
 	 * @param TSocketServer $server The listening server.
 	 * @param IEventLoop $loop The loop watching the server.
 	 */
@@ -308,10 +309,7 @@ class TSocketServerModule extends TModule implements IPermissions
 		$this->onClientConnect($connection);
 		$this->_connectionCallbackIds[spl_object_id($connection)] = $loop->onReadable($connection, fn () => $this->dispatchClient($connection, $loop));
 		$this->armIdleTimer($connection, $loop);
-		$max = $this->getMaxConnections();
-		if ($max > 0 && count($this->_connectionCallbackIds) >= $max && $this->_acceptCallbackId !== null) {
-			$this->_pausedAcceptCallbackId = $loop->disable($this->_acceptCallbackId);
-		}
+		$this->updateListener($loop);
 	}
 
 	/**
@@ -335,7 +333,7 @@ class TSocketServerModule extends TModule implements IPermissions
 	/**
 	 * Stops watching a connection on the loop and cancels its idle timer.  A listener disabled at
 	 * {@see getMaxConnections() MaxConnections} is enabled again once the open connections fall
-	 * below the cap.
+	 * below the cap ({@see updateListener()}).
 	 * @param TSocketStream $connection The connection.
 	 * @param IEventLoop $loop The loop watching the connection.
 	 */
@@ -350,8 +348,25 @@ class TSocketServerModule extends TModule implements IPermissions
 			$loop->cancel($this->_idleTimerIds[$key]);
 			unset($this->_idleTimerIds[$key]);
 		}
+		$this->updateListener($loop);
+	}
+
+	/**
+	 * Sets the listener's callback from the open connections and
+	 * {@see getMaxConnections() MaxConnections}: disabled while the count is at or above a cap
+	 * greater than 0, enabled otherwise.  Does nothing while the module does not serve.
+	 * @param ?IEventLoop $loop The loop watching the listener.
+	 */
+	private function updateListener(?IEventLoop $loop): void
+	{
+		if ($loop === null || $this->_acceptCallbackId === null) {
+			return;
+		}
 		$max = $this->getMaxConnections();
-		if ($this->_pausedAcceptCallbackId !== null && ($max <= 0 || count($this->_connectionCallbackIds) < $max)) {
+		$full = $max > 0 && count($this->_connectionCallbackIds) >= $max;
+		if ($full && $this->_pausedAcceptCallbackId === null) {
+			$this->_pausedAcceptCallbackId = $loop->disable($this->_acceptCallbackId);
+		} elseif (!$full && $this->_pausedAcceptCallbackId !== null) {
 			$loop->enable($this->_pausedAcceptCallbackId);
 			$this->_pausedAcceptCallbackId = null;
 		}
@@ -582,6 +597,8 @@ class TSocketServerModule extends TModule implements IPermissions
 	 * Sets the maximum number of open connections.  A cap above about 1,000 requires a loop that
 	 * does not wait with `select()`.  The value is an integer, a whole float, or a numeric string
 	 * such as `"512"` or `"1e3"`; null or a blank string restores {@see DEFAULT_MAX_CONNECTIONS}.
+	 * While the module serves, the new cap applies at once: a raised or lifted cap watches a paused
+	 * listener again, and a cap at or below the open connections pauses it.
 	 * @param null|float|int|string $value The connection cap; 0 is unlimited.
 	 * @throws TInvalidDataValueException When the value is not a whole number of zero or more.
 	 * @return static The current module.
@@ -593,6 +610,7 @@ class TSocketServerModule extends TModule implements IPermissions
 			throw new TInvalidDataValueException('socketservermodule_maxconnections_invalid', static::describeLimit($value));
 		}
 		$this->_maxConnections = $limit === null ? static::DEFAULT_MAX_CONNECTIONS : (int) $limit;
+		$this->updateListener($this->_eventLoop);
 		return $this;
 	}
 

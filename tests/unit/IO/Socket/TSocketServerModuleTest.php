@@ -794,6 +794,99 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * The loops and the raised caps for the paused-listener tests.
+	 * @return array<string, array{0: \Closure(): IEventLoop, 1: int}> The loop factories and caps.
+	 */
+	public static function raisedCapProvider(): array
+	{
+		$cases = [];
+		foreach (self::servedLoopProvider() as $name => [$createLoop]) {
+			$cases["{$name}, raised to 5"] = [$createLoop, 5];
+			$cases["{$name}, lifted with 0"] = [$createLoop, 0];
+		}
+		return $cases;
+	}
+
+	/**
+	 * @dataProvider raisedCapProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 * @param int $cap The cap set while the listener is paused.
+	 */
+	public function testACapRaisedWhileTheListenerIsPausedAcceptsAWaitingClient(\Closure $createLoop, int $cap)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$module->setMaxConnections(1)->setIdleTimeout(0);
+		$connected = 0;
+		$countAtCap = null;
+		$clients = [];
+		$module->attachEventHandler('onClientConnect', function () use (&$connected, $module): void {
+			if (++$connected === 2) {
+				$module->stop();
+			}
+		});
+
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, $module, $cap, &$clients, &$connected, &$countAtCap): void {
+			$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			$timers[] = $loop->delay(0.2, function () use ($port, &$clients): void {
+				$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			});
+			$timers[] = $loop->delay(0.4, function () use ($module, $cap, &$connected, &$countAtCap): void {
+				$countAtCap = $connected;
+				$module->setMaxConnections($cap);
+			});
+		});
+		foreach ($clients as $client) {
+			$client->close();
+		}
+
+		self::assertSame(1, $countAtCap, 'The second client waits in the backlog at a cap of one.');
+		self::assertSame(2, $connected, 'The new cap watches the listener again with no connection closed.');
+	}
+
+	/**
+	 * @dataProvider servedLoopProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 */
+	public function testACapLoweredBelowTheOpenConnectionsPausesTheListener(\Closure $createLoop)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$module->setMaxConnections(5)->setIdleTimeout(0);
+		$connected = 0;
+		$counts = [];
+		$clients = [];
+		$module->attachEventHandler('onClientConnect', function () use (&$connected, $module): void {
+			if (++$connected === 3) {
+				$module->stop();
+			}
+		});
+
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, $module, &$clients, &$connected, &$counts): void {
+			$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			$timers[] = $loop->delay(0.2, function () use ($module, $port, &$clients): void {
+				$module->setMaxConnections(1);
+				$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			});
+			$timers[] = $loop->delay(0.5, function () use (&$clients, &$connected, &$counts): void {
+				$counts[] = $connected;
+				$clients[0]->close();
+			});
+			$timers[] = $loop->delay(0.8, function () use (&$clients, &$connected, &$counts): void {
+				$counts[] = $connected;
+				$clients[1]->close();
+			});
+		});
+		foreach ($clients as $client) {
+			$client->close();
+		}
+
+		self::assertSame([2, 2], $counts, 'The third client waits while one or more connections are open at a cap of one.');
+		self::assertSame(3, $connected, 'The third client is accepted once both connections closed.');
+	}
+
+	/**
 	 * @dataProvider servedLoopProvider
 	 * @param \Closure $createLoop Creates the loop to serve on.
 	 */
