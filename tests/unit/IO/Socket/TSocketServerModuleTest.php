@@ -618,6 +618,70 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 		$module->setIdleTimeout(-0.5);
 	}
 
+	public static function refusedLimitProvider(): array
+	{
+		return [
+			'MaxConnections abc' => ['MaxConnections', 'abc'],
+			'MaxConnections true' => ['MaxConnections', 'true'],
+			'MaxConnections hex' => ['MaxConnections', '0x200'],
+			'MaxConnections unit' => ['MaxConnections', '10M'],
+			'MaxConnections fraction' => ['MaxConnections', '1.5'],
+			'MaxConnections past PHP_INT_MAX' => ['MaxConnections', '1e30'],
+			'MaxConnections bool' => ['MaxConnections', true],
+			'MaxConnections NAN' => ['MaxConnections', NAN],
+			'IdleTimeout abc' => ['IdleTimeout', 'abc'],
+			'IdleTimeout unit' => ['IdleTimeout', '1m'],
+			'IdleTimeout NAN text' => ['IdleTimeout', 'NAN'],
+			'IdleTimeout INF text' => ['IdleTimeout', 'INF'],
+			'IdleTimeout NAN' => ['IdleTimeout', NAN],
+			'IdleTimeout INF' => ['IdleTimeout', INF],
+			'IdleTimeout array' => ['IdleTimeout', [5]],
+		];
+	}
+
+	/**
+	 * @dataProvider refusedLimitProvider
+	 * @param string $property The limit property.
+	 * @param mixed $value A value that is not a number of zero or more.
+	 */
+	public function testALimitThatIsNotANumberIsRefused(string $property, mixed $value)
+	{
+		$module = new TSocketServerModule();
+		$module->{'set' . $property}(7);
+		try {
+			$module->{'set' . $property}($value);
+			self::fail("{$property} refuses " . var_export($value, true) . '.');
+		} catch (TInvalidDataValueException $e) {
+			self::assertEquals(7, $module->{'get' . $property}(), 'A refused value leaves the limit as it was, never 0 (off).');
+		}
+	}
+
+	public function testLimitsAcceptNumbersAndRestoreTheDefaultForBlank()
+	{
+		$module = new TSocketServerModule();
+		foreach ([[512, 512], ['512', 512], [' 512 ', 512], ['1e3', 1000], [0, 0], [64.0, 64]] as [$value, $expected]) {
+			self::assertSame($expected, $module->setMaxConnections($value)->getMaxConnections(), var_export($value, true));
+		}
+		foreach ([[30, 30.0], ['2.5', 2.5], [0.25, 0.25], [0, 0.0], [' 1e1 ', 10.0]] as [$value, $expected]) {
+			self::assertSame($expected, $module->setIdleTimeout($value)->getIdleTimeout(), var_export($value, true));
+		}
+		self::assertSame(TSocketServerModule::DEFAULT_MAX_CONNECTIONS, $module->setMaxConnections('')->getMaxConnections(), 'A blank value restores the default cap, not unlimited.');
+		self::assertSame(TSocketServerModule::DEFAULT_MAX_CONNECTIONS, $module->setMaxConnections(0)->setMaxConnections(null)->getMaxConnections());
+		self::assertSame(TSocketServerModule::DEFAULT_IDLE_TIMEOUT, $module->setIdleTimeout(' ')->getIdleTimeout(), 'A blank value restores the default timeout, not none.');
+	}
+
+	public function testARefusedLimitIsNamedInTheMessage()
+	{
+		try {
+			(new TSocketServerModule())->setMaxConnections('10M');
+			self::fail('10M is refused.');
+		} catch (TInvalidDataValueException $e) {
+			self::assertStringContainsString("'10M'", $e->getMessage());
+		}
+		$this->expectExceptionMessage("'array'");
+		(new TSocketServerModule())->setIdleTimeout([]);
+	}
+
 	/**
 	 * The loops a module serves on, for the connection-limit tests.
 	 * @return array<string, array{0: \Closure(): IEventLoop}> The loop factories.

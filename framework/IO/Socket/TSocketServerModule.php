@@ -48,7 +48,9 @@ use Prado\Util\TSignalsDispatcher;
  *    clients wait in the listen backlog; the loop watches it again once a connection closes.
  *  - {@see getIdleTimeout() IdleTimeout} closes a connection that sends no data for that many
  *    seconds, default {@see DEFAULT_IDLE_TIMEOUT}.  Data from the client restarts the timer.
- * Zero disables either limit.  {@see \Prado\IO\Socket\TSocketReactor} and Revolt's
+ * Zero disables either limit.  A value that is not a number of zero or more is refused, so a
+ * mistyped limit stops the module at configuration; a blank value restores the default.
+ * {@see \Prado\IO\Socket\TSocketReactor} and Revolt's
  * `StreamSelectDriver` wait with `select()`, which handles descriptors below `FD_SETSIZE` (1,024)
  * only; a server holding more than about 1,000 connections runs on {@see TRevoltEventLoop} with
  * the ev, event, or uv extension loaded.
@@ -578,18 +580,19 @@ class TSocketServerModule extends TModule implements IPermissions
 
 	/**
 	 * Sets the maximum number of open connections.  A cap above about 1,000 requires a loop that
-	 * does not wait with `select()`.
-	 * @param int|string $value The connection cap; 0 is unlimited.
-	 * @throws TInvalidDataValueException When the value is negative.
+	 * does not wait with `select()`.  The value is an integer, a whole float, or a numeric string
+	 * such as `"512"` or `"1e3"`; null or a blank string restores {@see DEFAULT_MAX_CONNECTIONS}.
+	 * @param null|float|int|string $value The connection cap; 0 is unlimited.
+	 * @throws TInvalidDataValueException When the value is not a whole number of zero or more.
 	 * @return static The current module.
 	 */
 	public function setMaxConnections($value): static
 	{
-		$value = TPropertyValue::ensureInteger($value);
-		if ($value < 0) {
-			throw new TInvalidDataValueException('socketservermodule_maxconnections_invalid', $value);
+		$limit = static::readLimit($value, true);
+		if ($limit === false) {
+			throw new TInvalidDataValueException('socketservermodule_maxconnections_invalid', static::describeLimit($value));
 		}
-		$this->_maxConnections = $value;
+		$this->_maxConnections = $limit === null ? static::DEFAULT_MAX_CONNECTIONS : (int) $limit;
 		return $this;
 	}
 
@@ -604,19 +607,74 @@ class TSocketServerModule extends TModule implements IPermissions
 
 	/**
 	 * Sets the seconds a connection may send no data before it is closed.  A server that holds
-	 * quiet connections open, such as one that only pushes data, sets 0.
-	 * @param float|int|string $value The idle timeout in seconds; 0 disables it.
-	 * @throws TInvalidDataValueException When the value is negative.
+	 * quiet connections open, such as one that only pushes data, sets 0.  The value is an integer,
+	 * a finite float, or a numeric string such as `"2.5"`; null or a blank string restores
+	 * {@see DEFAULT_IDLE_TIMEOUT}.
+	 * @param null|float|int|string $value The idle timeout in seconds; 0 disables it.
+	 * @throws TInvalidDataValueException When the value is not a finite number of zero or more.
 	 * @return static The current module.
 	 */
 	public function setIdleTimeout($value): static
 	{
-		$value = TPropertyValue::ensureFloat($value);
-		if ($value < 0) {
-			throw new TInvalidDataValueException('socketservermodule_idletimeout_invalid', $value);
+		$limit = static::readLimit($value, false);
+		if ($limit === false) {
+			throw new TInvalidDataValueException('socketservermodule_idletimeout_invalid', static::describeLimit($value));
 		}
-		$this->_idleTimeout = $value;
+		$this->_idleTimeout = $limit ?? (float) static::DEFAULT_IDLE_TIMEOUT;
 		return $this;
+	}
+
+	/**
+	 * Reads a connection limit strictly, so a value that is not a number never becomes 0, the
+	 * value that turns a limit off.
+	 *
+	 * | Value | Result |
+	 * |---|---|
+	 * | null, `''`, or only whitespace | null, for the default |
+	 * | an int, a float, or a trimmed numeric string, finite and zero or more | the number |
+	 * | a fraction or a number past `PHP_INT_MAX`, when `$whole` | false |
+	 * | anything else (`"abc"`, `"10M"`, `"0x200"`, `"NAN"`, `INF`, a bool) | false |
+	 * @param mixed $value The configured value.
+	 * @param bool $whole Whether the limit is a whole number.
+	 * @return null|false|float The limit, null for the default, or false when the value is invalid.
+	 */
+	protected static function readLimit(mixed $value, bool $whole): null|false|float
+	{
+		if ($value === null || (is_string($value) && trim($value) === '')) {
+			return null;
+		}
+		if (is_string($value)) {
+			$value = trim($value);
+			if (!is_numeric($value)) {
+				return false;
+			}
+			$value = (float) $value;
+		} elseif (is_int($value)) {
+			$value = (float) $value;
+		} elseif (!is_float($value)) {
+			return false;
+		}
+		if (!is_finite($value) || $value < 0) {
+			return false;
+		}
+		if ($whole && ($value !== floor($value) || $value >= (float) PHP_INT_MAX)) {
+			return false;
+		}
+		return $value;
+	}
+
+	/**
+	 * Describes a refused limit value for its exception message.
+	 * @param mixed $value The refused value.
+	 * @return string The value as text, or its type when it is not a string or a number.  A float
+	 *   is exported, as PHP 8.5 warns when `NAN` is cast to a string.
+	 */
+	protected static function describeLimit(mixed $value): string
+	{
+		if (is_float($value)) {
+			return var_export($value, true);
+		}
+		return is_string($value) || is_int($value) ? (string) $value : get_debug_type($value);
 	}
 
 	/**

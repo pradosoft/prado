@@ -33,6 +33,7 @@ Socket streams and servers over PHP's stream transports (TCP, UDP, UNIX, UDG, wi
 
 - `TSocketReactor` and Revolt's `StreamSelectDriver` wait with `stream_select()`, which handles descriptors below `FD_SETSIZE` (1,024). Past it the Revolt driver throws out of `run()` and `serve()` ends; the reactor stops accepting. A cap above about 1,000 needs `TRevoltEventLoop` with the ev, event, or uv extension, and a `ulimit -n` above the cap.
 - A server whose connections stay quiet, such as one that only pushes data, sets `IdleTimeout` to 0.
+- The setters read the value strictly (`readLimit()`): an int, a float, or a numeric string, finite and zero or more, and whole for `MaxConnections`. Anything else (`"abc"`, `"10M"`, `"0x200"`, `"NAN"`, `INF`, a bool) throws `TInvalidDataValueException` and leaves the limit unchanged; `TPropertyValue` casts would make it 0, the value that turns the limit off. Null or a blank string restores the `DEFAULT_*` constant.
 
 ## Non-blocking connect and TLS
 
