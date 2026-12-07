@@ -13,6 +13,7 @@ namespace Prado\IO\Socket;
 use Prado\Collections\TMap;
 use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TInvalidDataValueException;
+use Prado\Exceptions\TSocketException;
 use Prado\IO\Async\IEventLoop;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Async\TRevoltEventLoop;
@@ -338,7 +339,9 @@ class TSocketServerModule extends TModule implements IPermissions
 	 * Accepts one pending connection, sets it non-blocking, and watches it on the loop for readable
 	 * data and idleness.  Raises {@see onClientConnect}.  The connection that reaches
 	 * {@see getMaxConnections() MaxConnections} disables the listener's callback
-	 * ({@see updateListener()}).
+	 * ({@see updateListener()}).  A connection the loop refuses to watch, such as one at or above
+	 * `FD_SETSIZE` on {@see TSocketReactor}, is logged as a warning and goes to
+	 * {@see disconnectClient()}; the server keeps accepting.
 	 * @param TSocketServer $server The listening server.
 	 * @param IEventLoop $loop The loop watching the server.
 	 */
@@ -349,7 +352,13 @@ class TSocketServerModule extends TModule implements IPermissions
 		}
 		$connection->setBlocking(false);
 		$this->onClientConnect($connection);
-		$this->_connectionCallbackIds[spl_object_id($connection)] = $loop->onReadable($connection, fn () => $this->dispatchClient($connection, $loop));
+		try {
+			$this->_connectionCallbackIds[spl_object_id($connection)] = $loop->onReadable($connection, fn () => $this->dispatchClient($connection, $loop));
+		} catch (TSocketException $e) {
+			Prado::warning('The loop refused a connection: ' . $e->getMessage(), static::class);
+			$this->disconnectClient($connection, $loop);
+			return;
+		}
 		$this->armIdleTimer($connection, $loop);
 		$this->updateListener($loop);
 	}

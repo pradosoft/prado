@@ -25,6 +25,7 @@ Socket streams and servers over PHP's stream transports (TCP, UDP, UNIX, UDG, wi
 - `serveLoop()` attaches `onClose` and `onClientClose` handlers to the server, so a socket closed during `serve()` by any code stops being watched at once; Revolt's `stream_select()` driver fails on a closed resource. A closed connection is forgotten by `forgetConnection()`, which frees its `MaxConnections` slot. A server closed without `stop()` cancels the accept callback and stops the loop. A detached server ends at the next pump.
 - A handler that starts a fiber with `TAsync::run()` waits on `TAsync::getLoop()`. `serve()` makes that the served loop, so a fiber suspended on a `TSocketReactor` resumes. A `serveLoop()` override that runs a loop other than `EventLoop` sets `TAsync::setLoop()` to it, or its handlers' fibers never resume.
 - A connection closed by an `onClientData` handler is also forgotten by `dispatchClient()`, for a `ServerClass` whose connections are not in the server's registry.
+- A connection the loop refuses to watch (`TSocketException` from `onReadable()`, as at `FD_SETSIZE` on `TSocketReactor`) is logged as a warning and goes to `disconnectClient()` after `onClientConnect`; the server keeps accepting.
 
 ## Connection limits
 

@@ -4,6 +4,7 @@ namespace Prado\Test\Unit\IO\Socket;
 
 use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TInvalidDataValueException;
+use Prado\Exceptions\TSocketException;
 use Prado\IO\Async\IEventLoop;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Async\TRevoltEventLoop;
@@ -20,6 +21,15 @@ use Prado\Util\Helpers\TProcessHelper;
 use Prado\Util\TBehavior;
 use Prado\Util\TSignalParameter;
 use Prado\Util\TSignalsDispatcher;
+
+/** A reactor that refuses to watch any stream for reading. */
+class RefusingReadSocketReactor extends TSocketReactor
+{
+	public function onReadable(mixed $stream, callable $callback): string
+	{
+		throw new TSocketException(0, 'socketserver_select_failed', 'refused');
+	}
+}
 
 /** Exposes the protected serve seams for direct testing. */
 class TestableSocketServerModule extends TSocketServerModule
@@ -562,6 +572,24 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 		self::assertCount(2, $loop->getIdentifiers(), 'The accepted connection is watched on the loop for data and idleness.');
 
 		$connected->close();
+		$client->close();
+		$server->close();
+	}
+
+	public function testAcceptClientClosesAConnectionTheLoopRefuses()
+	{
+		$loop = new RefusingReadSocketReactor();
+		$module = new TestableSocketServerModule();
+		$disconnected = null;
+		$module->attachEventHandler('onClientDisconnect', function ($sender, $param) use (&$disconnected) {
+			$disconnected = $param;
+		});
+		[$server, $client, $connected] = $this->acceptOne($module, $loop);
+
+		self::assertSame($connected, $disconnected, 'A refused connection raises onClientDisconnect after onClientConnect.');
+		self::assertFalse($connected->isOpen(), 'A refused connection is closed.');
+		self::assertSame([], $loop->getIdentifiers(), 'A refused connection leaves nothing on the loop.');
+
 		$client->close();
 		$server->close();
 	}
