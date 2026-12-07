@@ -704,9 +704,10 @@ clicompressor_command_failed			= The ''{0}'' compressor command ''{1}'' exited w
 
 socketexception_error_code				= Socket error {0}.
 socketservermodule_endpoint_required	= TSocketServerModule requires an Endpoint, or a positive Port to compose one.
-socketservermodule_serverclass_invalid	= TSocketServerModule ServerClass ''{0}'' is invalid. It must be TSocketServer or a subclass.
+socketservermodule_serverclass_invalid	= TSocketServerModule ServerClass ''{0}'' is invalid. It must be {1} or a subclass.
 socketservermodule_scheme_not_stream	= TSocketServerModule cannot accept on the connectionless scheme ''{0}''. Use a stream scheme such as tcp, tls, ssl, or unix.
-socketservermodule_eventloopclass_invalid	= TSocketServerModule EventLoopClass ''{0}'' is invalid. It must implement Prado\IO\Async\IEventLoop.
+socketservermodule_eventloopclass_invalid	= TSocketServerModule EventLoopClass ''{0}'' is invalid. It must be {1} or implement it.
+socketservermodule_eventloop_invalid	= TSocketServerModule EventLoop of class ''{0}'' is invalid. It must be {1} or implement it.
 socketservermodule_maxconnections_invalid	= TSocketServerModule MaxConnections must be a whole number of zero or more; ''{0}'' given.
 socketservermodule_idletimeout_invalid	= TSocketServerModule IdleTimeout must be a finite number of seconds, zero or more; ''{0}'' given.
 socketstream_async_tls_scheme			= TSocketStream::connectAsync() cannot connect ''{0}''; PHP cannot finish a TLS handshake after an asynchronous connect. Connect over tcp:// and call enableCryptoAsync().
