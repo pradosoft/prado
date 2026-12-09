@@ -63,7 +63,7 @@ class TStyleSheetInliner
 		libxml_clear_errors();
 		libxml_use_internal_errors($previous);
 		foreach (iterator_to_array($dom->childNodes) as $node) {
-			if ($node instanceof \DOMProcessingInstruction) {
+			if ($this->isEncodingPrefix($node)) {
 				$dom->removeChild($node);
 			}
 		}
@@ -79,6 +79,18 @@ class TStyleSheetInliner
 
 		$result = $dom->saveHTML();
 		return strtr($result, $tokens);
+	}
+
+	/**
+	 * Checks whether a top-level node is the encoding prefix that {@see inline} adds before parsing.
+	 * libxml parses the prefix as a processing instruction, or as a comment in newer versions.
+	 * @param \DOMNode $node the top-level node.
+	 * @return bool whether the node is the encoding prefix.
+	 */
+	protected function isEncodingPrefix(\DOMNode $node): bool
+	{
+		return $node instanceof \DOMProcessingInstruction
+			|| ($node instanceof \DOMComment && $node->nodeValue === '?xml encoding="UTF-8"');
 	}
 
 	/**

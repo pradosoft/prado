@@ -27,6 +27,8 @@ Public helpers: `parseRules()`, `parseDeclarations()`, `selectorToXPath()` (null
 
 PHP 8.5: an element with no matching rule reads `$matches[$node] ?? []`.
 
+Parsing prepends `<?xml encoding="UTF-8">` so libxml reads UTF-8. `isEncodingPrefix()` removes it after parsing: older libxml yields a processing instruction, newer libxml a comment `?xml encoding="UTF-8"` (the rule `TRenderFilterParameter` uses). Newer libxml also writes non-ASCII characters raw instead of as entities.
+
 The patterns that cut values (`!important`, unquoted attribute values, type selectors) use the ASCII class `[\t\n\v\f\r ]`: a non-`u` `\s` under a UTF-8 `LC_CTYPE` matches the bytes `0x85` and `0xA0` inside multibyte characters.
 
 ## Tests

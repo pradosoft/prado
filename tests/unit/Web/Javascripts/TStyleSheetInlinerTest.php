@@ -26,6 +26,26 @@ class TStyleSheetInlinerTest extends TestCase
 		$this->assertStringContainsString('<a href="{{URL}}" style="color: navy;">{{NAME}}</a>', $out);
 	}
 
+	public function testRemovesEncodingPrefix()
+	{
+		$fragment = (new TStyleSheetInliner())->inline('<style>p{color:red}</style><p>x</p>');
+		$document = (new TStyleSheetInliner())->inline('<!DOCTYPE html><html><head><style>p{color:red}</style></head><body><p>x</p></body></html>');
+		$this->assertStringNotContainsString('?xml', $fragment);
+		$this->assertStringNotContainsString('?xml', $document);
+		$this->assertStringStartsWith('<style>', $fragment);
+	}
+
+	public function testEncodingPrefixNodes()
+	{
+		$inliner = new TStyleSheetInliner();
+		$dom = new \DOMDocument();
+		$method = new \ReflectionMethod($inliner, 'isEncodingPrefix');
+		$this->assertTrue($method->invoke($inliner, $dom->createProcessingInstruction('xml', 'encoding="UTF-8"')));
+		$this->assertTrue($method->invoke($inliner, $dom->createComment('?xml encoding="UTF-8"')));
+		$this->assertFalse($method->invoke($inliner, $dom->createComment(' note ')));
+		$this->assertFalse($method->invoke($inliner, $dom->createElement('p')));
+	}
+
 	public function testUnchangedWithoutStyle()
 	{
 		$html = '<p>x</p>';
@@ -62,7 +82,9 @@ class TStyleSheetInlinerTest extends TestCase
 		}
 		try {
 			$html = '<style>p { font-family: Voil' . "\u{00E0}" . ' !important; }</style><p>x</p>';
-			$this->assertStringContainsString('<p style="font-family: Voil&agrave;;">x</p>', (new TStyleSheetInliner())->inline($html));
+			$out = (new TStyleSheetInliner())->inline($html);
+			$this->assertSame(1, preg_match('//u', $out));
+			$this->assertStringContainsString('<p style="font-family: Voil' . "\u{00E0}" . ';">x</p>', html_entity_decode($out, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 		} finally {
 			setlocale(LC_CTYPE, $locale);
 		}
