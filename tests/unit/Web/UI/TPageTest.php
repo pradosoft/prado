@@ -12,6 +12,7 @@ use Prado\Web\UI\TClientScriptManager;
 use Prado\Web\UI\TControl;
 use Prado\Web\UI\WebControls\THead;
 use Prado\Web\UI\TTheme;
+use Prado\Web\UI\TThemeManager;
 use Prado\Collections\TList;
 use Prado\Collections\TMap;
 use Prado\Collections\TStack;
@@ -260,6 +261,62 @@ class TPageTest extends \PHPUnit\Framework\TestCase
 	// -----------------------------------------------------------------------
 	// Theme / StyleSheetTheme (string and object variants)
 	// -----------------------------------------------------------------------
+
+	/**
+	 * Runs the test with a service and a theme manager in the application.
+	 * @param ?object $service the service of the application; null for none.
+	 */
+	private function withThemeManager(callable $test, ?object $service): void
+	{
+		$app = Prado::getApplication();
+		$snapshot = PradoUnit::snapshot($app, ['_service', '_themeManager']);
+		try {
+			$app->setService($service);
+			$app->setThemeManager($manager = new TPageTestThemeManager());
+			$test($manager);
+		} finally {
+			PradoUnit::restore($app, $snapshot);
+		}
+	}
+
+	public function testThemesResolveWithoutAServiceThroughTheApplicationThemeManager(): void
+	{
+		$this->withThemeManager(function ($manager) {
+			$page = new TPage();
+			$page->setTheme('Main');
+			$page->setStyleSheetTheme('Sheet');
+			$theme = $page->getTheme();
+			$sheet = $page->getStyleSheetTheme();
+			$this->assertSame($manager->themes['Main'], $theme);
+			$this->assertSame($manager->themes['Sheet'], $sheet);
+		}, null);
+	}
+
+	public function testThemesResolveThroughTheThemeManagerOfTheService(): void
+	{
+		$own = new TPageTestThemeManager();
+		$service = new class ($own) extends TPageService {
+			public function __construct(private TThemeManager $_own)
+			{
+				parent::__construct();
+			}
+
+			public function getThemeManager()
+			{
+				return $this->_own;
+			}
+		};
+		$this->withThemeManager(function ($manager) use ($own) {
+			$page = new TPage();
+			$page->setTheme('Main');
+			$page->setStyleSheetTheme('Sheet');
+			$theme = $page->getTheme();
+			$sheet = $page->getStyleSheetTheme();
+			$this->assertSame($own->themes['Main'], $theme);
+			$this->assertSame($own->themes['Sheet'], $sheet);
+			$this->assertSame([], $manager->themes, 'the application manager is not asked');
+		}, $service);
+	}
 
 	public function testGetThemeIsNullByDefault(): void
 	{
@@ -804,6 +861,18 @@ public function testSetThemeToNonEmptyStringStoresString(): void
 		}
 	}
 
+	public function testGetClientScriptWithoutAServiceIsTClientScriptManager(): void
+	{
+		$app = Prado::getApplication();
+		$snapshot = PradoUnit::snapshot($app, ['_service']);
+		try {
+			$app->setService(null);
+			$this->assertSame(TClientScriptManager::class, (new TPage())->getClientScript()::class);
+		} finally {
+			PradoUnit::restore($app, $snapshot);
+		}
+	}
+
 	public function testGetClientScriptAcceptsTheClassAndASubclass(): void
 	{
 		$this->assertSame(TClientScriptManager::class, $this->clientScriptOfClass(TClientScriptManager::class)::class);
@@ -1128,5 +1197,19 @@ class TPageTestValidator extends \Prado\TComponent implements \Prado\Web\UI\IVal
 	public function getValidationGroup()
 	{
 		return $this->group;
+	}
+}
+
+/**
+ * Theme manager returning one recorded theme stub for each name.
+ */
+class TPageTestThemeManager extends TThemeManager
+{
+	/** @var array<string, TTheme> the themes by name */
+	public array $themes = [];
+
+	public function getTheme($name)
+	{
+		return $this->themes[$name] ??= (new \ReflectionClass(TTheme::class))->newInstanceWithoutConstructor();
 	}
 }

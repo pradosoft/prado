@@ -641,7 +641,7 @@ class TPage extends TTemplateControl
 	public function getTheme()
 	{
 		if (is_string($this->_theme)) {
-			$this->_theme = $this->getService()->getThemeManager()->getTheme($this->_theme);
+			$this->_theme = $this->resolveThemeManager()->getTheme($this->_theme);
 		}
 		return $this->_theme;
 	}
@@ -662,7 +662,7 @@ class TPage extends TTemplateControl
 	public function getStyleSheetTheme()
 	{
 		if (is_string($this->_styleSheet)) {
-			$this->_styleSheet = $this->getService()->getThemeManager()->getTheme($this->_styleSheet);
+			$this->_styleSheet = $this->resolveThemeManager()->getTheme($this->_styleSheet);
 		}
 		return $this->_styleSheet;
 	}
@@ -674,6 +674,22 @@ class TPage extends TTemplateControl
 	public function setStyleSheetTheme($value)
 	{
 		$this->_styleSheet = empty($value) ? null : $value;
+	}
+
+	/**
+	 * Returns the theme manager that resolves a theme name.  The service's theme
+	 * manager applies when the service has one; otherwise the application's applies,
+	 * so a page renders without a page service.
+	 * @return TThemeManager the theme manager.
+	 * @since 4.4.0
+	 */
+	protected function resolveThemeManager()
+	{
+		$service = $this->getService();
+		if ($service !== null && method_exists($service, 'getThemeManager')) {
+			return $service->getThemeManager();
+		}
+		return $this->getApplication()->getThemeManager();
 	}
 
 	/**
@@ -706,7 +722,7 @@ class TPage extends TTemplateControl
 	public function getClientScript()
 	{
 		if (!$this->_clientScript) {
-			$className = $this->getService()->getClientScriptManagerClass();
+			$className = $this->resolveClientScriptManagerClass();
 
 			if (!is_a($className, TClientScriptManager::class, true)) {
 				throw new TConfigurationException('page_csmanagerclass_invalid', $className);
@@ -715,6 +731,21 @@ class TPage extends TTemplateControl
 			$this->_clientScript = new $className($this);
 		}
 		return $this->_clientScript;
+	}
+
+	/**
+	 * Returns the class of the client script manager.  The service's class applies
+	 * when the service has one; otherwise it is {@see TClientScriptManager}.
+	 * @return string the client script manager class name.
+	 * @since 4.4.0
+	 */
+	protected function resolveClientScriptManagerClass(): string
+	{
+		$service = $this->getService();
+		if ($service !== null && method_exists($service, 'getClientScriptManagerClass')) {
+			return $service->getClientScriptManagerClass();
+		}
+		return TClientScriptManager::class;
 	}
 
 	/**
@@ -820,7 +851,7 @@ class TPage extends TTemplateControl
 	 * @param object $theme the theme being applied
 	 * @return string media type of the CSS file
 	 */
-	private function getCssMediaType($url, $theme)
+	protected function getCssMediaType($url, $theme)
 	{
 		if ($type = $theme->dyCssMediaType(null, $url)) {
 			return $type;

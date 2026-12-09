@@ -141,6 +141,8 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 
 	/** @var \Prado\Web\UI\TControl */
 	private $_tplControl;
+	/** @var ?\Prado\Web\UI\TPage the page that publishes the attribute assets of the instantiated controls. */
+	private $_tplPage;
 	/** @var array<string> */
 	private $_includedFiles = [];
 	/** @var array<int> */
@@ -244,8 +246,14 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	 * and passed to the specified parent control.
 	 * @param \Prado\Web\UI\TControl $tplControl the control who owns the template
 	 * @param null|TControl $parentControl the control who will become the root parent of the controls on the template. If null, it uses the template control.
-	 * @see \Prado\Web\Services\TPageService getService() - when the $tplControl has
-	 *			no page, this asks the service for the requested page; for applying style sheets
+	 *
+	 * The page applies style sheet skins and publishes attribute assets (`Prop=<%~ file %>`).
+	 * It resolves in this order:
+	 * - the page of the template control;
+	 * - the document being rendered, {@see TDocumentPage::getCurrentDocument()};
+	 * - the requested page of the page service.
+	 *
+	 * The last two cover item templates instantiated before they are attached to a page.
 	 */
 	public function instantiateIn($tplControl, $parentControl = null)
 	{
@@ -253,9 +261,11 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 		if ($parentControl === null) {
 			$parentControl = $tplControl;
 		}
-		if (($page = $tplControl->getPage()) === null && ($service = $this->getService()) !== null && $service instanceof TComponent && $service->isa(TPageService::class)) {
+		$page = $tplControl->getPage() ?? TDocumentPage::getCurrentDocument();
+		if ($page === null && ($service = $this->getService()) !== null && $service instanceof TComponent && $service->isa(TPageService::class)) {
 			$page = $service->getRequestedPage();
 		}
+		$this->_tplPage = $page;
 		$controls = [];
 		$directChildren = [];
 		$appParameters = $this->getApplication()->getParameters();
@@ -463,7 +473,7 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 				$component->setSubProperty($propName, $propInfo[self::PROP_VALUE]);
 				break;
 			case self::CONFIG_ASSET:		// asset URL
-				$url = $this->publishFilePath($this->_contextPath . DIRECTORY_SEPARATOR . $propInfo[self::PROP_VALUE]);
+				$url = ($this->_tplPage ?? $this->_tplControl)->publishFilePath($this->_contextPath . DIRECTORY_SEPARATOR . $propInfo[self::PROP_VALUE]);
 				$component->setSubProperty($propName, $url);
 				break;
 			case self::CONFIG_PARAMETER:		// application parameter

@@ -56,7 +56,7 @@ TTemplate implements PRADO template parsing logic. It represents a parsed PRADO 
 - `<%% PHP statements %>` - Executes PHP statements
 - `<%# PHP expression %>` - Data-bound expression, evaluated on `dataBind()`
 - `<%$ ParamName %>` - Application parameter
-- `<%~ path %>` - Published asset URL relative to the template context path
+- `<%~ path %>` - Published asset URL relative to the template context path. In content and mixed attribute values it calls `$this->publishFilePath()` on the template control ([TControl::publishFilePath()](./TControl.md) routes it to the page). An attribute-only `Prop=<%~ f %>` (`CONFIG_ASSET`) publishes through the page that `instantiateIn()` resolves, else the template control; a `TTemplate` subclass override of `publishFilePath()` does not see it (4.4.0)
 - `<%/ path %>` - URL relative to the application URL
 - `<%[ text ]%>` - Localized text via `Prado::localize()`
 
@@ -91,7 +91,7 @@ TTemplate implements PRADO template parsing logic. It represents a parsed PRADO 
 ## Core Methods
 
 ### Template Processing
-- `instantiateIn($control)`: Instantiates template as child controls of specified control
+- `instantiateIn($control)`: Instantiates template as child controls of specified control. It resolves a page for style sheet skins and attribute assets: the template control's page, then `TDocumentPage::getCurrentDocument()`, then the page service's requested page. The last two cover item templates instantiated before the item is attached (`TRepeater::createItem()`); a document's unattached items no longer take the web page's StyleSheetTheme (4.4.0)
 - `parseTemplate()`: Parses template content into component structure
 - `parseComponentTag()`: Parses component tags and creates component instances  
 - `parseDirective()`: Parses directive statements

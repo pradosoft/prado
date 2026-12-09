@@ -93,10 +93,13 @@ TPage is the base class for all web pages in PRADO framework. It extends [TTempl
 ### Theme Management
 - `getTheme()` / `setTheme($value)`: Gets and sets the page theme
 - `getStyleSheetTheme()` / `setStyleSheetTheme($value)`: Gets and sets the page stylesheet theme
+- `resolveThemeManager()` (protected, 4.4.0): The theme manager that resolves a theme name: the service's `getThemeManager()` when the service has one, else `TApplication::getThemeManager()`. A `TPageService` subclass override still wins; without a page service the application's manager applies
+- `getCssMediaType($url, $theme)` (protected since 4.4.0): The media type of a theme CSS file, from `name.media.css` or the theme's `dyCssMediaType`
 - `applyControlSkin($control)` / `applyControlStyleSheet($control)`: Applies a skin to a control
 
 ### Client Script and Caching
-- `getClientScript()`: Gets the client script manager, which registers scripts, stylesheets and hidden fields. Its class is the page service's `ClientScriptManagerClass`, a `TClientScriptManager` or subclass named in full or by an aliased short name
+- `getClientScript()`: Gets the client script manager, which registers scripts, stylesheets and hidden fields. Its class is the page service's `ClientScriptManagerClass`, a `TClientScriptManager` or subclass named in full or by an aliased short name; `resolveClientScriptManagerClass()` (protected, 4.4.0) returns `TClientScriptManager` when the service has no such method, so a page runs without a page service
+- `publishFilePath($fullPath, $checkTimestamp)`: Inherited from [TControl](./TControl.md). Every control of the page publishes through it; the page itself publishes through the asset manager. [TDocumentPage](./TDocumentPage.md) overrides it for its publish styles
 - `getCachingStack()`: Stack of the active [TOutputCache](./WebControls/TOutputCache.md) controls
 - `registerCachingAction($context, $funcName, $funcParams)`: Records an action to replay when cached content is served
 
