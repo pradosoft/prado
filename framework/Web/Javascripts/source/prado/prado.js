@@ -868,7 +868,8 @@ Prado.Element =
 	 *
 	 * - An element with `data-prado-morph="skip"` and its subtree are left as they are.
 	 * - A new `<script>`, or one whose text changed, runs once with the page CSP
-	 *   nonce, in document order; an unchanged script does not run again.
+	 *   nonce, in document order through {@link Prado.Element.runScripts}; an
+	 *   unchanged script does not run again.
 	 * - The focused field takes the new value only when it still holds the value
 	 *   of `focus`, the snapshot taken when the callback was sent; otherwise it
 	 *   keeps what the user typed.
@@ -888,7 +889,7 @@ Prado.Element =
 		const typedSince = !focus || focus.element !== active || active.value !== focus.value;
 		const scripts = new Set();
 		// Each script of added content is inert while inserted, so it runs only
-		// through runScript(); the original type is restored before it runs.
+		// through runScripts(); the original type is restored before it runs.
 		const scriptsOf = (node) => node.nodeName === 'SCRIPT' ? [node] :
 			(node.nodeType === Node.ELEMENT_NODE ? node.querySelectorAll('script') : []);
 		Idiomorph.morph(el, content, {
@@ -928,8 +929,8 @@ Prado.Element =
 				else
 					script.setAttribute('type', type);
 			}
-			Prado.Element.runScript(script);
 		}
+		Prado.Element.runScripts(ordered, 0);
 		return true;
 	},
 
@@ -939,24 +940,6 @@ Prado.Element =
 	 * @since 4.4.0
 	 */
 	MORPH_SCRIPT_TYPE: 'data-prado-script-type',
-
-	/**
-	 * Runs a `<script>` element by replacing it with a new one that carries its
-	 * attributes, its text, and the page CSP nonce.
-	 * @function ?
-	 * @param {element} script - The script element
-	 * @since 4.4.0
-	 */
-	runScript(script) {
-		const fresh = document.createElement('script');
-		for (const attr of script.attributes)
-			fresh.setAttribute(attr.name, attr.value);
-		const nonce = Prado.Element.getPageNonce();
-		if (nonce)
-			fresh.nonce = nonce;
-		fresh.text = script.textContent;
-		script.parentNode.replaceChild(fresh, script);
-	},
 
 	/**
 	 * Returns the focused form field and its value, or null when no field has

@@ -1,5 +1,5 @@
 /**
- * Tests for Prado.Element.morph(), runScript(), getFocusSnapshot(), and the
+ * Tests for Prado.Element.morph(), getFocusSnapshot(), and the
  * morph argument of Prado.Element.replace().
  *
  * Source: framework/Web/Javascripts/source/prado/prado.js
@@ -111,6 +111,14 @@ describe('Prado.Element.morph scripts', () => {
 		const step = (n) => `<script>document.documentElement.dataset.order = (document.documentElement.dataset.order || '') + '${n}';</script>`;
 		Element.morph('morph-root', '<div id="a">' + step(1) + '</div><div>' + step(2) + '<div id="b">' + step(3) + '</div></div>', false);
 		expect(document.documentElement.dataset.order).toBe('123');
+	});
+
+	it('runs an inline script after an added external script loads', async () => {
+		Element.morph('morph-root', '<p id="text">old</p><script src="lib.js"></script>' + counter('afterLib'), false);
+		expect(runs('afterLib')).toBe(0);
+		document.querySelector('#morph-root script[src]').dispatchEvent(new Event('load'));
+		await Promise.resolve();
+		expect(runs('afterLib')).toBe(1);
 	});
 
 	it('restores the type of an added script', () => {

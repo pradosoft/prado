@@ -11,15 +11,19 @@ use Prado\IO\HttpClient\TCurlHttpHandler;
 use Prado\IO\HttpClient\TCurlMultiHttpHandler;
 use Prado\IO\HttpClient\THttpClient;
 use Prado\IO\HttpClient\THttpClientEventParameter;
+use Prado\IO\HttpClient\THttpClientException;
 use Prado\IO\HttpClient\THttpClientOption;
 use Prado\IO\HttpClient\THttpNetworkException;
 use Prado\IO\HttpClient\THttpRequestException;
 use Prado\IO\HttpClient\THttpResponseException;
 use Prado\IO\HttpClient\TSocketHttpHandler;
+use Prado\IO\Stream\TNoSeekStream;
 use Prado\IO\Stream\TPumpStream;
 use Prado\IO\TResourceUri;
+use Prado\IO\Socket\TSocketStream;
 use Prado\IO\TStream;
 use Prado\Prado;
+use Prado\Test\Unit\PradoUnit;
 use Prado\TComponent;
 use Prado\Util\TBehavior;
 use Psr\Http\Client\ClientInterface;
@@ -84,6 +88,37 @@ class THttpClientTestBehavior extends TBehavior
 	}
 }
 
+/**
+ * A handler that cannot run on this PHP.
+ */
+class THttpClientTestUnavailableHandler extends THttpClientTestHandler
+{
+	public static function getIsAvailable(): bool
+	{
+		return false;
+	}
+}
+
+/**
+ * A client whose handler lists hold only an unavailable handler.
+ */
+class THttpClientTestNoHandlerClient extends THttpClient
+{
+	public const HANDLERS = [THttpClientTestUnavailableHandler::class];
+
+	public const ASYNC_HANDLERS = [THttpClientTestUnavailableHandler::class];
+}
+
+/**
+ * A client with no handler class to choose from.
+ */
+class THttpClientTestEmptyHandlerClient extends THttpClient
+{
+	public const HANDLERS = [];
+
+	public const ASYNC_HANDLERS = [];
+}
+
 class THttpClientTest extends \PHPUnit\Framework\TestCase
 {
 	use HttpServerTestTrait;
@@ -132,6 +167,7 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($client->getHttpErrors());
 		self::assertSame(['User-Agent' => 'Prado/' . Prado::getVersion()], $client->getHeaders());
 		self::assertNull($client->getBaseUri());
+		self::assertSame(['Authorization', 'Cookie', 'Proxy-Authorization'], $client->getCredentialHeaders());
 	}
 
 	public function testPropertySetters(): void
@@ -287,11 +323,12 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 	public function testCrossHostRedirectDropsCredentials(): void
 	{
 		[$client, $handler] = $this->client([$this->redirect(302, 'https://other.test/landing'), new TResponse(200)]);
-		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer s', 'Cookie' => 'c=1', 'X-Keep' => 'k']));
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer s', 'Cookie' => 'c=1', 'Proxy-Authorization' => 'Basic cDpw', 'X-Keep' => 'k']));
 		$next = $handler->requests[1];
 		self::assertSame('https://other.test/landing', (string) $next->getUri());
 		self::assertFalse($next->hasHeader('Authorization'));
 		self::assertFalse($next->hasHeader('Cookie'));
+		self::assertFalse($next->hasHeader('Proxy-Authorization'));
 		self::assertSame('k', $next->getHeaderLine('X-Keep'));
 		self::assertSame('other.test', $next->getHeaderLine('Host'));
 	}
@@ -299,8 +336,38 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 	public function testSameOriginRedirectKeepsCredentials(): void
 	{
 		[$client, $handler] = $this->client([$this->redirect(301, '/moved'), new TResponse(200)]);
-		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer s']));
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer s', 'Proxy-Authorization' => 'Basic cDpw']));
 		self::assertSame('Bearer s', $handler->requests[1]->getHeaderLine('Authorization'));
+		self::assertSame('Basic cDpw', $handler->requests[1]->getHeaderLine('Proxy-Authorization'));
+	}
+
+	public function testCrossHostRedirectDropsAddedCredentialHeaders(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(302, '/same'), $this->redirect(302, 'https://other.test/'), new TResponse(200)]);
+		$client->setCredentialHeaders([...THttpClient::DEFAULT_CREDENTIAL_HEADERS, 'X-Api-Key']);
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['X-Api-Key' => 'k1', 'Authorization' => 'Bearer s']));
+		self::assertSame('k1', $handler->requests[1]->getHeaderLine('X-Api-Key'));
+		self::assertFalse($handler->requests[2]->hasHeader('X-Api-Key'));
+		self::assertFalse($handler->requests[2]->hasHeader('Authorization'));
+	}
+
+	public function testCredentialHeadersReplaceTheDefault(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(302, 'https://other.test/'), new TResponse(200)]);
+		$client->setCredentialHeaders('x-api-key');
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['X-Api-Key' => 'k1', 'Authorization' => 'Bearer s']));
+		self::assertFalse($handler->requests[1]->hasHeader('X-Api-Key'));
+		self::assertSame('Bearer s', $handler->requests[1]->getHeaderLine('Authorization'));
+	}
+
+	public function testSetCredentialHeadersForms(): void
+	{
+		$client = new THttpClient();
+		self::assertSame($client, $client->setCredentialHeaders(' Authorization , X-Api-Key,,'));
+		self::assertSame(['Authorization', 'X-Api-Key'], $client->getCredentialHeaders());
+		self::assertSame(['Cookie'], $client->setCredentialHeaders([' Cookie ', ''])->getCredentialHeaders());
+		self::assertSame([], $client->setCredentialHeaders('')->getCredentialHeaders());
+		self::assertSame([], $client->setCredentialHeaders([])->getCredentialHeaders());
 	}
 
 	public function testRedirectToUnsupportedSchemeIsNotFollowed(): void
@@ -520,5 +587,216 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 		$response = $client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::SINK => $sink]);
 		self::assertNull($handler->options[0][THttpClientOption::SINK], 'Each hop is read into its own stream');
 		self::assertSame('prefix-body', (string) $response->getBody());
+	}
+
+	public function testNoAvailableHandler(): void
+	{
+		self::assertFalse(THttpClientTestNoHandlerClient::getHasAvailableHandler());
+		$this->expectException(THttpClientException::class);
+		(new THttpClientTestNoHandlerClient())->sendRequest(new TRequest('GET', 'http://a.test/'));
+	}
+
+	public function testRedirectToAnUnparsableLocationIsReturned(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(302, 'http://a b/')]);
+		self::assertSame(302, $client->sendRequest(new TRequest('GET', 'http://a.test/'))->getStatusCode());
+		self::assertCount(1, $handler->requests);
+	}
+
+	public function testRedirectToAUriWithoutHostIsReturned(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(302, 'http:/path')]);
+		self::assertSame(302, $client->sendRequest(new TRequest('GET', 'http://a.test/'))->getStatusCode());
+		self::assertCount(1, $handler->requests);
+	}
+
+	public function testRedirectStatusWithoutFollowingIsReturned(): void
+	{
+		[$client, $handler] = $this->client([new TResponse(300, ['Location' => '/x'])]);
+		self::assertSame(300, $client->sendRequest(new TRequest('GET', 'http://a.test/'))->getStatusCode());
+	}
+
+	public function testRedirectToAnotherPortDropsCredentials(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(302, 'http://a.test:8080/'), new TResponse()]);
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer x', 'Cookie' => 'c=1']));
+		self::assertFalse($handler->requests[1]->hasHeader('Authorization'));
+		self::assertFalse($handler->requests[1]->hasHeader('Cookie'));
+	}
+
+	public function testRedirectToAnotherSchemeDropsCredentials(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(302, 'https://a.test/'), new TResponse()]);
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer x']));
+		self::assertFalse($handler->requests[1]->hasHeader('Authorization'));
+	}
+
+	public function testPermanentRedirectOfAPostKeepsAnUnreadBody(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(308, '/next'), new TResponse()]);
+		$body = new TPumpStream(static fn () => false);
+		$client->sendRequest(new TRequest('POST', 'http://a.test/', [], $body));
+		self::assertSame('POST', $handler->requests[1]->getMethod());
+	}
+
+	public function testRequestWithAUriObjectAndAQueryString(): void
+	{
+		[$client, $handler] = $this->client();
+		$client->request('GET', new TResourceUri('http://a.test/p'), [THttpClientOption::QUERY => 'a=1&b=2']);
+		self::assertSame('http://a.test/p?a=1&b=2', (string) $handler->requests[0]->getUri());
+	}
+
+	public function testJsonKeepsAGivenContentType(): void
+	{
+		[$client, $handler] = $this->client();
+		$client->request('POST', 'http://a.test/', [THttpClientOption::JSON => [1], THttpClientOption::HEADERS => ['X-A' => 'a', 'content-type' => 'application/vnd.test+json']]);
+		self::assertSame('application/vnd.test+json', $handler->requests[0]->getHeaderLine('Content-Type'));
+		self::assertSame('[1]', (string) $handler->requests[0]->getBody());
+	}
+
+	public function testRequestWithoutBodyOptions(): void
+	{
+		[$client, $handler] = $this->client();
+		$client->request('GET', 'http://a.test/');
+		self::assertSame('', (string) $handler->requests[0]->getBody());
+	}
+
+	public function testNoDefaultHeaders(): void
+	{
+		[$client, $handler] = $this->client();
+		$client->setHeaders([]);
+		$client->sendRequest(new TRequest('GET', 'http://a.test/'));
+		self::assertFalse($handler->requests[0]->hasHeader('User-Agent'));
+	}
+
+	public function testSetVerifyKeepsAPathAndABoolean(): void
+	{
+		$client = new THttpClient();
+		self::assertTrue($client->setVerify(true)->getVerify());
+		self::assertSame('/ca', $client->setVerify('/ca')->getVerify());
+	}
+
+	public function testSetBaseUriForms(): void
+	{
+		$client = new THttpClient();
+		$uri = new TResourceUri('http://a.test/');
+		self::assertSame($uri, $client->setBaseUri($uri)->getBaseUri());
+		self::assertNull($client->setBaseUri('')->getBaseUri());
+		self::assertNull($client->setBaseUri('http://a.test/')->setBaseUri(null)->getBaseUri());
+	}
+
+	public function testHttpErrorsPassASuccess(): void
+	{
+		[$client] = $this->client([new TResponse(399)]);
+		self::assertSame(399, $client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::HTTP_ERRORS => true])->getStatusCode());
+	}
+
+	public function testEventParameterOptions(): void
+	{
+		$param = new THttpClientEventParameter(new TRequest('GET', 'http://a.test/'), ['k' => 'v']);
+		self::assertSame(['k' => 'v'], $param->getOptions());
+		self::assertNull($param->getResponse());
+		self::assertNull($param->getException());
+	}
+
+	public function testSinkCopyToAnUnseekableSink(): void
+	{
+		[$client] = $this->client([new TResponse(200, [], 'body')]);
+		$target = TStream::fromTemp();
+		$sink = new TNoSeekStream($target);
+		$response = $client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::SINK => $sink]);
+		self::assertSame($sink, $response->getBody());
+		self::assertSame('body', (string) $target);
+	}
+
+	public static function provideMoreResolution(): array
+	{
+		return [
+			'base without path' => ['http://a', 'g', 'http://a/g'],
+			'base path without slash' => ['foo:bar', 'baz', 'foo:baz'],
+			'empty reference with fragment and query mark' => ['http://a/b?q', '?', 'http://a/b'],
+			'dot segments of an absolute reference' => ['http://a/b', 'http://x/./y/../z', 'http://x/z'],
+			'relative dot-dot past the root' => ['foo:a/b', '../../c', 'foo:c'],
+		];
+	}
+
+	/**
+	 * @dataProvider provideMoreResolution
+	 */
+	public function testResolveMoreUris(string $base, string $reference, string $expected): void
+	{
+		self::assertSame($expected, (new THttpClientTestResolver())->pubResolveUri($base, $reference));
+	}
+
+	public static function provideVerifyWords(): array
+	{
+		return [
+			['true', true], ['On', true], ['YES', true], ['1', true],
+			['false', false], ['off', false], ['No', false], ['0', false], ['', false],
+		];
+	}
+
+	/**
+	 * @dataProvider provideVerifyWords
+	 */
+	public function testSetVerifyWords(string $word, bool $expected): void
+	{
+		self::assertSame($expected, (new THttpClient())->setVerify($word)->getVerify());
+	}
+
+	public function testRelativeReferenceAgainstARootlessPathWithAnAuthority(): void
+	{
+		$base = (new TResourceUri('http://a'))->withPath('dir');
+		self::assertSame('http://a/g', (string) PradoUnit::invoke(new THttpClient(), 'resolveUri', $base, 'g'));
+	}
+
+	public function testEmptyHandlerLists(): void
+	{
+		self::assertFalse(THttpClientTestEmptyHandlerClient::getHasAvailableHandler());
+		$client = new THttpClientTestEmptyHandlerClient();
+		try {
+			$client->sendRequest(new TRequest('GET', 'http://a.test/'));
+			self::fail('No handler class is listed.');
+		} catch (THttpClientException $e) {
+			self::assertStringContainsString('No HTTP handler is available', $e->getMessage());
+		}
+		$this->expectException(THttpClientException::class);
+		TAsync::run(fn () => $client->sendRequest(new TRequest('GET', 'http://a.test/')))->await();
+	}
+
+	public function testNoAvailableHandlerInAFiber(): void
+	{
+		$this->expectException(THttpClientException::class);
+		TAsync::run(fn () => (new THttpClientTestNoHandlerClient())->sendRequest(new TRequest('GET', 'http://a.test/')))->await();
+	}
+
+	public function testDefaultHeaderTheRequestHasIsKept(): void
+	{
+		[$client, $handler] = $this->client();
+		$client->setHeaders(['X-Default' => 'd']);
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['X-Default' => 'mine']));
+		self::assertSame('mine', $handler->requests[0]->getHeaderLine('X-Default'));
+	}
+
+	public function testWithDefaultHeader(): void
+	{
+		$client = new THttpClient();
+		self::assertSame(['Content-Type' => 'a/b'], PradoUnit::invoke($client, 'withDefaultHeader', [], 'Content-Type', 'a/b'));
+		self::assertSame(['Accept' => 'x', 'Content-Type' => 'a/b'], PradoUnit::invoke($client, 'withDefaultHeader', ['Accept' => 'x'], 'Content-Type', 'a/b'));
+		self::assertSame(['content-type' => 'x'], PradoUnit::invoke($client, 'withDefaultHeader', ['content-type' => 'x'], 'Content-Type', 'a/b'));
+	}
+
+	public function testSinkCopyToAnUnseekableResource(): void
+	{
+		[$client] = $this->client([new TResponse(200, [], 'body')]);
+		[$writer, $reader] = TSocketStream::pair();
+		try {
+			$response = $client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::SINK => $writer->getResource()]);
+			self::assertFalse($response->getBody()->isSeekable());
+			self::assertSame('body', fread($reader->getResource(), 4));
+		} finally {
+			$writer->close();
+			$reader->close();
+		}
 	}
 }

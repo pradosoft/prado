@@ -141,4 +141,54 @@ class TRequestTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(\InvalidArgumentException::class);
 		new TRequest('GET', 'http://a.test/', [], null, 'HTTP/1.1');
 	}
+
+	public function testMethodWithTrailingLineFeedThrows()
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		new TRequest("GET\n", 'http://example.com/');
+	}
+
+	public function testWithMethodWithTrailingLineFeedThrows()
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		(new TRequest('GET', 'http://example.com/'))->withMethod("GET\n");
+	}
+
+	public static function provideConstructorForms(): array
+	{
+		$cases = [];
+		foreach (['string' => false, 'UriInterface' => true] as $uriName => $uriObject) {
+			foreach (['own Host' => true, 'no Host' => false] as $hostName => $hasHost) {
+				foreach (['null body' => null, 'empty body' => '', 'body' => 'payload'] as $bodyName => $body) {
+					$cases["{$uriName}, {$hostName}, {$bodyName}"] = [$uriObject, $hasHost, $body];
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * @dataProvider provideConstructorForms
+	 */
+	public function testConstructorForms(bool $uriObject, bool $hasHost, ?string $body)
+	{
+		$uri = 'http://example.com:8080/p';
+		$request = new TRequest('POST', $uriObject ? new TResourceUri($uri) : $uri, $hasHost ? ['Host' => 'other.test'] : [], $body);
+		self::assertSame($uri, (string) $request->getUri());
+		self::assertSame($hasHost ? 'other.test' : 'example.com:8080', $request->getHeaderLine('Host'));
+		self::assertSame((string) $body, (string) $request->getBody());
+	}
+
+	public function testWithUriPreservesAnExistingHost()
+	{
+		$request = new TRequest('GET', 'http://example.com/', ['Host' => 'kept.test']);
+		$moved = $request->withUri(new TResourceUri('http://other.test/'), true);
+		self::assertSame('kept.test', $moved->getHeaderLine('Host'));
+		self::assertSame('other.test', $request->withUri(new TResourceUri('http://other.test/'))->getHeaderLine('Host'));
+	}
+
+	public function testRequestTargetOfARelativePathWithAQuery()
+	{
+		self::assertSame('/items?page=2', (new TRequest('GET', new TResourceUri('items?page=2')))->getRequestTarget());
+	}
 }

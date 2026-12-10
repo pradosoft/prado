@@ -132,15 +132,31 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 	/**
 	 * Reads the whole body of a request, from the start when the body is seekable.
 	 * @param RequestInterface $request The request.
+	 * @throws THttpNetworkException When the body stream fails to read.
 	 * @return string The body.
 	 */
 	protected function getBodyContents(RequestInterface $request): string
 	{
 		$body = $request->getBody();
-		if ($body->isSeekable()) {
-			$body->rewind();
+		try {
+			if ($body->isSeekable()) {
+				$body->rewind();
+			}
+			return $body->getContents();
+		} catch (\RuntimeException $e) {
+			throw $this->createBodyReadException($request, $e);
 		}
-		return $body->getContents();
+	}
+
+	/**
+	 * Returns the exception of a request body stream that fails to read.
+	 * @param RequestInterface $request The request.
+	 * @param \RuntimeException $e The failure of the body stream.
+	 * @return THttpNetworkException The exception, with the failure as its previous one.
+	 */
+	protected function createBodyReadException(RequestInterface $request, \RuntimeException $e): THttpNetworkException
+	{
+		return new THttpNetworkException($request, 'httpclient_transport_error', 0, $e->getMessage(), $e);
 	}
 
 	/**
@@ -173,7 +189,8 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 	/**
 	 * Parses a response header block: the status line and the header lines after it.  The
 	 * last status line starts the block, so an earlier interim block, such as
-	 * `100 Continue`, is skipped.
+	 * `100 Continue`, is skipped.  A reason phrase with a control character is dropped,
+	 * so the response takes the standard phrase.
 	 * @param string[] $lines The status line and header lines, without line endings.
 	 * @return ?array{0: string, 1: int, 2: string, 3: array<string, string[]>} The protocol
 	 *   version, status code, reason phrase, and headers; null when there is no valid status line.
@@ -188,7 +205,8 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 				if (preg_match('#^HTTP/(\d+(?:\.\d+)?)\s+(\d{3})(?:\s+(.*))?$#', $line, $m) !== 1) {
 					return null;
 				}
-				$status = [$m[1], (int) $m[2], trim($m[3] ?? '')];
+				$reason = trim($m[3] ?? '');
+				$status = [$m[1], (int) $m[2], preg_match('/^[\x20\x09\x21-\x7E\x80-\xFF]*$/D', $reason) === 1 ? $reason : ''];
 				$headers = [];
 				continue;
 			}
@@ -258,8 +276,7 @@ abstract class THttpHandler extends TApplicationComponent implements IHttpHandle
 		if ($mode === null) {
 			return null;
 		}
-		$decoder = @inflate_init($mode);
-		return $decoder === false ? null : $decoder;
+		return inflate_init($mode);
 	}
 
 	/**

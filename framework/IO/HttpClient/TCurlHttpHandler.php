@@ -91,9 +91,15 @@ class TCurlHttpHandler extends THttpHandler
 		curl_setopt($ch, CURLOPT_HEADER, false);
 		curl_setopt($ch, CURLOPT_NOSIGNAL, true);
 		if (defined('CURLOPT_PROTOCOLS_STR')) {
+			// PHP 8.3 and later, built with libcurl 7.85 or later, define CURLOPT_PROTOCOLS_STR.
+			// @codeCoverageIgnoreStart
 			curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'http,https');
+			// @codeCoverageIgnoreEnd
 		} else {
+			// PHP before 8.3, or libcurl before 7.85, has no CURLOPT_PROTOCOLS_STR.
+			// @codeCoverageIgnoreStart
 			curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+			// @codeCoverageIgnoreEnd
 		}
 		curl_setopt($ch, CURLOPT_TIMEOUT_MS, (int) round(1000 * (float) $options[THttpClientOption::TIMEOUT]));
 		curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, (int) round(1000 * (float) $options[THttpClientOption::CONNECT_TIMEOUT]));
@@ -191,13 +197,15 @@ class TCurlHttpHandler extends THttpHandler
 		} elseif (!$request->hasHeader('Transfer-Encoding')) {
 			$headers[] = 'Transfer-Encoding: chunked';
 		}
-		curl_setopt($ch, CURLOPT_READFUNCTION, static function ($ch, $fd, int $length) use ($body, $transfer): string {
+		curl_setopt($ch, CURLOPT_READFUNCTION, function ($ch, $fd, int $length) use ($body, $transfer): string {
 			try {
 				return $body->eof() ? '' : $body->read($length);
+			} catch (\RuntimeException $e) {
+				$transfer->setError($this->createBodyReadException($transfer->getRequest(), $e));
 			} catch (\Throwable $e) {
 				$transfer->setError($e);
-				return '';
 			}
+			return '';
 		});
 	}
 
