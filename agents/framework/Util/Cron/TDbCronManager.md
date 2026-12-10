@@ -138,7 +138,10 @@ $cron->getRuntimeTasks(): ?TCronTask[]
 $cron->clearRuntimeTasks(): void
 $cron->executeRuntimeTasks($sender, $param): int   // handler called by onEndRequest
 $cron->deferTask(\Closure $closure, ?string $name = null): TClosureCronTask   // 4.4.0
+$cron->addSystemTask(TCronTask $task): bool        // 4.4.0
 ```
+
+`addSystemTask()` adds a self-removing task for the application's own code, such as a module that leaves work for cron. It sets `AutoRemove`, adds the row without the `dyAddTask` permission check, as `deferTask()` does, and signals the wake when the task is the earliest due. It returns false for an invalid name or Schedule and for a name in use. The task runs as its `UserName`, else the default user.
 
 The first call to `addRuntimeTask()` automatically attaches `executeRuntimeTasks` to `TApplication::onEndRequest`. `addRuntimeTask()` alone does not persist the task, so it has no cron fallback; `addTask($task, true)` or `deferTask()` persists it as well, so a missed `onEndRequest` is run by the next shell cron. A task with `AutoRemove` is deleted from the table once it runs (`updateTaskInfo()`), so it does not run twice.
 

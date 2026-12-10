@@ -1,4 +1,6 @@
 ## Version 4.4.0 - TBA
+ENH: Issue #760 - `TDbCronManager::addSystemTask()` adds a self-removing task for application code without the current user's permission check and wakes cron when it is the earliest due. (belisoful)
+ENH: Issue #760 - `TEmailLogRoute` raises `dySendLogMessage` and `dyRequireSentFrom`, so a behavior sends the log mail and supplies the sender. (belisoful)
 ENH: The TLS clients refuse a server below a minimum TLS version, `1.2` by default: `THttpClient::MinTlsVersion` and `THttpClientOption::MIN_TLS_VERSION` for every HTTP handler, `TCronWakeRedis::MinTlsVersion`, and the default handshake of `TSocketStream::enableCryptoAsync()`. `TTlsVersion` names the versions. (belisoful)
 CHG: `TSecurityManager::HashAlgorithm` refuses HMAC algorithms with a digest under 256 bits, such as `md5` and `sha1`, and `CryptAlgorithm` refuses ciphers without a 16 byte IV, such as ECB, 3DES and the AEAD modes. See UPGRADE.md. (belisoful)
 ENH: `TSecurityManager::encrypt()` uses the full key length of its cipher. `EncryptionVersion` `2`, the default, derives the cipher key and the HMAC key with HKDF-SHA512 and always authenticates; the 4.3 format gave `aes-256-cbc` a 128 bit key. `decrypt()` reads both formats, and generated keys hold 256 bits. See UPGRADE.md. (belisoful)
