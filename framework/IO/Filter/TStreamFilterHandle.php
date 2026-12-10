@@ -129,7 +129,8 @@ class TStreamFilterHandle extends TComponent
 	 * Removes the filter by asking the owning stream to detach it ({@see TStream::removeFilter()}),
 	 * which is the source of truth and untracks it there.  A free-standing handle (no owner stream)
 	 * detaches the filter itself ({@see stream_filter_remove()}).  The handle becomes inactive; a
-	 * second call is a no-op.
+	 * second call is a no-op.  PHP keeps a filter whose final flush fails attached; the handle
+	 * stays active and this returns false.
 	 * @return bool Whether a live filter was removed.
 	 */
 	public function remove(): bool
@@ -142,7 +143,7 @@ class TStreamFilterHandle extends TComponent
 		if (!is_resource($filter)) {
 			return false;
 		}
-		$result = stream_filter_remove($filter);
+		$result = @stream_filter_remove($filter);
 		if ($result) {
 			$this->setFilterDirect(null);
 		}

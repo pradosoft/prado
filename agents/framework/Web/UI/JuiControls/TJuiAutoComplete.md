@@ -12,12 +12,13 @@ Textbox with jQuery UI autocomplete suggestions. Extends [TActiveTextBox](../Act
 
 ## Key Properties/Methods
 
-- `getSuggestions()` - Returns the TRepeater for suggestion items
+- `getSuggestions()` - Returns the TRepeater for suggestion items; the client shows each rendered item as HTML
+- `getEncode()` / `setEncode($value)` - Whether the default suggestion item HTML-encodes its Data (`TEncodeTrait`, default false)
 - `getResultPanel()` - Returns the TPanel holding suggestion results
 - `setDataSource($data)` - Sets data source for suggestions
 - `getSeparator()` / `setSeparator($value)` - Token separators
 - `getFrequency()` / `setFrequency($value)` - Delay before requesting suggestions
-- `getMinChars()` / `setMinChars($value)` - Minimum characters before suggestions
+- `getMinChars()` / `setMinChars($value)` - Minimum characters before suggestions, sent as jQuery UI `minLength`; default 1
 - `onSuggest($param)` - Raises OnSuggest event with token
 - `onSuggestionSelected($param)` - Raises OnSuggestionSelected event with index
 - `dataBind()` - Renders suggestions during callback

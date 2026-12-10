@@ -25,9 +25,9 @@ use Psr\Http\Message\UriInterface;
  *
  * Instances are immutable: every `with*` method returns a clone with one
  * component changed and never mutates the receiver.  The scheme and host are
- * normalized to lower case, default ports are suppressed from the authority,
- * the user-info, path, query, and fragment are percent-encoded, and existing
- * triplets are not double-encoded.
+ * normalized to lower case, the host is validated as an RFC 3986 host, default
+ * ports are suppressed from the authority, the user-info, path, query, and
+ * fragment are percent-encoded, and existing triplets are not double-encoded.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
@@ -55,7 +55,7 @@ class TResourceUri extends TComponent implements UriInterface
 		if ($uri !== '') {
 			$parts = $this->parseUri($uri);
 			$this->setSchemeDirect(isset($parts['scheme']) ? $this->filterScheme($parts['scheme']) : '');
-			$this->setHostDirect(isset($parts['host']) ? $this->filterHost($parts['host']) : '');
+			$this->setHostDirect(isset($parts['host']) ? $this->filterParsedHost($uri, $parts['host']) : '');
 			$this->setPortDirect(isset($parts['port']) ? $this->filterPort((int) $parts['port']) : null);
 			$this->setPathDirect(isset($parts['path']) ? $this->filterPath($parts['path']) : '');
 			$this->setQueryDirect(isset($parts['query']) ? $this->filterQueryOrFragment($parts['query']) : '');
@@ -319,8 +319,10 @@ class TResourceUri extends TComponent implements UriInterface
 	}
 
 	/**
-	 * Returns an instance with the specified host.
+	 * Returns an instance with the specified host.  The host is an RFC 3986 host (see
+	 * {@see filterHost()}); a port goes through {@see withPort()}.
 	 * @param string $host The host ('' removes it).
+	 * @throws \InvalidArgumentException When the host is not an RFC 3986 host.
 	 * @return UriInterface The new instance (or the same one when unchanged).
 	 */
 	public function withHost(string $host): UriInterface
@@ -457,14 +459,63 @@ class TResourceUri extends TComponent implements UriInterface
 	}
 
 	/**
-	 * Normalizes a host to lower case.  The host is otherwise taken as given; it is
-	 * not percent-encoded or validated (IPv6 literals keep their brackets).
+	 * Normalizes a host to lower case and validates it as an RFC 3986 host:
+	 *
+	 * | Form | Characters |
+	 * |---|---|
+	 * | reg-name, IPv4 address | unreserved, sub-delims, and `%XX` triplets; `''` for no host |
+	 * | IP literal | `[` IPv6 address `]`, with an RFC 6874 `%25` zone ID, or `[v` HEX `.` ... `]` |
+	 *
+	 * Any other character, such as `@`, `:`, `/`, `?`, `#`, a space, a control character,
+	 * or a byte above 0x7F, is refused.  The host is not percent-encoded; an
+	 * internationalized name is given in its ASCII (punycode) form.
 	 * @param string $host The raw host.
+	 * @throws \InvalidArgumentException When the host is not an RFC 3986 host.
 	 * @return string The lower-cased host.
 	 */
 	protected function filterHost(string $host): string
 	{
-		return strtolower($host);
+		$host = strtolower($host);
+		if (!$this->isValidHost($host)) {
+			throw new \InvalidArgumentException('Invalid host: ' . addcslashes($host, "\0..\37\177..\377"));
+		}
+		return $host;
+	}
+
+	/**
+	 * Validates the host of a parsed URI string, throwing the parse exception of the URI
+	 * for an invalid host (see {@see createParseException()}).
+	 * @param string $uri The URI string.
+	 * @param string $host The host {@see parse_url()} found.
+	 * @throws \Throwable When the host is not an RFC 3986 host.
+	 * @return string The lower-cased host.
+	 */
+	protected function filterParsedHost(string $uri, string $host): string
+	{
+		$host = strtolower($host);
+		if (!$this->isValidHost($host)) {
+			throw $this->createParseException($uri);
+		}
+		return $host;
+	}
+
+	/**
+	 * Reports whether a lower-cased host is an RFC 3986 host (see {@see filterHost()}).
+	 * @param string $host The lower-cased host.
+	 * @return bool Whether the host is valid; true for `''`.
+	 */
+	protected function isValidHost(string $host): bool
+	{
+		if (!str_starts_with($host, '[')) {
+			return preg_match('/^(?:[' . self::CHAR_UNRESERVED . self::CHAR_SUBDELIMS . ']|%[0-9a-f]{2})*$/D', $host) === 1;
+		}
+		if (preg_match('/^\[v[0-9a-f]+\.[' . self::CHAR_UNRESERVED . self::CHAR_SUBDELIMS . ':]+\]$/D', $host) === 1) {
+			return true;
+		}
+		if (preg_match('/^\[([0-9a-f:.]+)(?:%25(?:[' . self::CHAR_UNRESERVED . ']|%[0-9a-f]{2})+)?\]$/D', $host, $m) !== 1) {
+			return false;
+		}
+		return filter_var($m[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
 	}
 
 	/**

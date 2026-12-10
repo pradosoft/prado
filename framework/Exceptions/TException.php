@@ -82,10 +82,11 @@ class TException extends \Exception
 	 * @param int|string $errorCode The Optional PHP Exception Error Code.  In old style
 	 *   Exceptions this is a string error Message Code.  If this is a string, then the
 	 *   $errorCode acts as and $errorMessage becomes a parameter in $args.
-	 * @param string $errorMessage The error message code when $errorCode is an integer.
+	 * @param mixed $errorMessage The error message code when $errorCode is an integer.
 	 *   This can be a string that is listed in a message file. If so, the listed
-	 *   message is the error message.
-	 * @param array $args These are the arguments of the placeholders ({0}, {1}, {2}, etc.)
+	 *   message is the error message.  When $errorCode is the message code, this is
+	 *   the first argument of the message and may be any value.
+	 * @param mixed ...$args These are the arguments of the placeholders ({0}, {1}, {2}, etc.)
 	 *   in the message except the last argument.  If the last argument is a Throwable
 	 *   it is treated as the $previous Exception for exception chaining.  Each argument
 	 *   is converted by {@see formatErrorArgument()}.
@@ -114,11 +115,13 @@ class TException extends \Exception
 	}
 
 	/**
-	 * Converts a message argument to a string with {@see TPropertyValue::ensureString()}.
+	 * Converts a message argument to a UTF-8 string with {@see TPropertyValue::ensureString()}.
 	 * An array or an object without `__toString()` has no string form and is rendered as
-	 * its type name from `get_debug_type()`, such as `array` or `stdClass`.
+	 * its type name from `get_debug_type()`, such as `array` or `stdClass`.  Each byte
+	 * sequence that is not valid UTF-8, as in a file name or text of another character set,
+	 * becomes U+FFFD; ICU formats no message with an argument that is not valid UTF-8.
 	 * @param mixed $value the message argument.
-	 * @return string the argument as a string.
+	 * @return string the argument as a valid UTF-8 string.
 	 * @since 4.4.0
 	 */
 	protected function formatErrorArgument(mixed $value): string
@@ -126,7 +129,14 @@ class TException extends \Exception
 		if (is_array($value) || (is_object($value) && !($value instanceof \Stringable))) {
 			return get_debug_type($value);
 		}
-		return (string) TPropertyValue::ensureString($value);
+		$string = (string) TPropertyValue::ensureString($value);
+		if (preg_match('//u', $string) !== 1) {
+			$converted = @\UConverter::transcode($string, 'UTF-8', 'UTF-8');
+			if (is_string($converted)) {
+				$string = $converted;
+			}
+		}
+		return $string;
 	}
 
 	/**
@@ -136,7 +146,7 @@ class TException extends \Exception
 	 * |---|---|
 	 * | defined in a message file | ICU MessageFormat in the language of {@see getMessageFileLanguage()} |
 	 * | defined in no file | `{0}`, `{1}`, ... replaced with the arguments |
-	 * | a pattern ICU cannot parse | `{0}`, `{1}`, ... replaced with the arguments |
+	 * | a file pattern ICU cannot format | each doubled apostrophe of the pattern reduced to one, then `{0}`, `{1}`, ... replaced with the arguments |
 	 * @param ?string $key the error code.
 	 * @param string[] $args the message arguments, in placeholder order.
 	 * @return string the error message.
@@ -155,6 +165,9 @@ class TException extends \Exception
 			if ($formatted !== false) {
 				return $formatted;
 			}
+		}
+		if ($file !== null) {
+			$message = str_replace("''", "'", $message);
 		}
 		$tokens = [];
 		foreach ($args as $i => $arg) {
@@ -294,7 +307,7 @@ class TException extends \Exception
 
 	/**
 	 * Returns the message arguments that filled the `{0}`, `{1}`, ... placeholders, as
-	 * strings in placeholder order. A translator rebuilds the message from
+	 * valid UTF-8 strings in placeholder order. A translator rebuilds the message from
 	 * {@see getErrorCode()} and these arguments, an ICU pattern through
 	 * `\MessageFormatter::formatMessage()`.
 	 * @return string[] the message arguments.

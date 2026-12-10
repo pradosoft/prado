@@ -29,6 +29,7 @@ Database access layer for the Prado framework. Provides a PDO wrapper plus two c
 - **[`TDbColumnCaseMode`](TDbColumnCaseMode.md)** — Enum: `Preserved`, `LowerCase`, `UpperCase`.
 
 - **[`TDbNullConversionMode`](TDbNullConversionMode.md)** — Enum: `Preserved`, `EmptyStringToNull`, `NullToEmptyString`.
+- **[`TDbSqliteJournalMode`](TDbSqliteJournalMode.md)** — Enum of the SQLite journal modes: `Wal`, `Delete`, `Truncate`, `Persist`, `Memory`. 4.4.0.
 
 - **[`TDbPropertiesTrait`](TDbPropertiesTrait.md)** (@since 4.3.3) — Reusable trait for classes that own a database connection. Manages `ConnectionID`, `DbConnection`, SQLite auto-creation, `deactivateDbConnection()`, and cached `TTableGateway` instances. Used by `TDataSourceConfig`.
 

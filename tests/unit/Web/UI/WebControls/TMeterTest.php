@@ -83,6 +83,9 @@ class TMeterTest extends TestCase
 		$control->setHigh(85);
 		$control->setHigh('');
 		$this->assertNull($control->getHigh());
+		$control->setHigh(85);
+		$control->setHigh(null);
+		$this->assertNull($control->getHigh());
 
 		$control->setOptimum(10);
 		$control->setOptimum(null);
@@ -205,5 +208,16 @@ class TMeterTest extends TestCase
 		$control->getControls()->add('60%');
 		$output = $this->render($control);
 		$this->assertStringContainsString('>60%</meter>', $output);
+	}
+
+	public function testBlankThresholdsResetToUnset()
+	{
+		$meter = new \Prado\Web\UI\WebControls\TMeter();
+		foreach (['Low', 'High', 'Optimum'] as $property) {
+			$meter->{'set' . $property}('0.5');
+			$this->assertSame(0.5, $meter->{'get' . $property}(), $property);
+			$meter->{'set' . $property}('');
+			$this->assertNull($meter->{'get' . $property}(), $property);
+		}
 	}
 }

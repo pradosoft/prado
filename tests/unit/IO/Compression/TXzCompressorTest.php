@@ -30,6 +30,30 @@ class TXzCompressorTest extends \PHPUnit\Framework\TestCase
 	public function testDecompressThrowsNotSupported()
 	{
 		$this->expectException(TNotSupportedException::class);
-		TXzCompressor::decompress('data');
+		TXzCompressor::decompress('data', 100);
+	}
+
+	/**
+	 * The native hooks a subclass reaches through `static::encode()` and `static::decode()`
+	 * throw as the public methods do.
+	 * @return array<string, array{0: string, 1: array}>
+	 */
+	public static function nativeHookProvider(): array
+	{
+		return [
+			'encode' => ['encode', ['data', -1]],
+			'decode' => ['decode', ['data', 0]],
+		];
+	}
+
+	/**
+	 * @dataProvider nativeHookProvider
+	 * @param string $method
+	 * @param array $args
+	 */
+	public function testNativeHooksThrowNotSupported(string $method, array $args)
+	{
+		$this->expectException(TNotSupportedException::class);
+		(new \ReflectionMethod(TXzCompressor::class, $method))->invoke(null, ...$args);
 	}
 }

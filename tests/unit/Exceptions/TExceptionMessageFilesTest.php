@@ -170,6 +170,19 @@ class TExceptionMessageFilesTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('Broken A {1', (new TException('broken_key', 'A', 'B'))->getMessage());
 	}
 
+	public function testUnparsablePatternReducesItsDoubledApostrophes(): void
+	{
+		// Issue #1691: the fallback undoes the ICU quoting of a file pattern.
+		TException::addMessageFile($this->writeMessageFile('broken.txt', "broken_key = Broken ''{0}'' isn''t {1\n"));
+		$this->assertSame("Broken 'A' isn't {1", (new TException('broken_key', 'A', 'B'))->getMessage());
+		$this->assertSame("Broken 'it''s' isn't {1", (new TException('broken_key', "it''s"))->getMessage(), 'The apostrophes of an argument stay.');
+	}
+
+	public function testUndefinedKeyKeepsItsDoubledApostrophes(): void
+	{
+		$this->assertSame("Not a file pattern ''A''.", (new TException("Not a file pattern ''{0}''.", 'A'))->getMessage());
+	}
+
 	public function testUnparsablePatternWithoutArgumentsIsThePattern(): void
 	{
 		TException::addMessageFile($this->writeMessageFile('broken.txt', "broken_key = Broken {0\n"));

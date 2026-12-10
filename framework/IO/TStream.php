@@ -69,6 +69,13 @@ use Psr\Http\Message\StreamInterface;
  */
 class TStream extends TResource implements StreamInterface
 {
+	/**
+	 * The most bytes one {@see read()} asks of the resource: 1 MiB.  PHP's `fread()`
+	 * allocates the length it is given before it reads, so a larger request is read in
+	 * pieces of this size.
+	 */
+	public const READ_CHUNK_SIZE = 1048576;
+
 	/** @var bool Whether the stream can be read from. */
 	private bool $_readable = false;
 
@@ -331,7 +338,9 @@ class TStream extends TResource implements StreamInterface
 	}
 
 	/**
-	 * Returns the size of the stream in bytes.
+	 * Returns the size of the stream in bytes.  A regular file, a memory stream, and a temp
+	 * stream have a size.  A pipe, a socket, and a device have none: their `fstat()` size
+	 * is 0 whatever they hold.
 	 * @return ?int The size in bytes, or null when indeterminable.
 	 * @see StreamInterface::getSize()
 	 */
@@ -346,11 +355,22 @@ class TStream extends TResource implements StreamInterface
 			return null;
 		}
 		$stat = fstat($resource);
-		if ($stat !== false && isset($stat[7])) {
-			$this->setSizeDirect($stat[7]);
-			return $stat[7];
+		if ($stat === false || !$this->isRegularFileMode($stat['mode'])) {
+			return null;
 		}
-		return null;
+		$this->setSizeDirect($stat['size']);
+		return $stat['size'];
+	}
+
+	/**
+	 * Indicates whether an `fstat()` mode is that of a regular file, the type whose `fstat()`
+	 * size is the byte length.
+	 * @param int $mode The `mode` of `fstat()`.
+	 * @return bool Whether the file type bits are `S_IFREG`.
+	 */
+	protected function isRegularFileMode(int $mode): bool
+	{
+		return ($mode & 0o170000) === 0o100000;
 	}
 
 	/**
@@ -562,7 +582,9 @@ class TStream extends TResource implements StreamInterface
 	}
 
 	/**
-	 * Reads up to $length bytes from the stream.
+	 * Reads up to $length bytes from the stream.  One call reads at most
+	 * {@see READ_CHUNK_SIZE} bytes, so a $length taken from untrusted data allocates no more;
+	 * PSR-7 lets a read return fewer bytes than asked.
 	 * @param int $length The maximum number of bytes to read.
 	 * @throws \RuntimeException When the stream is not readable or the read fails.
 	 * @return string The bytes read (may be shorter than $length, '' at EOF).
@@ -583,7 +605,7 @@ class TStream extends TResource implements StreamInterface
 		if ($length === 0) {
 			return '';
 		}
-		$data = fread($resource, $length);
+		$data = fread($resource, min($length, static::READ_CHUNK_SIZE));
 		if ($data === false) {
 			$this->onError('read');
 			throw new \RuntimeException('Unable to read from stream');
@@ -596,8 +618,9 @@ class TStream extends TResource implements StreamInterface
 	}
 
 	/**
-	 * Returns the remaining contents of the stream from the current position.
-	 * @throws \RuntimeException When the stream is unreadable or the read fails.
+	 * Returns the remaining contents of the stream from the current position.  A failed
+	 * read ends the contents.
+	 * @throws \RuntimeException When the stream is not readable or is detached.
 	 * @return string The remaining contents.
 	 * @see StreamInterface::getContents()
 	 */
@@ -610,12 +633,8 @@ class TStream extends TResource implements StreamInterface
 		if (!is_resource($resource)) {
 			throw new \RuntimeException('Cannot read from a detached stream');
 		}
-		$contents = stream_get_contents($resource);
-		if ($contents === false) {
-			$this->onError('getContents');
-			throw new \RuntimeException('Unable to read stream contents');
-		}
-		return $contents;
+		// Without an offset, stream_get_contents() returns '' for a failed read, never false.
+		return (string) stream_get_contents($resource);
 	}
 
 	// =========================================================================
@@ -661,7 +680,8 @@ class TStream extends TResource implements StreamInterface
 	 * @param string $name A registered filter name or a {@see TStreamFilter} subclass.
 	 * @param ?int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL; null uses the filter's default.
 	 * @param mixed $params Optional parameters passed to the filter.
-	 * @return mixed The {@see TStreamFilterHandle}, or false on failure.
+	 * @return mixed The {@see TStreamFilterHandle}, or false when the stream is detached or
+	 *   the filter is not attached ({@see TStreamFilter::attach()}).
 	 */
 	public function prependFilter(string $name, ?int $mode = null, mixed $params = null): mixed
 	{
@@ -670,9 +690,7 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		[$name, $mode] = $this->resolveFilter($name, $mode);
-		$filter = $params === null
-			? stream_filter_prepend($resource, $name, $mode)
-			: stream_filter_prepend($resource, $name, $mode, $params);
+		$filter = TStreamFilter::attach($resource, $name, $mode, $params, true);
 		if ($filter === false) {
 			return false;
 		}
@@ -691,7 +709,8 @@ class TStream extends TResource implements StreamInterface
 	 * @param string $name A registered filter name (e.g. 'zlib.inflate') or a {@see TStreamFilter} subclass.
 	 * @param ?int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL; null uses the filter's default.
 	 * @param mixed $params Optional parameters passed to the filter.
-	 * @return mixed The {@see TStreamFilterHandle}, or false on failure.
+	 * @return mixed The {@see TStreamFilterHandle}, or false when the stream is detached or
+	 *   the filter is not attached ({@see TStreamFilter::attach()}).
 	 */
 	public function appendFilter(string $name, ?int $mode = null, mixed $params = null): mixed
 	{
@@ -700,9 +719,7 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		[$name, $mode] = $this->resolveFilter($name, $mode);
-		$filter = $params === null
-			? stream_filter_append($resource, $name, $mode)
-			: stream_filter_append($resource, $name, $mode, $params);
+		$filter = TStreamFilter::attach($resource, $name, $mode, $params);
 		if ($filter === false) {
 			return false;
 		}
@@ -718,6 +735,8 @@ class TStream extends TResource implements StreamInterface
 	 * is the source of truth for removal, paired with {@see appendFilter()}/{@see prependFilter()};
 	 * {@see TStreamFilterHandle::remove()} routes here.  The filter is identified by
 	 * {@see TStreamFilterHandle}, by name (the first filter that bears it), or by raw resource.
+	 * PHP keeps a filter whose final flush fails attached; it stays tracked, its handle stays
+	 * active, and this returns false.
 	 * @param mixed $filter A {@see TStreamFilterHandle}, a filter name, or a raw filter resource.
 	 * @return bool Whether a live filter was detached.
 	 */
@@ -728,10 +747,13 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		$resource = $handle->getResource();
-		$removed = is_resource($resource) && stream_filter_remove($resource);
+		$live = is_resource($resource);
+		if ($live && !@stream_filter_remove($resource)) {
+			return false;
+		}
 		$handle->markRemoved();
 		$this->forgetFilter($handle);
-		return $removed;
+		return $live;
 	}
 
 	/**

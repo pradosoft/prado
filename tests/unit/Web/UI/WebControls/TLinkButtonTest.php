@@ -3,6 +3,7 @@
 namespace Prado\Test\Unit\Web\UI\WebControls;
 
 use PHPUnit\Framework\TestCase;
+use Prado\Collections\TMap;
 use Prado\Test\Unit\Harness\Traits\TWebControlRenderTrait;
 use Prado\Test\Unit\PradoUnit;
 use Prado\Web\UI\TClientScriptManager;
@@ -114,7 +115,7 @@ class TLinkButtonTest extends TestCase
 		[$button, $cs] = $this->createButton(new TPanel());
 		$button->getParent()->setEnabled(false);
 		$cs->expects($this->never())->method('registerPostBackControl');
-		$this->assertSame('<a id="go" disabled="disabled"></a>', $this->render($button));
+		$this->assertSame('<a id="go" role="link" aria-disabled="true"></a>', $this->render($button));
 	}
 
 	public function testDisabledRendersDisabledOnce()
@@ -122,15 +123,45 @@ class TLinkButtonTest extends TestCase
 		[$button, $cs] = $this->createButton();
 		$button->setEnabled(false);
 		$cs->expects($this->never())->method('registerPostBackControl');
-		$this->assertSame('<a id="go" disabled="disabled"></a>', $this->render($button));
+		$this->assertSame('<a id="go" role="link" aria-disabled="true"></a>', $this->render($button));
 	}
 
-	public function testWithoutClientScriptRendersNoHref()
+	public function testWithoutClientScriptRendersASubmitButton()
 	{
 		[$button, $cs] = $this->createButton();
 		$button->setEnableClientScript(false);
+		$button->setText('Go');
+		$button->setCssClass('link');
 		$cs->expects($this->never())->method('registerPostBackControl');
-		$this->assertStringNotContainsString('href=', $this->render($button));
+		$this->assertSame('<button id="go" class="link" type="submit" name="go">Go</button>', $this->render($button));
+	}
+
+	public function testWithoutClientScriptDisabledRendersAnInertAnchor()
+	{
+		[$button, $cs] = $this->createButton();
+		$button->setEnableClientScript(false);
+		$button->setEnabled(false);
+		$cs->expects($this->never())->method('registerPostBackControl');
+		$this->assertSame('<a id="go" role="link" aria-disabled="true"></a>', $this->render($button));
+	}
+
+	public function testThePostedSubmitButtonNameIsThePostBackTarget()
+	{
+		[$button] = $this->createButton();
+		$page = $button->getPage();
+		$postData = new TMap([$button->getUniqueID() => '']);
+		PradoUnit::setProp($page, '_postData', $postData);
+
+		PradoUnit::invoke($page, 'processPostData', $postData, true);
+		$this->assertSame($button->getUniqueID(), $postData[TPage::FIELD_POSTBACK_TARGET]);
+	}
+
+	public function testDisabledKeepsItsRole()
+	{
+		[$button] = $this->createButton();
+		$button->setEnabled(false);
+		$button->setRole('button');
+		$this->assertSame('<a id="go" role="button" aria-disabled="true"></a>', $this->render($button));
 	}
 
 	public function testRaisePostBackEventValidatesAndRaisesClickAndCommand()

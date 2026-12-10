@@ -406,6 +406,24 @@ class TCallbackPageStateTrackerTest extends TestCase
 		$this->assertContains('data-id', $names);
 	}
 
+	public function testUpdateAttributesRemovesANullAttribute()
+	{
+		$this->tracker->exposedUpdateAttributes(['data-id' => '42', 'aria-label' => null]);
+		$this->assertSame(['data-id'], array_column($this->client->getCollectedCalls('setAttribute'), 1));
+		$this->assertSame(['aria-label'], array_column($this->client->getCollectedCalls('removeAttribute'), 1));
+	}
+
+	public function testAnAttributeRemovedInACallbackIsRemovedOnTheClient()
+	{
+		$map = new \Prado\Collections\TMap(['title' => 't', 'data-x' => '1']);
+		$this->control->setViewState('Attributes', $map);
+		$this->tracker->trackChanges();
+		$map->remove('data-x');
+		$this->tracker->respondToChanges();
+		$this->assertSame(0, $this->client->getCollectedCallCount('setAttribute'));
+		$this->assertSame(['data-x'], array_column($this->client->getCollectedCalls('removeAttribute'), 1));
+	}
+
 	public function testUpdateAttributesEmptyMapCallsNothing()
 	{
 		$this->tracker->exposedUpdateAttributes([]);
@@ -480,5 +498,121 @@ class TCallbackPageStateTrackerTest extends TestCase
 		$this->control->setViewState('KeyShortcuts', 'Alt+B');
 		$this->tracker->respondToChanges();
 		$this->assertSame(0, $this->client->getCollectedCallCount());
+	}
+
+	public static function linkProvider(): array
+	{
+		return [[\Prado\Web\UI\WebControls\THyperLink::class], [\Prado\Web\UI\WebControls\TLinkButton::class]];
+	}
+
+	/**
+	 * @dataProvider linkProvider
+	 */
+	public function testEnabledOfALinkTogglesAriaDisabled(string $class)
+	{
+		$link = new $class();
+		$tracker = new TCallbackPageStateTrackerTestable($link, $this->client);
+		$link->setEnabled(true);
+		$tracker->trackChanges();
+		$link->setEnabled(false);
+		$tracker->respondToChanges();
+		$sets = $this->client->getCollectedCalls('setAttribute');
+		$this->assertSame([['aria-disabled', 'true'], ['role', 'link']], array_map(fn ($call) => [$call[1], $call[2]], $sets));
+
+		$link->setRole('button');
+		$tracker->trackChanges();
+		$link->setEnabled(true);
+		$tracker->respondToChanges();
+		$removes = $this->client->getCollectedCalls('removeAttribute');
+		$this->assertSame(['aria-disabled'], array_map(fn ($call) => $call[1], $removes), 'an own role stays');
+	}
+
+	/**
+	 * A link without its own role gains and loses `role="link"` with `aria-disabled`;
+	 * a link with its own role keeps it in both directions.
+	 * @dataProvider linkProvider
+	 */
+	public function testEnabledOfALinkTogglesTheRoleOnlyWithoutItsOwn(string $class)
+	{
+		$link = new $class();
+		$tracker = new TCallbackPageStateTrackerTestable($link, $this->client);
+		$link->setEnabled(false);
+		$tracker->trackChanges();
+		$link->setEnabled(true);
+		$tracker->respondToChanges();
+		$this->assertSame(['aria-disabled', 'role'], array_column($this->client->getCollectedCalls('removeAttribute'), 1));
+
+		$link->setRole('button');
+		$tracker->trackChanges();
+		$link->setEnabled(false);
+		$tracker->respondToChanges();
+		$this->assertSame([['aria-disabled', 'true']], array_map(fn ($call) => [$call[1], $call[2]], $this->client->getCollectedCalls('setAttribute')));
+	}
+
+	public function testUpdateStyleWithoutAStyleArraySetsOnlyTheClass()
+	{
+		$this->tracker->exposedUpdateStyle(['CssClass' => 'c', 'Style' => null]);
+		$this->tracker->exposedUpdateStyle(['CssClass' => null, 'Style' => null]);
+		$this->assertSame(1, $this->client->getCollectedCallCount('setAttribute'));
+		$this->assertSame(0, $this->client->getCollectedCallCount('setStyle'));
+	}
+
+	public function testUpdateOptionalAttributeRemovesAnEmptyValue()
+	{
+		$this->tracker->exposedUpdateOptionalAttribute('part', '');
+		$this->assertSame([['ctrl1', 'part']], array_map(fn ($call) => [$call[0]->getClientID(), $call[1]], $this->client->getCollectedCalls('removeAttribute')));
+	}
+
+	public function testTrackChangesClonesAnObjectState()
+	{
+		$map = new \Prado\Collections\TMap(['a' => 1]);
+		$this->control->setViewState('Attributes', $map);
+		$this->tracker->trackChanges();
+		$map->add('b', 2);
+		$changes = $this->tracker->exposedGetChanges();
+		$this->assertCount(1, $changes);
+		$this->assertSame([['b' => 2]], $changes[0][1]);
+	}
+
+	public function testRespondToChangesWithoutChangesCallsNothing()
+	{
+		$this->tracker->trackChanges();
+		$this->tracker->respondToChanges();
+		$this->assertSame(0, $this->client->getCollectedCallCount());
+	}
+
+	public static function keyShortcutAttributeProvider(): array
+	{
+		return [
+			'one set' => [['aria-keyshortcuts' => 'Alt+B'], 1, 0],
+			'one removed' => [['data-prado-keyshortcuts-reserved' => null], 0, 1],
+		];
+	}
+
+	/**
+	 * @dataProvider keyShortcutAttributeProvider
+	 */
+	public function testKeyShortcutsSendEachAttributeOnce(array $attributes, int $sets, int $removes)
+	{
+		$control = new FakeKeyShortcutControl();
+		$tracker = new TCallbackPageStateTrackerTestable($control, $this->client);
+		$tracker->trackChanges();
+		$control->setViewState('KeyShortcuts', 'Alt+B');
+		$control->keyShortcutsAttributes = $attributes;
+		$tracker->respondToChanges();
+		$tracker->respondToChanges();
+		$this->assertSame($sets, $this->client->getCollectedCallCount('setAttribute'));
+		$this->assertSame($removes, $this->client->getCollectedCallCount('removeAttribute'));
+		$this->assertSame(['keyshortcuts'], $control->pradoScripts);
+	}
+
+	public function testItemRefChangeSetsTheAttribute()
+	{
+		$this->tracker->trackChanges();
+		$this->control->setViewState('ItemRef', 'a b');
+		$this->tracker->respondToChanges();
+		$calls = $this->client->getCollectedCalls('setAttribute');
+		$this->assertCount(1, $calls);
+		$this->assertSame(['itemref', 'a b'], [$calls[0][1], $calls[0][2]]);
 	}
 }

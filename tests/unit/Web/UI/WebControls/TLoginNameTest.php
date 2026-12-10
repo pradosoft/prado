@@ -190,6 +190,17 @@ class TLoginNameTest extends TestCase
 		$this->assertSame('<span>plain</span>', $this->render($control));
 	}
 
+	public function testDisplayGuestOnPlainGuestUsesGetName()
+	{
+		Prado::getApplication()->setUser(new class () extends TLoginNamePlainUser {
+			public function getIsGuest() { return true; }
+		});
+		$control = new TLoginName();
+		$control->setDisplayGuest(true);
+		$control->setNameProperty('DisplayName');
+		$this->assertSame('<span>plain</span>', $this->render($control));
+	}
+
 	public function testAttributesRender()
 	{
 		$this->signIn('joe');
@@ -197,5 +208,23 @@ class TLoginNameTest extends TestCase
 		$control->setID('who');
 		$control->setCssClass('user');
 		$this->assertSame('<span id="who" class="user">joe</span>', $this->render($control));
+	}
+
+	public function testGuestShownWhenDisplayGuest()
+	{
+		$user = $this->signIn('Visitor', true, TLoginNameTestUser::class);
+		$control = new TLoginName();
+		$control->setDisplayGuest(true);
+		$this->assertSame($user->getName(), $this->renderContents($control));
+		$this->assertNotSame('', $this->renderContents($control));
+	}
+
+	public function testGuestShownThroughANameProperty()
+	{
+		$user = $this->signIn('Visitor', true, TLoginNameTestUser::class);
+		$control = new TLoginName();
+		$control->setDisplayGuest(true);
+		$control->setNameProperty('IsGuest');
+		$this->assertSame('true', $this->renderContents($control));
 	}
 }

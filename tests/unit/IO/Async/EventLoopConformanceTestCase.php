@@ -344,6 +344,12 @@ abstract class EventLoopConformanceTestCase extends \PHPUnit\Framework\TestCase
 		$this->loop->enable('no-such-callback');
 	}
 
+	public function testDisableOfAnUnknownIdentifierThrows(): void
+	{
+		$this->expectException(TInvalidDataValueException::class);
+		$this->loop->disable('no-such-callback');
+	}
+
 	// =========================================================================
 	// Streams
 	// =========================================================================

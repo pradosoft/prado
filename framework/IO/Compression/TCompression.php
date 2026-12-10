@@ -121,15 +121,18 @@ class TCompression
 	}
 
 	/**
-	 * Decompresses data produced under the named content-coding.
+	 * Decompresses data produced under the named content-coding.  Pass $maxLength for data
+	 * from an untrusted source, such as a request body.
 	 * @param string $data The compressed bytes.
 	 * @param string $method The content-coding token the data was compressed with.
-	 * @throws TIOException When the coding is unknown, its codec is unavailable, or the data is corrupt.
+	 * @param int $maxLength The largest decompressed length in bytes, or 0 or less for no limit.
+	 * @throws TIOException When the coding is unknown, its codec is unavailable, the data is
+	 *   corrupt, or it decompresses to more than $maxLength bytes.
 	 * @return string The decompressed bytes.
 	 */
-	public static function decompress(string $data, string $method): string
+	public static function decompress(string $data, string $method, int $maxLength = 0): string
 	{
-		return self::resolve($method)::decompress($data);
+		return self::resolve($method)::decompress($data, $maxLength);
 	}
 
 	/**
@@ -142,7 +145,8 @@ class TCompression
 	{
 		$method ??= self::getBestMethod();
 		if ($method === null) {
-			throw new TIOException('compression_none_available');
+			// No zlib, brotli, or zstd extension is loaded; a test run always loads zlib.
+			throw new TIOException('compression_none_available'); // @codeCoverageIgnore
 		}
 		$codec = self::getCodec($method);
 		if ($codec === null || !$codec::isAvailable()) {

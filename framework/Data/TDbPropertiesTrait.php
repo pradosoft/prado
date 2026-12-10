@@ -17,6 +17,7 @@ use Prado\Data\DataGateway\TTableGateway;
 use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Prado;
+use Prado\TPropertyValue;
 
 /**
  * TDbPropertiesTrait trait
@@ -31,6 +32,10 @@ use Prado\Prado;
  * - getConnectionInvalidExceptionKey() to customize the exception message when ConnectionID is invalid
  * - getConnectionRequiredExceptionKey() to customize the exception message when no connection is configured
  *
+ * The SQLite database in the runtime path uses the {@see setSqliteJournalMode SqliteJournalMode}
+ * journal, WAL by default since 4.4.0.  A connection given by ConnectionID keeps its own
+ * {@see TDbConnection::setSqliteJournalMode() SqliteJournalMode}.
+ *
  * There is a {@see getTableGateway()} method to access a database connection via {@see TTableGateway}.
  * This provides an abstraction to the databases.
  *
@@ -43,6 +48,12 @@ trait TDbPropertiesTrait
 	 * @var string the ID of TDataSourceConfig module
 	 */
 	private $_connID = '';
+
+	/**
+	 * @var string the {@see TDbSqliteJournalMode} of the SQLite database in the runtime path
+	 * @since 4.4.0
+	 */
+	private $_sqliteJournalMode = TDbSqliteJournalMode::Wal;
 
 	/**
 	 * @var ?IDataConnection the DB connection instance
@@ -92,6 +103,29 @@ trait TDbPropertiesTrait
 	public function setConnectionID($value)
 	{
 		$this->_connID = $value;
+	}
+
+	/**
+	 * @return string the journal mode of the SQLite database in the runtime path, a {@see TDbSqliteJournalMode}
+	 *   name, or empty to keep the mode of the database file.  Defaults to `Wal`.
+	 * @since 4.4.0
+	 */
+	public function getSqliteJournalMode(): string
+	{
+		return $this->_sqliteJournalMode;
+	}
+
+	/**
+	 * Sets the journal mode of the SQLite database in the runtime path, which the class creates when
+	 * {@see setConnectionID ConnectionID} is empty ({@see TDbConnection::setSqliteJournalMode()}).
+	 * It takes effect when the connection is created.
+	 * @param ?string $value a {@see TDbSqliteJournalMode} name in any case; null or empty keeps the mode of the database file.
+	 * @throws TInvalidDataValueException if the value is not a journal mode.
+	 * @since 4.4.0
+	 */
+	public function setSqliteJournalMode($value): void
+	{
+		$this->_sqliteJournalMode = ($value === null || $value === '') ? '' : TPropertyValue::ensureEnum($value, TDbSqliteJournalMode::class);
 	}
 
 	/**
@@ -202,6 +236,7 @@ trait TDbPropertiesTrait
 				$db = new TDbConnection();
 				$dbFile = $runtimePath . DIRECTORY_SEPARATOR . $sqliteFile;
 				$db->setConnectionString('sqlite:' . $dbFile);
+				$db->setSqliteJournalMode($this->getSqliteJournalMode());
 				return $db;
 			} else {
 				throw new TConfigurationException(

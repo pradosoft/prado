@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Stream;
 
+use Prado\IO\Stream\TPumpStream;
 use Prado\IO\TStream;
 use Psr\Http\Message\StreamInterface;
 use Prado\Test\Unit\Harness\IO\Stream\TTestStreamDecorator;
@@ -117,5 +118,14 @@ class TStreamDecoratorTest extends \PHPUnit\Framework\TestCase
 		$d = new TTestStreamDecorator();
 		$this->expectException(\Error::class);
 		$d->read(1);
+	}
+
+	public function testToStringOfANonSeekableInnerReadsTheRemainder()
+	{
+		$parts = ['hello ', 'world'];
+		$d = new TTestStreamDecorator(new TPumpStream(function () use (&$parts) {
+			return array_shift($parts) ?? '';
+		}), null);
+		self::assertSame('hello world', (string) $d, 'A non-seekable stream is read from its position without a rewind.');
 	}
 }

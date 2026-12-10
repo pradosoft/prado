@@ -108,11 +108,12 @@ class TActivePager extends TPager implements IActiveControl, ICallbackEventHandl
 	}
 
 	/**
-	 * Creates a pager button.
-	 * Override parent implementation to create, depending on the button type, a TActiveLinkButton,
-	 * a TActiveButton or a TActiveImageButton may be created.
+	 * Creates a pager button: a TActiveLinkButton, a TActiveButton, or a TActiveImageButton
+	 * by button type. As in {@see TPager}, a disabled link button is a TLabel, a disabled
+	 * push or image button renders disabled, and an image button shows the page image URL
+	 * of its command.
 	 *
-	 * @param string $buttonType button type, either LinkButton or PushButton
+	 * @param string $buttonType button type: LinkButton, PushButton, or ImageButton
 	 * @param bool $enabled whether the button should be enabled
 	 * @param string $text caption of the button
 	 * @param string $commandName CommandName corresponding to the OnCommand event of the button
@@ -131,23 +132,16 @@ class TActivePager extends TPager implements IActiveControl, ICallbackEventHandl
 				$button->setCssClass($this->getButtonCssClass());
 				return $button;
 			}
-		} elseif ($buttonType === TPagerButtonType::ImageButton) {
-			$button = new TActiveImageButton();
-			$button->setImageUrl($this->getPageImageUrl($text, $commandName));
-			if ($enabled) {
-				$button->setVisible(true);
-			} else {
-				$button->setVisible(false);
-			}
 		} else {
-			$button = new TActiveButton();
+			if ($buttonType === TPagerButtonType::ImageButton) {
+				$button = new TActiveImageButton();
+				$button->setImageUrl($this->getPageImageUrl($text, $commandName));
+			} else {
+				$button = new TActiveButton();
+			}
 			if (!$enabled) {
 				$button->setEnabled(false);
 			}
-		}
-
-		if ($buttonType === TPagerButtonType::ImageButton) {
-			$button->setImageUrl($text);
 		}
 
 		$button->setText($text);
@@ -190,14 +184,18 @@ class TActivePager extends TPager implements IActiveControl, ICallbackEventHandl
 
 	public function render($writer)
 	{
-		if ($this->getHasPreRendered()) {
-			$this->setDisplay(($this->getPageCount() == 1) ? TDisplayStyle::None : TDisplayStyle::Dynamic);
-			TWebControl::render($writer);
-			if ($this->getActiveControl()->canUpdateClientSide()) {
-				$this->getActiveControl()->replaceClientContent($this, $writer);
-			}
-		} else {
+		$active = $this->getActiveControl();
+		if ($active->getDefersRender()) {
 			$this->getPage()->getAdapter()->registerControlToRender($this, $writer);
+			return;
+		}
+		$this->setDisplay(($this->getPageCount() == 1) ? TDisplayStyle::None : TDisplayStyle::Dynamic);
+		if ($active->canUpdateClientSide()) {
+			$active->disableInnerUpdates();
+			TWebControl::render($writer);
+			$active->replaceClientContent($this, $writer);
+		} else {
+			TWebControl::render($writer);
 		}
 	}
 }

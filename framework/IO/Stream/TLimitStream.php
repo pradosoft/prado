@@ -26,6 +26,19 @@ use Psr\Http\Message\StreamInterface;
  * echo (string) $body;                        // "<payload>"
  * ```
  *
+ * The constructor places the inner stream at the window start:
+ *
+ * | Inner stream | Positioning |
+ * |---|---|
+ * | already at the offset | none |
+ * | seekable | seeks to the offset |
+ * | not seekable, before the offset | reads and discards up to the offset |
+ * | not seekable, past the offset | throws `\RuntimeException` |
+ *
+ * The offset is absolute in the inner stream, so a window at offset 0 over a seekable
+ * stream that has been read starts at byte 0.  A window from the current position passes
+ * the inner stream's `tell()` as the offset.
+ *
  * The decorator caps reads to the remaining window and reports {@see eof()} at the
  * limit.  Reads and writes pass through to the inner stream.  {@see getReportInnerSize()}
  * flips {@see getSize()} between the window length (default) and the inner stream's full
@@ -40,20 +53,29 @@ class TLimitStream extends TStreamDecorator
 	/** @var int The byte offset of the window start within the inner stream. */
 	private int $_offset;
 
-	/** @var int The window length in bytes, or -1 for the remainder of the inner stream. */
-	private int $_limit;
+	/** @var ?int The window length in bytes, or null for the remainder of the inner stream. */
+	private ?int $_limit;
 
 	/** @var bool Whether {@see getSize()} reports the inner stream's full size instead of the window length. Default false. */
 	private bool $_reportInnerSize = false;
 
 	/**
 	 * @param StreamInterface $stream The inner stream to window.
-	 * @param int $limit The window length in bytes, or -1 for the remainder. Default -1.
-	 * @param int $offset The byte offset of the window start. Default 0.
+	 * @param ?int $limit The window length in bytes, or null for the remainder. Default null.
+	 * @param int $offset The absolute byte offset of the window start in the inner stream. Default 0.
 	 * @param bool $reportInnerSize Whether {@see getSize()} reports the inner stream's full size. Default false.
+	 * @throws \InvalidArgumentException When the limit or the offset is negative.
+	 * @throws \RuntimeException When the inner stream cannot report its position, or is not
+	 *   seekable and stands past the offset.
 	 */
-	public function __construct(StreamInterface $stream, int $limit = -1, int $offset = 0, bool $reportInnerSize = false)
+	public function __construct(StreamInterface $stream, ?int $limit = null, int $offset = 0, bool $reportInnerSize = false)
 	{
+		if ($limit !== null && $limit < 0) {
+			throw new \InvalidArgumentException('TLimitStream limit cannot be negative');
+		}
+		if ($offset < 0) {
+			throw new \InvalidArgumentException('TLimitStream offset cannot be negative');
+		}
 		parent::__construct($stream);
 		$this->setLimitDirect($limit);
 		$this->setOffsetDirect($offset);
@@ -85,18 +107,18 @@ class TLimitStream extends TStreamDecorator
 
 	/**
 	 * Returns the raw window length.
-	 * @return int The raw window length.
+	 * @return ?int The raw window length, or null for the remainder of the inner stream.
 	 */
-	protected function getLimitDirect(): int
+	protected function getLimitDirect(): ?int
 	{
 		return $this->_limit;
 	}
 
 	/**
 	 * Sets the raw window length.
-	 * @param int $value The raw window length.
+	 * @param ?int $value The raw window length, or null for the remainder of the inner stream.
 	 */
-	protected function setLimitDirect(int $value): void
+	protected function setLimitDirect(?int $value): void
 	{
 		$this->_limit = $value;
 	}
@@ -144,24 +166,35 @@ class TLimitStream extends TStreamDecorator
 	 */
 	public function getSize(): ?int
 	{
+		if ($this->getReportInnerSizeDirect()) {
+			return $this->getStream()->getSize();
+		}
+		return $this->getWindowSize();
+	}
+
+	/**
+	 * Returns the window length capped by the inner stream size, whatever
+	 * {@see getReportInnerSize()} says.
+	 * @return ?int The window length in bytes, or null when the inner size is unknown.
+	 */
+	protected function getWindowSize(): ?int
+	{
 		$size = $this->getStream()->getSize();
 		if ($size === null) {
 			return null;
 		}
-		if ($this->getReportInnerSizeDirect()) {
-			return $size;
-		}
 		$available = max(0, $size - $this->getOffsetDirect());
-		return $this->getLimitDirect() === -1 ? $available : min($this->getLimitDirect(), $available);
+		return $this->getLimitDirect() === null ? $available : min($this->getLimitDirect(), $available);
 	}
 
 	/**
-	 * Returns the position relative to the window start.
+	 * Returns the position relative to the window start.  A window over a non-seekable
+	 * stream that ended before the window start is empty and stands at 0.
 	 * @return int The position in bytes.
 	 */
 	public function tell(): int
 	{
-		return $this->getStream()->tell() - $this->getOffsetDirect();
+		return max(0, $this->getStream()->tell() - $this->getOffsetDirect());
 	}
 
 	/**
@@ -170,34 +203,53 @@ class TLimitStream extends TStreamDecorator
 	 */
 	public function eof(): bool
 	{
-		if ($this->getLimitDirect() !== -1 && $this->tell() >= $this->getLimitDirect()) {
+		if ($this->getLimitDirect() !== null && $this->tell() >= $this->getLimitDirect()) {
 			return true;
 		}
 		return $this->getStream()->eof();
 	}
 
 	/**
-	 * Seeks within the window. SEEK_END is unsupported.
+	 * Seeks within the window.  SEEK_END is relative to the end of the window
+	 * ({@see getWindowSize()}), whatever {@see getReportInnerSize()} says.
 	 * @param int $offset The offset relative to the window.
-	 * @param int $whence SEEK_SET or SEEK_CUR.
-	 * @throws \RuntimeException When the whence is unknown, SEEK_END is used, or the target is
-	 *   before the window start.
+	 * @param int $whence SEEK_SET, SEEK_CUR, or SEEK_END.
+	 * @throws \RuntimeException When the whence is unknown, SEEK_END is used on a window of
+	 *   unknown size, or the target is before the window start or past the largest offset of
+	 *   the inner stream.
 	 */
 	public function seek(int $offset, int $whence = SEEK_SET): void
 	{
 		if ($whence === SEEK_END) {
-			throw new \RuntimeException('TLimitStream does not support seeking from the end');
-		}
-		if ($whence !== SEEK_SET && $whence !== SEEK_CUR) {
+			$size = $this->getWindowSize();
+			if ($size === null) {
+				throw new \RuntimeException('TLimitStream cannot seek from the end of a window of unknown size');
+			}
+			$offset = $this->addOffset($offset, $size);
+		} elseif ($whence === SEEK_CUR) {
+			$offset = $this->addOffset($offset, $this->tell());
+		} elseif ($whence !== SEEK_SET) {
 			throw new \RuntimeException('TLimitStream cannot seek with unknown whence ' . $whence);
-		}
-		if ($whence === SEEK_CUR) {
-			$offset += $this->tell();
 		}
 		if ($offset < 0) {
 			throw new \RuntimeException('TLimitStream cannot seek before the window start');
 		}
-		$this->getStream()->seek($this->getOffsetDirect() + $offset, SEEK_SET);
+		$this->getStream()->seek($this->addOffset($this->getOffsetDirect(), $offset), SEEK_SET);
+	}
+
+	/**
+	 * Returns $a + $b, or throws when the sum is past `PHP_INT_MAX`; $b is not negative.
+	 * @param int $a An offset.
+	 * @param int $b A non-negative distance.
+	 * @throws \RuntimeException When the sum is past the largest offset of the inner stream.
+	 * @return int The sum.
+	 */
+	private function addOffset(int $a, int $b): int
+	{
+		if ($a > PHP_INT_MAX - $b) {
+			throw new \RuntimeException('TLimitStream cannot seek past the largest offset of its inner stream');
+		}
+		return $a + $b;
 	}
 
 	/**
@@ -207,7 +259,7 @@ class TLimitStream extends TStreamDecorator
 	 */
 	public function read(int $length): string
 	{
-		if ($this->getLimitDirect() === -1) {
+		if ($this->getLimitDirect() === null) {
 			return $this->getStream()->read($length);
 		}
 		$remaining = $this->getLimitDirect() - $this->tell();
@@ -218,21 +270,27 @@ class TLimitStream extends TStreamDecorator
 	}
 
 	/**
-	 * Positions the inner stream at the window start, seeking when possible and
-	 * discarding bytes otherwise.
+	 * Positions the inner stream at the window start.  A seekable stream seeks there; a
+	 * non-seekable stream discards the bytes between its position and the offset.
+	 * @throws \RuntimeException When a non-seekable inner stream stands past the offset.
 	 */
 	private function positionToOffset(): void
 	{
-		if ($this->getOffsetDirect() <= 0) {
+		$stream = $this->getStream();
+		$offset = $this->getOffsetDirect();
+		$current = $stream->tell();
+		if ($current === $offset) {
 			return;
 		}
-		if ($this->getStream()->isSeekable()) {
-			$this->getStream()->seek($this->getOffsetDirect(), SEEK_SET);
+		if ($stream->isSeekable()) {
+			$stream->seek($offset, SEEK_SET);
 			return;
 		}
-		$current = 0;
-		while ($current < $this->getOffsetDirect() && !$this->getStream()->eof()) {
-			$chunk = $this->getStream()->read($this->getOffsetDirect() - $current);
+		if ($current > $offset) {
+			throw new \RuntimeException('TLimitStream cannot move a non-seekable stream back to offset ' . $offset);
+		}
+		while ($current < $offset && !$stream->eof()) {
+			$chunk = $stream->read(min(static::CHUNK_SIZE, $offset - $current));
 			if ($chunk === '') {
 				break;
 			}

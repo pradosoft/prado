@@ -104,17 +104,22 @@ abstract class TBaseSpaceStream extends TStreamDecorator
 
 	/**
 	 * Normalizes [offset, length] pairs into sorted, non-overlapping [start, end) ranges,
-	 * merging any that overlap or touch.
+	 * merging any that overlap or touch.  An offset or length may be an integer or a
+	 * string of decimal digits.
 	 * @param array<int, array{0: int, 1: int}> $spaces The reserved spaces as [offset, length] pairs.
-	 * @throws TInvalidDataValueException When an offset is negative or a length is not positive.
+	 * @throws TInvalidDataValueException When a space is not a pair of integers, an offset is
+	 *   negative, a length is not positive, or the space ends past `PHP_INT_MAX`.
 	 * @return array<int, array{0: int, 1: int}> The normalized [start, end) ranges.
 	 */
 	protected function normalizeSpaces(array $spaces): array
 	{
 		$ranges = [];
-		foreach ($spaces as [$offset, $length]) {
-			if ($offset < 0 || $length <= 0) {
-				throw new TInvalidDataValueException('reservedspace_invalid', $offset, $length);
+		foreach ($spaces as $space) {
+			$pair = is_array($space) && count($space) === 2 ? array_values($space) : [null, null];
+			$offset = $this->toSpaceInteger($pair[0]);
+			$length = $this->toSpaceInteger($pair[1]);
+			if ($offset === null || $length === null || $offset < 0 || $length <= 0 || $length > PHP_INT_MAX - $offset) {
+				throw new TInvalidDataValueException('reservedspace_invalid', json_encode($space), json_encode($pair[0]), json_encode($pair[1]));
 			}
 			$ranges[] = [$offset, $offset + $length];
 		}
@@ -282,8 +287,25 @@ abstract class TBaseSpaceStream extends TStreamDecorator
 	}
 
 	/**
+	 * Returns $value as an integer when it is one or a string of decimal digits, or null.
+	 * @param mixed $value An offset or length as given.
+	 * @return ?int The integer, or null when $value is not one.
+	 */
+	private function toSpaceInteger(mixed $value): ?int
+	{
+		if (is_int($value)) {
+			return $value;
+		}
+		if (is_string($value) && preg_match('/^-?\d+$/D', $value) === 1 && filter_var($value, FILTER_VALIDATE_INT) !== false) {
+			return (int) $value;
+		}
+		return null;
+	}
+
+	/**
 	 * Maps a logical (free-space) offset to a physical offset in the inner stream.
 	 * @param int $logical The logical offset.
+	 * @throws \RuntimeException When the physical offset is past `PHP_INT_MAX`.
 	 * @return int The physical offset.
 	 */
 	protected function logicalToPhysical(int $logical): int
@@ -291,6 +313,9 @@ abstract class TBaseSpaceStream extends TStreamDecorator
 		$physical = $logical;
 		foreach ($this->getSpacesDirect() as [$start, $end]) {
 			if ($start <= $physical) {
+				if ($end - $start > PHP_INT_MAX - $physical) {
+					throw new \RuntimeException('The offset is past the largest offset of the inner stream');
+				}
 				$physical += $end - $start;
 			} else {
 				break;

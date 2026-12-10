@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\IO\Stream;
 
+use Prado\Exceptions\TIOException;
 use Prado\IO\Stream\IStreamDecoratorPooling;
 use Prado\IO\Stream\TDeflateStream;
 use Prado\IO\Stream\TInflateStream;
@@ -160,6 +161,17 @@ class TDeflateStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('', gzdecode($out));
 	}
 
+	public function testAnInvalidEncodingThrowsInitFailed()
+	{
+		$d = new TDeflateStream(TStream::fromMemory(), 99);
+		try {
+			$d->write('data');
+			self::fail('An encoding outside ZLIB_ENCODING_* cannot create a context.');
+		} catch (TIOException $e) {
+			self::assertSame('deflatestream_init_failed', $e->getErrorCode());
+		}
+	}
+
 	public function testWriteAfterCloseThrows()
 	{
 		$s = new TDeflateStream(TStream::fromString(''));
@@ -206,5 +218,40 @@ class TDeflateStreamTest extends \PHPUnit\Framework\TestCase
 		$s->setSyncFlush(true);
 		$s->recycle(TStream::fromString(''));
 		self::assertTrue($s->getSyncFlush(), 'recycle() keeps the configured SyncFlush mode.');
+	}
+
+	public function testSeekThrows()
+	{
+		$s = new TDeflateStream(TStream::fromMemory());
+		$this->expectException(\RuntimeException::class);
+		$s->seek(0);
+	}
+
+	public function testRecycleWithoutAStreamKeepsTheInnerStream()
+	{
+		$inner = TStream::fromMemory();
+		$s = new TDeflateStream($inner);
+		$s->write('first');
+		self::assertSame($s, $s->recycle());
+		self::assertSame($inner, $s->getStream());
+		self::assertSame(6, $s->write('second'), 'The recycled stream accepts a new input.');
+		$s->close();
+	}
+
+	public function testOutputArrivesBeforeCloseOnlyWhenThereIsSome()
+	{
+		$inner = TStream::fromMemory();
+		$s = (new TDeflateStream($inner))->setSyncFlush(true);
+		$s->write('a');
+		$size = $inner->getSize();
+		self::assertGreaterThan(0, $size, 'A sync-flushed write emits output.');
+		self::assertSame(0, $s->write(''), 'An empty sync-flushed write after a flush has no output.');
+		self::assertSame($size, $inner->getSize());
+
+		$buffered = TStream::fromMemory();
+		$s = new TDeflateStream($buffered);
+		$s->write(random_bytes(256 * 1024));
+		self::assertGreaterThan(0, $buffered->getSize(), 'A buffered write that fills the deflate window emits output before close.');
+		$s->close();
 	}
 }

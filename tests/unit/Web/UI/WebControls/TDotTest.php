@@ -154,6 +154,12 @@ class TDotTest extends \PHPUnit\Framework\TestCase
 		$this->obj->setColor('#998877');
 		self::assertEquals('#998877', $this->obj->getColor());
 
+		// A '-' prefix on a value without a preset computes the same color.
+		$main = $this->obj->getMainColor();
+		$this->obj->setColor('-#998877');
+		self::assertEquals('#998877', $this->obj->getColor());
+		self::assertEquals($main, $this->obj->getMainColor());
+
 		// The published file name prefers the color name when set.
 		$this->obj->setColor('DeepSkyBlue');
 		self::assertEquals(1, preg_match('/tdot\-deepskyblue\-/i', $this->obj->getAssetFilePath()));
@@ -162,6 +168,13 @@ class TDotTest extends \PHPUnit\Framework\TestCase
 		try {
 			$this->obj->setColor('NotAColor');
 			self::fail('Expected TInvalidDataValueException for an unsupported color');
+		} catch (TInvalidDataValueException $e) {
+		}
+
+		// An empty color throws.
+		try {
+			$this->obj->setColor('  ');
+			self::fail('Expected TInvalidDataValueException for an empty color');
 		} catch (TInvalidDataValueException $e) {
 		}
 	}
@@ -205,6 +218,61 @@ class TDotTest extends \PHPUnit\Framework\TestCase
 		self::assertEquals('#007000', $this->obj->getMainColor());
 		$this->obj->setColor('-Green');
 		self::assertNotEquals('#007000', $this->obj->getMainColor());
+	}
+
+	public function testColorComputedForGrayAndBlueVioletHues()
+	{
+		// A gray has no hue or saturation; its depth shifts only the lightness.
+		$this->obj->setColor('#808080');
+		self::assertEquals('#666666', $this->obj->getMainColor());
+		self::assertEquals('#9B9B9B', $this->obj->getHighlightColor());
+
+		// A hue past two thirds wraps the red channel's hue offset past 1.
+		$this->obj->setColor('#8000FF');
+		self::assertEquals('#6B00DC', $this->obj->getMainColor());
+		self::assertEquals('#9524FF', $this->obj->getHighlightColor());
+	}
+
+	public static function shadedColorProvider(): array
+	{
+		// Each dominant channel, light and dark, and a red whose blue exceeds its green.
+		return [
+			'red over blue' => ['#FF0080', '#DC006B', '#FF2495'],
+			'light green' => ['#80FF80', '#67E367', '#99FF99'],
+			'light blue' => ['#8080FF', '#6767E3', '#9999FF'],
+			'dark red' => ['#800000', '#670000', '#9A1D1D'],
+			'dark green' => ['#008000', '#006700', '#1D9A1D'],
+			'dark blue' => ['#000080', '#000067', '#1D1D9A'],
+		];
+	}
+
+	/**
+	 * @dataProvider shadedColorProvider
+	 */
+	public function testColorComputedForEachDominantChannel(string $color, string $main, string $highlight)
+	{
+		$this->obj->setColor($color);
+		self::assertEquals($main, $this->obj->getMainColor());
+		self::assertEquals($highlight, $this->obj->getHighlightColor());
+	}
+
+	public function testFlatWithoutColorUsesMainAndHighlight()
+	{
+		$this->obj->setFlat(true);
+		$this->obj->setMainColor('#112233');
+		$this->obj->setHighlightColor('#445566');
+		self::assertNull($this->obj->getColor());
+		$svg = $this->decodeEmbed();
+		self::assertStringContainsString("fill='#112233'", $svg);
+		self::assertStringContainsString("stroke='#445566'", $svg);
+		self::assertStringContainsString('/tdot-112233-445566-5pct.svg', $this->obj->getAssetFilePath());
+	}
+
+	public function testGetImageUrlWithoutAnApplicationEmbeds()
+	{
+		$dot = new TDotTestNoApplication();
+		$dot->setPublishStyle('Publish');
+		self::assertStringStartsWith('data:image/svg+xml;base64,', $dot->getImageUrl());
 	}
 
 	public function testColorCascade()
@@ -273,6 +341,8 @@ class TDotTest extends \PHPUnit\Framework\TestCase
 		// A null style follows the sign of the change: negative is top-exaggerated, positive bottom.
 		self::assertEquals(0, $nudge->invoke($this->obj, 0, -10, null));    // darken at the floor stays 0
 		self::assertEquals(20, $nudge->invoke($this->obj, 0, 10, null));    // lighten at the floor doubles
+		self::assertEquals(235, $nudge->invoke($this->obj, 255, -10, null)); // darken at the ceiling doubles
+		self::assertEquals(255, $nudge->invoke($this->obj, 255, 10, null));  // lighten at the ceiling stays 255
 
 		// true (top-exaggerated) makes no change at the channel floor.
 		self::assertEquals(0, $nudge->invoke($this->obj, 0, -10, true));
@@ -813,5 +883,16 @@ class TDotTest extends \PHPUnit\Framework\TestCase
 		$publishedUrl = $this->obj->getImageUrl();
 		self::assertEquals($manager->getPublishedUrl($this->obj), $publishedUrl);
 		self::assertTrue(is_file($manager->getPublishedPath($this->obj)));
+	}
+}
+
+/**
+ * TDot without an application, as outside a request.
+ */
+class TDotTestNoApplication extends \Prado\Web\UI\WebControls\TDot
+{
+	public function getApplication()
+	{
+		return null;
 	}
 }

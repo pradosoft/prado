@@ -184,6 +184,12 @@ class TFootnoteTest extends TestCase
 
 	public function testHeaderLevelOutOfRangeThrows()
 	{
+		try {
+			(new TReferenceList())->setHeaderLevel(0);
+			$this->fail('Expected TInvalidDataValueException');
+		} catch (TInvalidDataValueException $e) {
+			$this->assertSame('referencelist_headerlevel_invalid', $e->getErrorCode());
+		}
 		$this->expectException(TInvalidDataValueException::class);
 		(new TReferenceList())->setHeaderLevel(7);
 	}
@@ -207,5 +213,54 @@ class TFootnoteTest extends TestCase
 		$list = new TReferenceList();
 		$letters = array_map(fn ($i) => \Prado\Test\Unit\PradoUnit::invoke($list, 'getReferenceLetter', $i), [0, 1, 25, 26, 27, 51, 52]);
 		$this->assertSame(['a', 'b', 'z', 'aa', 'ab', 'az', 'ba'], $letters);
+		$this->assertSame('', \Prado\Test\Unit\PradoUnit::invoke($list, 'getReferenceLetter', -1));
+	}
+
+	public function testBackLinksWithoutReferencesRenderNothing()
+	{
+		$tw = new \Prado\IO\TTextWriter();
+		\Prado\Test\Unit\PradoUnit::invoke(new TReferenceList(), 'renderBackLinks', new \Prado\Web\UI\THtmlWriter($tw), 1, []);
+		$this->assertSame('', $tw->flush());
+	}
+
+	public function testFootnoteWithoutAPageHasNoList()
+	{
+		$footnote = new TFootnote();
+		$footnote->getControls()->add('Lost.');
+		$this->expectException(TConfigurationException::class);
+		$footnote->getReferenceListControl();
+	}
+
+	public function testFootnoteWithoutANumberRendersNoReference()
+	{
+		$this->list();
+		$footnote = $this->footnote('a', 'Hidden.');
+		$footnote->setVisible(false);
+		$this->assertSame('', $this->renderContents($footnote));
+	}
+
+	public function testListSkipsAFootnoteWhoseListIsMissing()
+	{
+		$list = $this->list();
+		$this->footnote('a', 'Counted.');
+		$lost = $this->footnote('b', 'Lost.');
+		$lost->setReferenceList('missing');
+		$html = $this->render($list);
+		$this->assertStringContainsString('Counted.', $html);
+		$this->assertStringNotContainsString('Lost.', $html);
+		$this->assertNull($list->getNoteNumber($lost));
+	}
+
+	public function testListWithoutAPageHasNoNotes()
+	{
+		$this->assertSame([], (new TReferenceList())->getNotes());
+	}
+
+	public function testRenderContentsOfAnEmptyList()
+	{
+		$list = $this->list();
+		$this->assertSame('<h2 id="notes_label">Notes</h2><ol></ol>', $this->renderContents($list));
+		$list->setHeaderText('');
+		$this->assertSame('<ol></ol>', $this->renderContents($list));
 	}
 }

@@ -101,8 +101,9 @@ appparameters_final						= Application parameter ''{0}'' is final and cannot be 
 securitymanager_validationkey_invalid	= TSecurityManager.ValidationKey must not be empty.
 securitymanager_cookievalidationkey_invalid	= TSecurityManager.CookieValidationKey must not be empty.
 securitymanager_encryptionkey_invalid	= TSecurityManager.EncryptionKey must not be empty.
-securitymanager_crypt_algorithm_invalid		= TSecurityManager.CryptAlgorithm must be a cipher supported by the openssl PHP extension.
-securitymanager_hash_algorithm_invalid		= TSecurityManager hash algorithm must be an algorithm supported by the PHP hash extension.
+securitymanager_crypt_algorithm_invalid		= TSecurityManager.CryptAlgorithm must be a cipher of TSecurityManager::supportedCipherAlgorithms(): an openssl cipher with a 16 byte IV and a key of 16 bytes or more, such as aes-256-cbc.
+securitymanager_hash_algorithm_invalid		= TSecurityManager hash algorithm must be an algorithm supported by the PHP hash extension. HashAlgorithm must also have a digest of 256 bits or more, such as sha256.
+securitymanager_encryption_version_invalid	= TSecurityManager.EncryptionVersion must be 1 or 2.
 securitymanager_openssl_required			= TSecurityManager encryption requires the openssl PHP extension.
 
 uri_format_invalid						= ''{0}'' is not a valid URI.
@@ -160,7 +161,7 @@ psrcachebacking_key_invalid				= {0} cache key must be a non-empty string withou
 
 dbcache_unavailable						= TDbCache requires the PDO PHP extension.
 
-etcdcache_transport_required			= TEtcdCache requires the cURL PHP extension or allow_url_fopen.
+etcdcache_transport_required			= TEtcdCache requires an HTTP handler: none of the THttpClient handlers can run on this PHP.
 
 memcache_connection_failed				= TMemCache failed to connect to memcache server {0}:{1}.
 memcache_not_initialized				= Options cannot be set on TMemCache before the module is initialized.
@@ -389,13 +390,26 @@ page_csrf_token_invalid					= The page requires a valid CSRF token.
 csmanager_pradoscript_invalid			= Unknown Prado script library name ''{0}''.
 csmanager_pradostyle_invalid			= Unknown Prado style library name ''{0}''.
 
-httpclient_transport_error				= HTTP client transport error (code {0}): {1}
-httpclient_http_error						= HTTP error response with status {0}.
-httpclient_transport_required			= No HTTP transport is available: the cURL extension is not loaded and allow_url_fopen is off.
-httpclient_poll_interval_invalid		= TCurlMultiHttpClient PollInterval must be greater than zero; ''{0}'' given.
+tlsversion_invalid							= ''{0}'' is not a TLS version; use 1.0, 1.1, 1.2 or 1.3.
+httpclient_transport_error					= HTTP client transport error (code {0}): {1}
+httpclient_http_error						= HTTP error response: {0} {1}.
+httpclient_transport_required				= No HTTP handler is available: none of the THttpClient handlers can run on this PHP.
+httpclient_poll_interval_invalid			= TCurlMultiHttpHandler PollInterval must be greater than zero; ''{0}'' given.
+httpclient_scheme_unsupported				= THttpClient cannot send a request with the scheme ''{0}'': only http and https are supported.
+httpclient_host_missing						= THttpClient cannot send a request to ''{0}'': the URI has no host.
+httpclient_too_many_redirects				= THttpClient stopped after {0} redirects at ''{1}''.
+httpclient_redirect_body_unrewindable		= THttpClient cannot resend the body of the request to ''{0}'' on a {1} redirect: the body stream is not seekable.
+httpclient_timeout							= The HTTP request to ''{0}'' timed out after {1} seconds.
+httpclient_connect_failed					= The HTTP client could not connect to ''{0}'': {1}
+httpclient_invalid_response					= The HTTP response from ''{0}'' is invalid: {1}
+httpclient_response_incomplete				= The HTTP response from ''{0}'' ended before its body was complete.
+httpclient_decode_failed					= The HTTP client could not decode the ''{0}'' content of the response from ''{1}''.
+httpclient_sink_invalid						= The THttpClient sink must be a stream, a stream resource, or a file path; {0} given.
+httpclient_handler_invalid					= The THttpClient handler must be an IHttpHandler; ''{0}'' given.
 
 restclient_invalid_header				= TRestClient header ''{0}'' has an invalid name or a value containing CR/LF.
 restclient_basicauth_username_colon		= TRestClient Basic-auth username must not contain a colon (RFC 7617 credential separator).
+restclient_path_param_dot_segment		= TRestClient path parameter ''{0}'' must not be ''.'' or ''..''.
 
 keyshortcuts_invalid					= Key shortcuts ''{0}'' are invalid at ''{1}''. A shortcut is zero or more modifiers (Control, Alt, Shift, Meta) and one key, joined by '+', as in 'Control+Shift+S'.
 
@@ -717,6 +731,7 @@ dbconnection_active_transaction			= TDbConnection cannot begin a new transaction
 dbconnection_transaction_class_invalid	= TDbConnection.TransactionClass must create a {1}, but it created ''{0}''.
 dbconnection_unsupported_driver_charset	= Database driver ''{0}'' doesn't support setting charset.
 dbconnection_charset_unchangeable		= Database driver ''{0}'' cannot change the charset after opening. Charset is a DSN parameter.
+dbconnection_sqlite_directory_readonly	= TDbConnection failed to open the SQLite database ''{0}'' in the read-only directory ''{1}'': {2}. A new database, and a WAL database without its -wal and -shm files, need a writable directory.
 
 dbcommand_prepare_failed				= TDbCommand failed to prepare the SQL statement "{1}": {0}
 dbcommand_execute_failed				= TDbCommand failed to execute the SQL statement "{1}": {0}
@@ -751,10 +766,11 @@ binarystream_short_write				= Short write: {0} bytes were to be written but only
 binarystream_no_stream_owner				= TBinaryStreamBehavior requires an owner that implements Psr\Http\Message\StreamInterface.
 streamresourcewrapper_unusable_stream	= The stream is neither readable nor writable and cannot be exposed as a resource.
 streamfilter_already_registered			= Stream filter ''{0}'' is already registered.
+streamfilter_name_held					= Stream filter ''{0}'' is registered to {1}; {2} cannot register under it.
 streamfilter_registration_failed		= Unable to register stream filter ''{0}'' for class ''{1}''.
 streamwrapper_already_registered		= Stream wrapper protocol ''{0}'' is already registered.
 streamwrapper_registration_failed		= Unable to register stream wrapper protocol ''{0}'' for class ''{1}''.
-reservedspace_invalid					= A reserved space requires a non-negative offset and a positive length; offset ''{0}'' and length ''{1}'' were given.
+reservedspace_invalid					= A reserved space is a pair of integers, a non-negative offset and a positive length that end at or before PHP_INT_MAX; {0} was given (offset {1}, length {2}).
 reservedspace_access_denied				= The operation overlaps the reserved space at offset ''{0}''.
 multipartstream_element_invalid			= A TMultipartStream element requires a 'name' and 'contents'.
 builtincompressor_extension_required	= The ''{0}'' compressor requires the ''{1}'' PHP extension.
@@ -762,6 +778,7 @@ builtincompressor_compress_failed		= The ''{0}'' compressor failed to compress t
 builtincompressor_decompress_failed		= The ''{0}'' compressor failed to decompress the data; it may be corrupt or in another format.
 compression_method_unknown				= The compression method ''{0}'' is unknown or its extension is not available.
 compression_none_available				= No compression method is available in this PHP installation.
+compression_output_too_large			= The ''{0}'' data decompresses to more than the maximum of {1} bytes.
 compressionconfig_method_unknown		= TCompressionConfig.Method ''{0}'' is not a known content coding. The known codings are: {1}.
 compression_xz_unsupported				= The core xz/LZMA codec is an inert stub that wraps no PHP xz extension; install belisoful/prado-compression for a working xz codec.
 clicompressor_command_missing			= The ''{0}'' compressor requires one of these system commands on the PATH: ''{1}''.
@@ -769,10 +786,21 @@ clicompressor_process_failed			= The ''{0}'' compressor could not start the ''{1
 clicompressor_command_failed			= The ''{0}'' compressor command ''{1}'' exited with code {2}: {3}
 
 socketexception_error_code				= Socket error {0}.
+socketserver_select_failed				= TSocketServer::select() cannot wait on the streams: {0}
 socketservermodule_endpoint_required	= TSocketServerModule requires an Endpoint, or a positive Port to compose one.
-socketservermodule_serverclass_invalid	= TSocketServerModule ServerClass ''{0}'' is invalid. It must be TSocketServer or a subclass.
+socketservermodule_serverclass_invalid	= TSocketServerModule ServerClass ''{0}'' is invalid. It must be {1} or a subclass.
 socketservermodule_scheme_not_stream	= TSocketServerModule cannot accept on the connectionless scheme ''{0}''. Use a stream scheme such as tcp, tls, ssl, or unix.
-socketservermodule_eventloopclass_invalid	= TSocketServerModule EventLoopClass ''{0}'' is invalid. It must implement Prado\IO\Async\IEventLoop.
+socketservermodule_eventloopclass_invalid	= TSocketServerModule EventLoopClass ''{0}'' is invalid. It must be {1} or implement it.
+socketservermodule_eventloop_invalid	= TSocketServerModule EventLoop of class ''{0}'' is invalid. It must be {1} or implement it.
+socketservermodule_maxconnections_invalid	= TSocketServerModule MaxConnections must be a whole number of zero or more; ''{0}'' given.
+socketservermodule_idletimeout_invalid	= TSocketServerModule IdleTimeout must be a finite number of seconds, zero or more; ''{0}'' given.
+socketstream_async_tls_scheme			= TSocketStream::connectAsync() cannot connect ''{0}''; PHP cannot finish a TLS handshake after an asynchronous connect. Connect over tcp:// and call enableCryptoAsync().
+socketstream_connect_failed				= TSocketStream could not connect to ''{0}'': {1}
+socketstream_connect_no_peer			= TSocketStream could not connect to ''{0}''; the connection was refused or reset.
+socketstream_connect_timeout			= TSocketStream could not connect to ''{0}'' within {1} seconds.
+socketstream_crypto_failed				= TSocketStream TLS negotiation failed: {0}
+socketstream_crypto_timeout				= TSocketStream TLS negotiation did not complete within {0} seconds.
+socketstream_not_open					= TSocketStream has no open socket.
 
 eventloop_delay_invalid					= Event loop delay ''{0}'' is invalid. It must be zero or more seconds.
 eventloop_callback_invalid				= Event loop callback ''{0}'' is unknown; it was never registered or is already cancelled.
@@ -837,6 +865,8 @@ urlmappingpattern_serviceparameter_required = TUrlMappingPattern.ServiceParamete
 
 keyboard_forcontrol_required			= TKeyboard.ForControl cannot be empty.
 keyboard_forcontrol_invalid				= TKeyboard.ForControl ''{0}'' is invalid.
+
+slider_stepsize_invalid					= TSlider.StepSize {0} must be greater than 0.
 
 captcha_tokenimagetheme_invalid			= TCaptcha.TokenImageTheme must be an integer between {0} and {1}.
 captcha_tokenfontsize_invalid			= TCaptcha.TokenFontSize must be an integer between {0} and {1}.
@@ -976,6 +1006,7 @@ response_status_reason_missing			= HTTP/1.1 requires a reason phrase for an exte
 response_status_reason_barchars			= The HTTP reason phrase cannot contain a carriage return or line feed.
 
 activefileupload_temppath_invalid		= TActiveFileUpload TempPath path ''{0}'' does not exist or is not writable by Web server process.
+activefileupload_callbacktoken_invalid	= TActiveFileUpload upload callback token is invalid or has expired.
 
 tactivetablecell_control_outoftable		= {0} ''{1}'' must be enclosed within a TTableRow control.
 tactivetablecell_control_notincollection = {0} ''{1}'' is not a member of the TTableCellCollection of the parent TTableRow control.

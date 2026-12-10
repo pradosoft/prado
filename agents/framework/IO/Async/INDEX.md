@@ -5,7 +5,7 @@
 
 ## Purpose
 
-PRADO's async API. A loop schedules callbacks on deferred work, timers, stream readiness, and signals, and a fiber waits on it through a `Revolt\EventLoop\Suspension`. The `revolt/event-loop` package (required, MIT, no dependencies) runs the default loop; `TSocketReactor` is the dependency-free fallback. On the loop sit the primitives: `TFuture`/`TDeferred`, `TCancellationToken`, `TFiberContext`, and the `TAsync` facade. Async I/O, `TChannel`, cron concurrency (`TCronModule::Concurrency`, a fiber per task), and the async HTTP client [`TCurlMultiHttpClient`](../HttpClient/TCurlMultiHttpClient.md) build on this contract.
+PRADO's async API. A loop schedules callbacks on deferred work, timers, stream readiness, and signals, and a fiber waits on it through a `Revolt\EventLoop\Suspension`. The `revolt/event-loop` package (required, MIT, no dependencies) runs the default loop; `TSocketReactor` is the dependency-free fallback. On the loop sit the primitives: `TFuture`/`TDeferred`, `TCancellationToken`, `TFiberContext`, and the `TAsync` facade. Async I/O, `TChannel`, cron concurrency (`TCronModule::Concurrency`, a fiber per task), and the async HTTP handlers of [`THttpClient`](../HttpClient/INDEX.md) (`TCurlMultiHttpHandler`, `TSocketHttpHandler`) build on this contract.
 
 ## Interfaces
 
@@ -24,11 +24,13 @@ PRADO's async API. A loop schedules callbacks on deferred work, timers, stream r
 - **[`TAsyncStream`](./TAsyncStream.md)** — A `TStreamDecorator` whose `read()`/`write()` wait for readiness on the loop; `''` only at end of stream, whole-string writes, optional `TCancellationToken`.
 - **[`TChannel`](./TChannel.md)** — An ordered queue between fibers: `send()`/`receive()` suspend on the loop, a `Capacity` of null, 0 (rendezvous), or `n`; `close()` drains and releases waiters; iterable.
 
+`TSocketStream::connectAsync()` and `TSocketStream::enableCryptoAsync()` connect and negotiate TLS on the loop; see [Socket](../Socket/INDEX.md#non-blocking-connect-and-tls).
+
 ## Process waits
 
-`TProcess::wait()` and `TProcessFork::wait()` suspend the current fiber on the loop. The exit is detected by `SIGCHLD` through `TProcessHelper::watchChildSignal()` and by a repeating status poll (`TProcess`: the poll interval; `TProcessFork::EXIT_POLL_INTERVAL`, 10 ms), which also covers a platform without signals. A channel-backed fork drains its channel through `onReadable()` and detects the exit by the channel's end of stream first.
+`TProcess::wait()` and `TProcessFork::wait()` suspend the current fiber on the loop. The exit is detected by `SIGCHLD` through `TProcessHelper::watchChildSignal()` and by a repeating status poll (`TProcess`: the poll interval; `TProcessFork::EXIT_POLL_INTERVAL`, 10 ms), which also covers a platform without signals. A channel-backed fork drains its channel through `onReadable()`. While the channel drains, a reap only records the exit status; the channel's end of stream raises `onExit` and releases the waiters, so a slow `onData` handler sees every update. A reaped fork whose channel is still open drains it in `wait()`. A grandchild that holds the channel open delays the end of stream until it exits.
 
-`watchChildSignal()` keeps the `TSignalsDispatcher` in charge of `SIGCHLD` when it is installed: the callback is deferred from its `fxSignalChild` handler to the next loop iteration, because that handler runs inside `pcntl_signal_dispatch()`, which Revolt calls from within its dispatch phase. Loop work done there (a cancel, a resume) is not acted on until the current wait ends, and with no timer left Revolt sleeps indefinitely. The same rule holds for `TProcessFork::captureExit()`, which may run from the dispatcher's PID handler: it raises `onExit` at once and defers the watch removal and the waiter resumes. Without the dispatcher the callback is an `onSignal(SIGCHLD)` callback of the loop.
+`watchChildSignal()` keeps the `TSignalsDispatcher` in charge of `SIGCHLD` when it is installed: the callback is deferred from its `fxSignalChild` handler to the next loop iteration, because that handler runs inside `pcntl_signal_dispatch()`, which Revolt calls from within its dispatch phase. Loop work done there (a cancel, a resume) is not acted on until the current wait ends, and with no timer left Revolt sleeps indefinitely. The same rule holds for `TProcessFork::captureExit()`, which may run from the dispatcher's PID handler: it defers the watch removal and the waiter resumes, and raises `onExit` at once unless the channel still drains. Without the dispatcher the callback is an `onSignal(SIGCHLD)` callback of the loop.
 
 A forked child calls `TAsync::resetLoopForChild()` from `TProcessHelper::fork()`: the Revolt driver is replaced (`TRevoltEventLoop::installFreshDriver()`), and a `TAsync` loop of another class is replaced by a new instance, so the child services none of the parent's callbacks and shares no self-pipe.
 
@@ -66,3 +68,5 @@ The conformance suite `tests/unit/IO/Async/EventLoopConformanceTestCase.php` run
 - No fiber switch inside `__destruct` on the 8.2 floor.
 - Sleep policy: `\usleep()` lives only in `TAsync::sleep()`; `IClock::sleep()` and the framework's other pauses delegate to it (table in [`TAsync`](./TAsync.md)).
 - No `await()` or main-fiber `suspend()` inside `__destruct` on the 8.2 floor; `TAsync::sleep()` probes for it and blocks instead.
+- Host-name resolution inside `stream_socket_client()` blocks the process, `TSocketStream::connectAsync()` included; PHP has no asynchronous resolver. Pass an IP address, resolved by a non-blocking resolver such as `amphp/dns`.
+- PHP's `http://` and `https://` stream wrappers (`fopen()`, `file_get_contents()`) never yield to the loop. A fiber that calls one blocks every other fiber until the transfer ends. Use `THttpClient`, which picks an asynchronous handler inside a fiber, or a socket on the loop.

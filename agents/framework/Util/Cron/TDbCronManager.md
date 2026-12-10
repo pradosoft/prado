@@ -59,24 +59,35 @@ Auto-created as `crontabs` (configurable via `TableName`):
 
 | Column | Type | Notes |
 |--------|------|-------|
-| `tabuid` | INTEGER PK AUTOINCREMENT | Row ID |
+| `tabuid` | INTEGER PK AUTOINCREMENT (identity on Oracle, SQL Server, IBM DB2, and Firebird) | Row ID |
 | `name` | VARCHAR(127) | Task name (unique for active tasks) |
 | `schedule` | VARCHAR(127) | Cron expression |
 | `task` | VARCHAR(256) | Class or `module->method(args)` |
 | `moduleid` | VARCHAR(127) | Optional module context |
 | `username` | VARCHAR(127) | Run-as user; `NULL` is the `DefaultUserName` |
-| `options` | MEDIUMTEXT (`TEXT` on PostgreSQL) | Serialized `TCronTask` object; base64 encoded on PostgreSQL, whose `TEXT` ends at a NUL byte (`serializeTask()`, `decodeTaskOptions()`). `getCronLog()` returns it decoded |
+| `options` | MEDIUMTEXT (`TEXT` on PostgreSQL, `CLOB` on Oracle, `NVARCHAR(MAX)` on SQL Server, `CLOB(1M)` on IBM DB2, `BLOB SUB_TYPE TEXT` on Firebird) | Serialized `TCronTask` object; base64 encoded on every driver but MySQL and SQLite, since PostgreSQL `TEXT` and pdo_oci quoting end a value at a NUL byte and the others convert it to their character set (`serializeTask()`, `decodeTaskOptions()`, `getEncodesTaskOptions()`). `getCronLog()` returns it decoded |
 | `processcount` | INT | Times task has run |
 | `lastexectime` | VARCHAR(20) | Unix timestamp of last run |
-| `nextexectime` | BIGINT | Unix timestamp of the next trigger after `lastexectime` (4.4.0); `getPendingTasks()` selects `nextexectime <= now` |
+| `nextexectime` | BIGINT (`NUMBER(19)` on Oracle) | Unix timestamp of the next trigger after `lastexectime` (4.4.0); `getPendingTasks()` selects `nextexectime <= now` |
 | `lastresult` | VARCHAR(16) | Result of the last finished run: `ok`, `error`, `denied`, `timeout`, or `missed` (4.4.0); on a log row, the result of that run |
 | `lastduration` | VARCHAR(20) | Seconds the last finished run took (4.4.0); on a log row, the seconds of that run |
 | `paused` | INT | `1` while the task is paused (`pauseTask()`), else `NULL` (4.4.0) |
 | `okcount`, `failcount` | INT | Finished runs that succeeded, and that failed (`error`, `timeout`) (4.4.0) |
 | `totalduration`, `maxduration` | DOUBLE PRECISION | Total and longest seconds of the finished runs (4.4.0) |
-| `active` | BOOLEAN (`SMALLINT` on PostgreSQL) | `1` = DB task, `0` = config task shadow, `NULL` = log entry |
+| `active` | BOOLEAN (`SMALLINT` on PostgreSQL, SQL Server, IBM DB2, and Firebird; `NUMBER(1)` on Oracle) | `1` = DB task, `0` = config task shadow, `NULL` = log entry |
 
-Active rows (`active IS NOT NULL`) are task definitions; rows with `active IS NULL` are execution log entries. `ensureTable()` adds the `nextexectime` column, its index, and the values for the active rows, and the run columns of `RUN_COLUMNS` (`ensureRunColumns()`, each when missing), to a table created before 4.4.0. `migrateTable()` does the same on demand, creates a missing table whatever `AutoCreateCronTable` says, and returns what it did (`created`, `column`, `run`); `cron/migrate` calls it at deployment. The indexes are named `<table>_tname`, `<table>_tclass`, `<table>_tnext`, `<table>_tuser`, and `<table>_tactive`, so several cron tables share a SQLite or PostgreSQL schema (4.4.0; earlier tables keep `tname`, `tclass`, `tactive`). `createDbTable()` runs the table and each index as its own command, with unquoted column names.
+Active rows (`active IS NOT NULL`) are task definitions; rows with `active IS NULL` are execution log entries. `ensureTable()` adds the `nextexectime` column, its index, and the values for the active rows, and the run columns of `RUN_COLUMNS` (`ensureRunColumns()`, each when missing), to a table created before 4.4.0. `migrateTable()` does the same on demand, creates a missing table whatever `AutoCreateCronTable` says, and returns what it did (`created`, `column`, `run`); `cron/migrate` calls it at deployment. The indexes are named `<table>_tname`, `<table>_tclass`, `<table>_tnext`, `<table>_tuser`, and `<table>_tactive`, so several cron tables share a SQLite, PostgreSQL, Oracle, IBM DB2, or Firebird schema (4.4.0; earlier tables keep `tname`, `tclass`, `tactive`). `createDbTable()` runs the table and each index as its own command, with unquoted column names.
+
+**Oracle, SQL Server, IBM DB2, and Firebird** (4.4.0) take their own column definitions (`getColumnDefinitions()`: `ORACLE_COLUMNS`, `SQLSRV_COLUMNS`, `IBM_COLUMNS`, `FIREBIRD_COLUMNS`) in a `CREATE TABLE` without `IF NOT EXISTS`, which they reject (Oracle before 23ai). On these drivers:
+
+| Concern | Oracle 12c+ | SQL Server 2012+ | IBM DB2 11.1+ | Firebird 3+ |
+|---|---|---|---|---|
+| Add a column (`getAddColumnSql()`) | `ADD (column definition)` | `ADD column definition` | `ADD COLUMN column definition` | `ADD column definition` |
+| Paging (`limitClause()`) | `OFFSET m ROWS FETCH NEXT n ROWS ONLY` | the same, after `ORDER BY (SELECT NULL)` when unordered | the same | the same |
+| Inserted `tabuid` (`getLastInsertTaskUID()`, `executeInsert()`) | `CURRVAL` of the identity sequence in `user_tab_identity_cols` | `lastInsertId()` | `IDENTITY_VAL_LOCAL()` | `INSERT ... RETURNING tabuid` |
+| New maximum seconds (`updateTaskResult()`) | `TO_NUMBER(:newmax)` | `CAST(:newmax AS FLOAT)` | `CAST(:newmax AS DOUBLE)` | `CAST(:newmax AS DOUBLE PRECISION)` |
+
+The run seconds are bound as a fixed-point string on these drivers. IBM DB2 binds integers untyped (`getIntParamType()`). `readRows()` and `readRow()` lower-case the column names that Oracle, IBM DB2, and Firebird report in upper case, and read each stream as its row is fetched (`normalizeRow()`), since IBM DB2 ends a LOB stream at the next fetch or when the cursor closes. `TOracleDbCommand` writes bound values into the SQL as literals, so a serialized task on Oracle is limited to the 4,000-byte literal; before Oracle 12.2, a table name has at most 22 bytes, so its index names fit 30 bytes.
 
 ## Key Properties
 
@@ -116,7 +127,7 @@ $cron->clearCronLog(null|\DateInterval|int|string $period = null, ?string $name 
 $cron->removeCronLogItem(int $taskUID): ?bool
 ```
 
-`$period` is seconds, a `\DateInterval`, or a `\DateInterval` specification (`P1Y6M3DT12H20M30S` or `"1 year 6 months"`); `null` clears regardless of time. `parsePeriod()` (static) reads a period and returns null for one that does not reach back in time: a negative period (`"-1 week"`, `"yesterday"`) or one that names a day (`"last week"`), which `clearCronLog()` rejects with `dbcron_period_invalid`. Paging is `LIMIT n OFFSET m` on every driver.
+`$period` is seconds, a `\DateInterval`, or a `\DateInterval` specification (`P1Y6M3DT12H20M30S` or `"1 year 6 months"`); `null` clears regardless of time. `parsePeriod()` (static) reads a period and returns null for one that does not reach back in time: a negative period (`"-1 week"`, `"yesterday"`) or one that names a day (`"last week"`), which `clearCronLog()` rejects with `dbcron_period_invalid`. Paging is `LIMIT n OFFSET m`, and `OFFSET m ROWS FETCH NEXT n ROWS ONLY` on Oracle, SQL Server, IBM DB2, and Firebird.
 
 ## Runtime Tasks
 
@@ -127,9 +138,10 @@ $cron->getRuntimeTasks(): ?TCronTask[]
 $cron->clearRuntimeTasks(): void
 $cron->executeRuntimeTasks($sender, $param): int   // handler called by onEndRequest
 $cron->deferTask(\Closure $closure, ?string $name = null): TClosureCronTask   // 4.4.0
+$cron->addSystemTask(TCronTask $task): bool        // 4.4.0
 ```
 
-`addSystemTask(TCronTask $task): bool` (4.4.0) adds a self-removing task for the application's own code, such as `TEmailModule` waking cron for a queued email. It sets `AutoRemove`, adds the row without the `dyAddTask` permission check, as `deferTask()` does, and signals the wake when the task is the earliest due. It returns false for a name in use. The task runs as its `UserName`, else the default user.
+`addSystemTask()` adds a self-removing task for the application's own code, such as a module that leaves work for cron. It sets `AutoRemove`, adds the row without the `dyAddTask` permission check, as `deferTask()` does, and signals the wake when the task is the earliest due. It returns false for an invalid name or Schedule and for a name in use. The task runs as its `UserName`, else the default user.
 
 The first call to `addRuntimeTask()` automatically attaches `executeRuntimeTasks` to `TApplication::onEndRequest`. `addRuntimeTask()` alone does not persist the task, so it has no cron fallback; `addTask($task, true)` or `deferTask()` persists it as well, so a missed `onEndRequest` is run by the next shell cron. A task with `AutoRemove` is deleted from the table once it runs (`updateTaskInfo()`), so it does not run twice.
 
@@ -200,7 +212,7 @@ php prado-cli.php /app cron/migrate          # create the table when missing; ad
 - **Stale config-task rows** — `setPersistentData()` removes the shadow rows (`active = 0`) of config tasks whose config entry has since been removed, on its first load.
 - **`active` field semantics** — `NULL` = log row (not a task), `0` = config-task shadow row, `1` = active DB task.
 - **Singleton recommendation** — unlike `TCronModule`, only one `TDbCronManager` should be registered per application (hence the rename from `TDbCronModule`).
-- **Default SQLite** — if `ConnectionID` is omitted, a SQLite file named `cron.jobs` in the runtime path is used.
+- **Default SQLite** — if `ConnectionID` is omitted, a SQLite file named `cron.jobs` in the runtime path is used, in WAL mode by default (`SqliteJournalMode`, 4.4.0; see [TDbPropertiesTrait](../../Data/TDbPropertiesTrait.md)), so the crontab ticks' reads do not wait on another tick's commit.
 - **Test harness** — `tests/unit/Harness/Util/Cron/TTestDbCronManager` pins the clock (`fakeNow`, `fakeMicrotime`) and records wake signals and sleeps instead of performing them.
 
 ## See Also

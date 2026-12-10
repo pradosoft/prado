@@ -11,6 +11,7 @@
 namespace Prado\Caching;
 
 use Prado\Prado;
+use Prado\Data\Common\TDbMetaData;
 use Prado\Data\TDataSourceConfig;
 use Prado\Data\TDbConnection;
 use Prado\Data\TDbDriver;
@@ -41,17 +42,23 @@ use Prado\Util\IDbModule;
  * By default, the name of the table is called 'pradocache'. If the table does not
  * exist in the database, it will be automatically created with the following structure:
  * ```sql
- * CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire INTEGER)
+ * CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire BIGINT)
  * CREATE INDEX IX_pradocache_expire ON pradocache (expire)
  * ```
  *
  * The value column is `LONGBLOB` on MySQL, `BYTEA` on PostgreSQL, `VARBINARY(MAX)` on SQL
  * Server, and `BLOB(1G)` on IBM DB2. The key is `VARCHAR2(128)` on Oracle and `VARCHAR(128)`
- * on IBM DB2 ({@see getColumnTypes()}). Firebird reserves `VALUE`, so its value column is the
- * quoted `"VALUE"` ({@see getValueColumn()}).
+ * on IBM DB2 ({@see getColumnTypes()}). `expire` is `BIGINT`, so an item can expire after
+ * 2038; on Oracle it is `INTEGER`, which is `NUMBER(38)` there. Firebird reserves `VALUE`,
+ * so its value column is the quoted `"VALUE"` ({@see getValueColumn()}).
  *
  * `itemkey` is the primary key; the upsert of {@see set()} replaces the row with the same key
  * ({@see getUpsertSql()}). The `expire` index is named after the table.
+ *
+ * A table created before 4.4.0 has a 32-bit `INTEGER` `expire` on MySQL, PostgreSQL, SQL Server,
+ * IBM DB2, and Firebird. The first expired-item cleanup logs a warning for it. With
+ * {@see setAutoUpgradeCacheTable() AutoUpgradeCacheTable} true, the cleanup changes it to `BIGINT`
+ * ({@see ensureExpireColumn()}).
  *
  * On IBM DB2, pdo_ibm fetches a value of about 64 KiB or more as `NULL`, which reads as a miss.
  *
@@ -123,6 +130,12 @@ class TDbCache extends TSerializingCache implements IDbModule
 		getDbConnection as getTraitDbConnection;
 	}
 
+	/**
+	 * The global state of the `expire` check of a table whose 32-bit column is logged and not changed.
+	 * @since 4.4.0
+	 */
+	public const EXPIRE_LOGGED = 'logged';
+
 	/** @var string the PL/SQL variable that holds the value on Oracle ({@see getOracleValueBlock()}). */
 	public const ORACLE_VALUE_VARIABLE = 'cachevalue';
 	/** @var int the bytes of the value in each `HEXTORAW` literal on Oracle ({@see getOracleValueBlock()}). */
@@ -148,6 +161,10 @@ class TDbCache extends TSerializingCache implements IDbModule
 	 * @var bool whether the cache DB table should be created automatically
 	 */
 	private $_autoCreate = true;
+	/**
+	 * @var bool whether the expired-item cleanup changes a 32-bit `expire` column to `BIGINT`.
+	 */
+	private bool $_autoUpgrade = false;
 	/** @var string username for establishing the DB connection */
 	private $_username = '';
 	/** @var string password for establishing the DB connection */
@@ -263,8 +280,8 @@ class TDbCache extends TSerializingCache implements IDbModule
 			Prado::trace('Autocreate: ' . $cacheTable, TDbCache::class);
 
 			$driver = TDbDriverCapabilities::normalizeDriver($db->getDriverName());
-			[$keyType, $valueType] = $this->getColumnTypes($driver);
-			$sql = 'CREATE TABLE ' . $cacheTable . " (itemkey $keyType NOT NULL PRIMARY KEY, {$this->getValueColumn($driver)} $valueType, expire INTEGER)";
+			[$keyType, $valueType, $expireType] = $this->getColumnTypes($driver);
+			$sql = 'CREATE TABLE ' . $cacheTable . " (itemkey $keyType NOT NULL PRIMARY KEY, {$this->getValueColumn($driver)} $valueType, expire $expireType)";
 			$db->createCommand($sql)->execute();
 
 			$sql = 'CREATE INDEX ' . $this->getExpireIndexName() . ' ON ' . $cacheTable . ' (expire)';
@@ -272,6 +289,7 @@ class TDbCache extends TSerializingCache implements IDbModule
 
 			$this->_createCheck = true;
 			$this->getApplication()->setGlobalState($key, $this->getClock()->time());
+			$this->getApplication()->setGlobalState($this->getTableStateKey('expire'), true);
 		}
 		$this->setIsCacheInitialized(true);
 	}
@@ -288,7 +306,8 @@ class TDbCache extends TSerializingCache implements IDbModule
 	}
 
 	/**
-	 * Returns the global state key that records an event of the cache table: `created` or `flushed`.
+	 * Returns the global state key that records an event of the cache table: `created`, `flushed`,
+	 * or `expire` (the `expire` column is checked).
 	 * The key names the connection and the table, so caches with one table name in different
 	 * databases keep their own state. The connection is its {@see getConnectionID ConnectionID},
 	 * its {@see getConnectionString ConnectionString}, or the default SQLite database, in that
@@ -311,6 +330,8 @@ class TDbCache extends TSerializingCache implements IDbModule
 
 	/**
 	 * Flush expired values from cache depending on {@see \Prado\Caching\TDbCache::setFlushInterval() FlushInterval}
+	 * A flush also checks for a 32-bit `expire` column once ({@see ensureExpireColumn()}). The cron
+	 * task of {@see fxGetCronTaskInfos()} forces a flush.
 	 * @param bool $force override {@see \Prado\Caching\TDbCache::setFlushInterval() FlushInterval} and force deletion of expired items
 	 * @since 3.1.5
 	 */
@@ -333,7 +354,105 @@ class TDbCache extends TSerializingCache implements IDbModule
 			$sql = 'DELETE FROM ' . $cacheTable . ' WHERE expire<>0 AND expire<' . $now;
 			$this->getDbConnection()->createCommand($sql)->execute();
 			$this->getApplication()->setGlobalState($key, $now);
+			$this->ensureExpireColumn();
 		}
+	}
+
+	/**
+	 * Checks for a 32-bit `expire` column, as in a cache table created before 4.4.0, and logs a
+	 * warning for it. With {@see getAutoUpgradeCacheTable AutoUpgradeCacheTable} true, it changes
+	 * the column to the type of {@see getColumnTypes()}, so an item can expire after 2038-01-19.
+	 * The expired-item cleanup of {@see flushCacheExpired()} calls this. The global state records
+	 * the outcome, so the check runs once per table; a table logged without the upgrade is checked
+	 * again once AutoUpgradeCacheTable is true. A table this cache creates is recorded as checked.
+	 * @return bool whether the column was changed.
+	 * @since 4.4.0
+	 */
+	protected function ensureExpireColumn(): bool
+	{
+		$key = $this->getTableStateKey('expire');
+		$upgrade = $this->getAutoUpgradeCacheTable();
+		$state = $this->getApplication()->getGlobalState($key, false);
+		if ($state === true || ($state === self::EXPIRE_LOGGED && !$upgrade)) {
+			return false;
+		}
+		$changed = false;
+		$checked = true;
+		$table = $this->getCacheTableName();
+		try {
+			if ($this->getIsExpireColumn32Bit()) {
+				$driver = TDbDriverCapabilities::normalizeDriver($this->getDbConnection()->getDriverName());
+				$type = $this->getColumnTypes($driver)[2];
+				if ($upgrade) {
+					Prado::warning("Cache table '{$table}' stores expire as a 32-bit integer; it is changed to {$type}.", TDbCache::class);
+					foreach ($this->getExpireColumnUpgradeSql($driver) as $sql) {
+						$this->getDbConnection()->createCommand($sql)->execute();
+					}
+					$metaData = $this->getDbConnection()->getDbMetaData();
+					if ($metaData instanceof TDbMetaData) {
+						$metaData->clearTableInfo($table);
+					}
+					$changed = true;
+				} else {
+					Prado::warning("Cache table '{$table}' stores expire as a 32-bit integer, so an item expiring after 2038-01-19 is not stored. Set AutoUpgradeCacheTable to true, or change the column to {$type}.", TDbCache::class);
+					$checked = false;
+				}
+			}
+		} catch (\Exception $e) {
+			Prado::warning("Cache table '{$table}': the expire column could not be checked or changed: " . $e->getMessage(), TDbCache::class);
+		}
+		$this->getApplication()->setGlobalState($key, $checked ? true : self::EXPIRE_LOGGED);
+		return $changed;
+	}
+
+	/**
+	 * Returns whether the `expire` column of the cache table is a 32-bit integer, read from the
+	 * table's metadata. SQLite and Oracle integers hold 64 bits, so their columns never are.
+	 * @return bool whether `expire` is `INT` or `INTEGER` on a driver where that is 32 bits.
+	 * @since 4.4.0
+	 */
+	protected function getIsExpireColumn32Bit(): bool
+	{
+		$db = $this->getDbConnection();
+		$driver = TDbDriverCapabilities::normalizeDriver($db->getDriverName());
+		if ($driver === TDbDriver::DRIVER_SQLITE || $driver === TDbDriver::DRIVER_OCI) {
+			return false;
+		}
+		$column = $db->getDbMetaData()->getTableInfo($this->getCacheTableName())->getColumn('expire');
+		return in_array(strtolower((string) $column->getDbType()), ['int', 'int4', 'integer'], true);
+	}
+
+	/**
+	 * Returns the statements that change the `expire` column to the type of {@see getColumnTypes()}.
+	 *
+	 * | Driver | Statements |
+	 * |---|---|
+	 * | MySQL | `ALTER TABLE t MODIFY expire BIGINT` |
+	 * | SQL Server | drop the `expire` index, `ALTER TABLE t ALTER COLUMN expire BIGINT`, create the index |
+	 * | IBM DB2 | `ALTER TABLE t ALTER COLUMN expire SET DATA TYPE BIGINT`, then `REORG TABLE t` |
+	 * | PostgreSQL, Firebird, others | `ALTER TABLE t ALTER COLUMN expire TYPE BIGINT` |
+	 * @param string $driver the normalized PDO driver name.
+	 * @return string[] the statements, in order.
+	 * @since 4.4.0
+	 */
+	protected function getExpireColumnUpgradeSql(string $driver): array
+	{
+		$table = $this->getCacheTableName();
+		$type = $this->getColumnTypes($driver)[2];
+		$index = $this->getExpireIndexName();
+		return match ($driver) {
+			TDbDriver::DRIVER_MYSQL => ["ALTER TABLE {$table} MODIFY expire {$type}"],
+			TDbDriver::DRIVER_SQLSRV, TDbDriver::DRIVER_DBLIB => [
+				"DROP INDEX {$index} ON {$table}",
+				"ALTER TABLE {$table} ALTER COLUMN expire {$type}",
+				"CREATE INDEX {$index} ON {$table} (expire)",
+			],
+			TDbDriver::DRIVER_IBM => [
+				"ALTER TABLE {$table} ALTER COLUMN expire SET DATA TYPE {$type}",
+				"CALL SYSPROC.ADMIN_CMD('REORG TABLE {$table}')",
+			],
+			default => ["ALTER TABLE {$table} ALTER COLUMN expire TYPE {$type}"],
+		};
 	}
 
 	/**
@@ -479,13 +598,14 @@ class TDbCache extends TSerializingCache implements IDbModule
 	 * and you want to create the DB table manually by yourself,
 	 * you need to make sure the DB table is of the following structure:
 	 * ```sql
-	 * CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire INTEGER)
+	 * CREATE TABLE pradocache (itemkey CHAR(128) NOT NULL PRIMARY KEY, value BLOB, expire BIGINT)
 	 * CREATE INDEX IX_pradocache_expire ON pradocache (expire)
 	 * ```
 	 *
 	 * The value column is `LONGBLOB` on MySQL, `BYTEA` on PostgreSQL, `VARBINARY(MAX)` on SQL
 	 * Server, and `BLOB(1G)` on IBM DB2. The key is `VARCHAR2(128)` on Oracle and `VARCHAR(128)`
-	 * on IBM DB2 ({@see getColumnTypes()}).
+	 * on IBM DB2 ({@see getColumnTypes()}). `expire` is `BIGINT`, so an item can expire after
+	 * 2038; on Oracle it is `INTEGER`, which is `NUMBER(38)` there.
 	 *
 	 * `itemkey` is the primary key; the upsert of {@see set()} replaces the row with the same key.
 	 *
@@ -516,6 +636,28 @@ class TDbCache extends TSerializingCache implements IDbModule
 	{
 		$this->assertUninitialized('AutoCreateCacheTable');
 		$this->_autoCreate = TPropertyValue::ensureBoolean($value);
+	}
+
+	/**
+	 * @return bool whether the expired-item cleanup changes a 32-bit `expire` column, as in a cache
+	 *   table created before 4.4.0, to `BIGINT` ({@see ensureExpireColumn()}). Defaults to false.
+	 * @since 4.4.0
+	 */
+	public function getAutoUpgradeCacheTable(): bool
+	{
+		return $this->_autoUpgrade;
+	}
+
+	/**
+	 * @param bool|string $value whether the expired-item cleanup changes a 32-bit `expire` column
+	 *   to `BIGINT`. The database user needs `ALTER` rights; on IBM DB2 also `REORG`.
+	 * @throws \Prado\Exceptions\TInvalidOperationException if the cache is initialized.
+	 * @since 4.4.0
+	 */
+	public function setAutoUpgradeCacheTable($value): void
+	{
+		$this->assertUninitialized('AutoUpgradeCacheTable');
+		$this->_autoUpgrade = TPropertyValue::ensureBoolean($value);
 	}
 
 	/**
@@ -788,22 +930,23 @@ class TDbCache extends TSerializingCache implements IDbModule
 	}
 
 	/**
-	 * Returns the column types of the cache table for a driver: the item key, then the value.
-	 * The value is a binary column; the key is `VARCHAR` where a `CHAR` key would compare
-	 * with its padding, as on Oracle.
+	 * Returns the column types of the cache table for a driver: the item key, the value, and
+	 * the expiry. The value is a binary column; the key is `VARCHAR` where a `CHAR` key would
+	 * compare with its padding, as on Oracle. The expiry is `BIGINT`, so it holds a Unix time
+	 * after 2038; on Oracle it is `INTEGER`, which is `NUMBER(38)` there.
 	 * @param string $driver the normalized PDO driver name.
-	 * @return array{0: string, 1: string} the key type and the value type.
+	 * @return array{0: string, 1: string, 2: string} the key type, the value type, and the expiry type.
 	 * @since 4.4.0
 	 */
 	protected function getColumnTypes(string $driver): array
 	{
 		return match ($driver) {
-			TDbDriver::DRIVER_MYSQL => ['CHAR(128)', 'LONGBLOB'],
-			TDbDriver::DRIVER_PGSQL => ['CHAR(128)', 'BYTEA'],
-			TDbDriver::DRIVER_SQLSRV, TDbDriver::DRIVER_DBLIB => ['CHAR(128)', 'VARBINARY(MAX)'],
-			TDbDriver::DRIVER_OCI => ['VARCHAR2(128)', 'BLOB'],
-			TDbDriver::DRIVER_IBM => ['VARCHAR(128)', 'BLOB(1G)'],
-			default => ['CHAR(128)', 'BLOB'],
+			TDbDriver::DRIVER_MYSQL => ['CHAR(128)', 'LONGBLOB', 'BIGINT'],
+			TDbDriver::DRIVER_PGSQL => ['CHAR(128)', 'BYTEA', 'BIGINT'],
+			TDbDriver::DRIVER_SQLSRV, TDbDriver::DRIVER_DBLIB => ['CHAR(128)', 'VARBINARY(MAX)', 'BIGINT'],
+			TDbDriver::DRIVER_OCI => ['VARCHAR2(128)', 'BLOB', 'INTEGER'],
+			TDbDriver::DRIVER_IBM => ['VARCHAR(128)', 'BLOB(1G)', 'BIGINT'],
+			default => ['CHAR(128)', 'BLOB', 'BIGINT'],
 		};
 	}
 }

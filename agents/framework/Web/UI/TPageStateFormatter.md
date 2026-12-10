@@ -29,6 +29,18 @@ TPageStateFormatter is a utility class that serializes and unserializes page sta
 
 The coding carries no marker in the state, so changing `Compression.Method` reads the states already in flight as corrupted. For the same reason `Compression.Threshold` is never consulted and defaults to 0: a state that skipped compression on length could not be told from one that was never compressed. `TCompressionConfig::decompress()` throws `TIOException` on a failed decode; `decompress()` catches it and reports the state as corrupted rather than letting it escape.
 
+## State Size
+
+The posted state is decrypted and decompressed before its HMAC is checked, so the client controls what is decompressed. `TPage::MaxStateSize` (default 4 MiB, 0 for no limit) caps it: `decompress()` passes it to `TCompressionConfig::decompress()` as the maximum output length, the zlib codecs stop inflating once the output passes it, and the over-limit `TIOException` (`compression_output_too_large`) is reported as a corrupted state. An uncompressed state longer than the size is rejected the same way. Without the cap, a 389 KB posted zlib stream of zeros expanded until the request hit `memory_limit`, a fatal error no handler catches.
+
+| State after decryption | Result |
+|---|---|
+| decompresses within `MaxStateSize` | HMAC check, then restored |
+| decompresses past `MaxStateSize` | decoding stops near the size, `unserialize()` returns null |
+| uncompressed and longer than `MaxStateSize` | `unserialize()` returns null |
+
+A page whose own state is larger than the size fails on its next postback, so such a page raises `MaxStateSize`.
+
 ## Missing State
 
 `unserialize()` accepts a null or empty `$data` and returns null for it. `TPage::getRequestClientState()` returns null when the request carries no `PRADO_PAGESTATE` field, which happens on a postback that only carries `PRADO_POSTBACK_TARGET` (for example when stray markup closes the form before the hidden fields render). The state persisters turn the null return into `THttpException` 400 "page state corrupted".

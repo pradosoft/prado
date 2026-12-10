@@ -16,6 +16,22 @@ class TCustomTestSecurityManager extends TSecurityManager
 	}
 }
 
+/**
+ * Accepts every algorithm PHP offers, as an application keeping data under an excluded one does.
+ */
+class TAnyAlgorithmTestSecurityManager extends TSecurityManager
+{
+	public function supportedHashAlgorithms()
+	{
+		return hash_hmac_algos();
+	}
+
+	public function supportedCipherAlgorithms()
+	{
+		return openssl_get_cipher_methods();
+	}
+}
+
 class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 {
 	protected ?TTestApplication $app = null;
@@ -254,7 +270,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		$randomKey = $sec->publicGenerateRandomKey();
 
 		self::assertIsString($randomKey);
-		$this->assertSame(32, strlen($randomKey));
+		$this->assertSame(64, strlen($randomKey));
 	}
 
 	public function testValidationKey()
@@ -340,8 +356,8 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 	{
 		$sec = new TSecurityManager();
 		$sec->init(null);
-		$sec->setHashAlgorithm('md5');
-		self::assertEquals('md5', $sec->getHashAlgorithm());
+		$sec->setHashAlgorithm('sha512');
+		self::assertEquals('sha512', $sec->getHashAlgorithm());
 		$sec->setHashAlgorithm('sha256');
 		self::assertEquals('sha256', $sec->getHashAlgorithm());
 		try {
@@ -403,14 +419,14 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		// The initial text should be after the initial hash
 		self::assertEquals('A text to hash', substr($hashed, 64));
 
-		// Same tests with MD5
+		// Same tests with SHA-512
 		$sec->setValidationKey('AnotherKey');
-		$sec->setHashAlgorithm('md5');
+		$sec->setHashAlgorithm('sha512');
 		$hashed = $sec->hashData('A text to hash');
-		// Lenght of md5 hashed data must be 46 (32 + strlen data)
-		self::assertEquals(46, strlen($hashed));
+		// Length of sha512 hashed data must be 142 (128 + strlen data)
+		self::assertEquals(142, strlen($hashed));
 		// The initial text should be after the initial hash
-		self::assertEquals('A text to hash', substr($hashed, 32));
+		self::assertEquals('A text to hash', substr($hashed, 128));
 	}
 
 	public function testValidateData()
@@ -435,8 +451,9 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		$algos = $sec->supportedHashAlgorithms();
 		self::assertIsArray($algos);
 		self::assertNotEmpty($algos);
-		self::assertContains('md5', $algos);
 		self::assertContains('sha256', $algos);
+		self::assertContains('sha384', $algos);
+		self::assertContains('sha512', $algos);
 	}
 
 	public function testSupportedCipherAlgorithms()
@@ -477,6 +494,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('testEncryptionKey');
 
 		foreach (['md5', 'sha1', 'sha256'] as $algo) {
@@ -498,6 +516,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('sameKey');
 
 		$plainText = 'Same plaintext';
@@ -671,7 +690,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		$plainText = 'Test data';
 		$encrypted = $sec->encrypt($plainText);
 
-		$sec->setCryptAlgorithm('aes-256-ecb');
+		$sec->setCryptAlgorithm('aes-256-ctr');
 		$decrypted = $sec->decrypt($encrypted);
 		self::assertNotEquals($plainText, $decrypted);
 	}
@@ -787,6 +806,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('sharedkey');
 
 		$plainText = 'Data to verify key derivation';
@@ -876,6 +896,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('testKey');
 		$plainText = 'Testing all hash algorithms as encryption key algorithm';
 
@@ -898,6 +919,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('testKey');
 		$sec->setEncryptionKeyAlgorithm('sha256');
 
@@ -935,7 +957,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$testData = 'Testing data with different hash algorithms';
 
-		foreach (['md5', 'sha1', 'sha256'] as $algo) {
+		foreach (['sha256', 'sha384', 'sha512'] as $algo) {
 			if (!in_array($algo, $sec->supportedHashAlgorithms())) {
 				continue;
 			}
@@ -1037,6 +1059,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('hmacKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1055,6 +1078,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 
@@ -1083,6 +1107,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('migrateKey');
 		$sec->setValidationKey('validationKey');
 
@@ -1110,6 +1135,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1143,6 +1169,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(false);
@@ -1174,6 +1201,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('migrateKey');
 		$sec->setValidationKey('validationKey');
 
@@ -1201,6 +1229,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1227,6 +1256,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1255,6 +1285,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setValidationKey('sharedValidationKey');
 		$sec->setUseEncryptionHmac(true);
 
@@ -1278,13 +1309,14 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
 
 		$plainText = 'HMAC round-trip across hash algorithms';
 
-		foreach (['md5', 'sha1', 'sha256'] as $algo) {
+		foreach (['sha256', 'sha384', 'sha512'] as $algo) {
 			$sec->setHashAlgorithm($algo);
 			$encrypted = $sec->encrypt($plainText);
 			$decrypted = $sec->decrypt($encrypted);
@@ -1398,6 +1430,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 
@@ -1479,6 +1512,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1495,6 +1529,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1516,6 +1551,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1541,6 +1577,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('encKey');
 		$sec->setValidationKey('originalKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1565,6 +1602,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1573,8 +1611,8 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		$plainText = 'Hash algorithm mismatch';
 		$encrypted = $sec->encrypt($plainText);
 
-		// Switch to md5 — different HMAC length (16 raw bytes vs 32) and value.
-		$sec->setHashAlgorithm('md5');
+		// Switch to sha512: a different HMAC length (64 raw bytes instead of 32) and value.
+		$sec->setHashAlgorithm('sha512');
 		self::assertFalse($sec->decrypt($encrypted));
 	}
 
@@ -1590,6 +1628,7 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 
 		$sec = new TSecurityManager();
 		$sec->init(null);
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
 		$sec->setEncryptionKey('aKey');
 		$sec->setValidationKey('validationKey');
 		$sec->setUseEncryptionHmac(true);
@@ -1649,5 +1688,439 @@ class TSecurityManagerTest extends \PHPUnit\Framework\TestCase
 		// sha256 HMAC hex = 64 chars; total must be 64 + 21 bytes.
 		self::assertEquals(64 + strlen($data), strlen($hashed));
 		self::assertEquals($data, $sec->validateData($hashed));
+	}
+
+	// -------------------------------------------------------------------------
+	// EncryptionVersion: the derived-key format (version 2) and the legacy format
+	// -------------------------------------------------------------------------
+
+	/**
+	 * @return TSecurityManager a manager with fixed keys and the default properties
+	 */
+	private function newKeyedManager(string $encryptionKey = 'anEncryptionKey', string $validationKey = 'aValidationKey'): TSecurityManager
+	{
+		$sec = new TSecurityManager();
+		$sec->init(null);
+		$sec->setEncryptionKey($encryptionKey);
+		$sec->setValidationKey($validationKey);
+		return $sec;
+	}
+
+	public function testEncryptionVersionDefaultsToDerived()
+	{
+		$sec = new TSecurityManager();
+		self::assertSame(2, TSecurityManager::ENCRYPTION_VERSION_DERIVED);
+		self::assertSame(1, TSecurityManager::ENCRYPTION_VERSION_LEGACY);
+		self::assertSame(TSecurityManager::ENCRYPTION_VERSION_DERIVED, $sec->getEncryptionVersion());
+	}
+
+	public function testEncryptionVersionSetterAcceptsIntegersAndNumericStrings()
+	{
+		$sec = new TSecurityManager();
+		$sec->setEncryptionVersion(1);
+		self::assertSame(1, $sec->getEncryptionVersion());
+		$sec->setEncryptionVersion('2');
+		self::assertSame(2, $sec->getEncryptionVersion());
+	}
+
+	public static function invalidEncryptionVersions(): array
+	{
+		return ['zero' => [0], 'three' => [3], 'negative' => [-1], 'word' => ['derived']];
+	}
+
+	/**
+	 * @dataProvider invalidEncryptionVersions
+	 */
+	public function testEncryptionVersionInvalidThrows($version)
+	{
+		$sec = new TSecurityManager();
+		try {
+			$sec->setEncryptionVersion($version);
+			self::fail('An invalid EncryptionVersion must throw');
+		} catch (TInvalidDataValueException $e) {
+			self::assertSame('securitymanager_encryption_version_invalid', $e->getErrorCode());
+		}
+		self::assertSame(TSecurityManager::ENCRYPTION_VERSION_DERIVED, $sec->getEncryptionVersion());
+	}
+
+	public function testDerivedLayoutIsVersionHmacIvCiphertext()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('short');
+
+		// 1 version byte, a 32 byte HMAC-SHA256, a 16 byte IV, one 16 byte AES block.
+		self::assertSame("\x02", $encrypted[0]);
+		self::assertSame(1 + 32 + 16 + 16, strlen($encrypted));
+		self::assertSame('short', $sec->decrypt($encrypted));
+	}
+
+	public function testDerivedCipherKeyIsTheFullLengthHkdfOfTheEncryptionKey()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+		$iv = substr($encrypted, 33, 16);
+		$ciphertext = substr($encrypted, 49);
+
+		$key = hash_hkdf('sha512', 'anEncryptionKey', 32, 'prado:securitymanager:v2:encrypt:aes-256-cbc');
+		self::assertSame(32, strlen($key));
+		self::assertSame('the plain text', openssl_decrypt($ciphertext, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv));
+
+		// The legacy key, the hexadecimal digest, does not decrypt the derived format.
+		$legacyKey = hash('sha256', 'anEncryptionKey');
+		self::assertNotSame('the plain text', openssl_decrypt($ciphertext, 'aes-256-cbc', $legacyKey, OPENSSL_RAW_DATA, $iv));
+	}
+
+	public function testDerivedHmacCoversVersionCipherIvAndCiphertext()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+
+		$key = hash_hkdf('sha512', 'aValidationKey', 64, 'prado:securitymanager:v2:authenticate');
+		$expected = hash_hmac('sha256', "\x02" . "aes-256-cbc\0" . substr($encrypted, 33), $key, true);
+		self::assertSame($expected, substr($encrypted, 1, 32));
+	}
+
+	public function testLegacyCipherKeyIsTheFirst32DigestCharacters()
+	{
+		$sec = $this->newKeyedManager();
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
+		$encrypted = $sec->encrypt('the plain text');
+
+		// Legacy layout: a 32 byte HMAC, a 16 byte IV, base64 ciphertext.
+		$iv = substr($encrypted, 32, 16);
+		$key = substr(hash('sha256', 'anEncryptionKey'), 0, 32);
+		self::assertSame('the plain text', openssl_decrypt(substr($encrypted, 48), 'aes-256-cbc', $key, 0, $iv));
+	}
+
+	public static function derivedTamperOffsets(): array
+	{
+		return [
+			'version byte' => [0],
+			'first HMAC byte' => [1],
+			'last HMAC byte' => [32],
+			'first IV byte' => [33],
+			'last IV byte' => [48],
+			'first ciphertext byte' => [49],
+			'last ciphertext byte' => [-1],
+		];
+	}
+
+	/**
+	 * @dataProvider derivedTamperOffsets
+	 */
+	public function testDerivedTamperingReturnsFalse(int $offset)
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+		$offset = $offset < 0 ? strlen($encrypted) + $offset : $offset;
+		$encrypted[$offset] = chr(ord($encrypted[$offset]) ^ 0x01);
+
+		self::assertFalse($sec->decrypt($encrypted));
+	}
+
+	/**
+	 * @dataProvider derivedTamperOffsets
+	 */
+	public function testDerivedTamperingIsNotRecoveredWithUseEncryptionHmacOff(int $offset)
+	{
+		$sec = $this->newKeyedManager();
+		$sec->setUseEncryptionHmac(false);
+		$encrypted = $sec->encrypt('the plain text');
+		$offset = $offset < 0 ? strlen($encrypted) + $offset : $offset;
+		$encrypted[$offset] = chr(ord($encrypted[$offset]) ^ 0x01);
+
+		// The derived format rejects it. The input is then read as the legacy format without
+		// an HMAC, which returns `false` or, about 4 times in a million, other bytes.
+		self::assertNull(PradoUnit::invoke($sec, 'decryptDerived', $encrypted));
+		self::assertNotSame('the plain text', $sec->decrypt($encrypted));
+	}
+
+	public function testDerivedIsAuthenticatedWithUseEncryptionHmacOff()
+	{
+		$sec = $this->newKeyedManager();
+		$sec->setUseEncryptionHmac(false);
+		$encrypted = $sec->encrypt('short');
+
+		self::assertSame("\x02", $encrypted[0]);
+		self::assertSame(1 + 32 + 16 + 16, strlen($encrypted));
+		self::assertSame('short', $sec->decrypt($encrypted));
+	}
+
+	public function testDerivedTruncatedInputReturnsFalse()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+
+		self::assertFalse($sec->decrypt("\x02"));
+		self::assertFalse($sec->decrypt(substr($encrypted, 0, 48)));
+		self::assertFalse($sec->decrypt(substr($encrypted, 0, 49)));
+		self::assertFalse($sec->decrypt(substr($encrypted, 0, -1)));
+	}
+
+	public function testDerivedChangedCipherFailsTheHmac()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+
+		// aes-256-ctr has no padding, so only the HMAC, which covers the cipher name, rejects it.
+		$sec->setCryptAlgorithm('aes-256-ctr');
+		self::assertFalse($sec->decrypt($encrypted));
+		$sec->setCryptAlgorithm('aes-256-cbc');
+		self::assertSame('the plain text', $sec->decrypt($encrypted));
+	}
+
+	public function testDerivedChangedHashAlgorithmReturnsFalse()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+
+		$sec->setHashAlgorithm('sha512');
+		self::assertFalse($sec->decrypt($encrypted));
+		$sec->setHashAlgorithm('sha256');
+		self::assertSame('the plain text', $sec->decrypt($encrypted));
+	}
+
+	public function testDerivedKeysFollowTheKeyProperties()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+
+		$sec->setValidationKey('anotherValidationKey');
+		self::assertFalse($sec->decrypt($encrypted));
+		self::assertSame('second', $sec->decrypt($sec->encrypt('second')));
+		$sec->setValidationKey('aValidationKey');
+		self::assertSame('the plain text', $sec->decrypt($encrypted));
+
+		$sec->setEncryptionKey('anotherEncryptionKey');
+		self::assertNotSame('the plain text', $sec->decrypt($encrypted));
+		self::assertSame('third', $sec->decrypt($sec->encrypt('third')));
+		$sec->setEncryptionKey('anEncryptionKey');
+		self::assertSame('the plain text', $sec->decrypt($encrypted));
+	}
+
+	public function testDerivedIgnoresEncryptionKeyAlgorithm()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+
+		$sec->setEncryptionKeyAlgorithm('md5');
+		self::assertSame('the plain text', $sec->decrypt($encrypted));
+	}
+
+	public static function derivedCiphersAndHashes(): array
+	{
+		return [
+			'aes-128-cbc sha256' => ['aes-128-cbc', 'sha256', 16],
+			'aes-192-cbc sha384' => ['aes-192-cbc', 'sha384', 24],
+			'aes-256-cbc sha512' => ['aes-256-cbc', 'sha512', 32],
+			'aes-256-ctr sha3-256' => ['aes-256-ctr', 'sha3-256', 32],
+			'camellia-256-cbc sha512/256' => ['camellia-256-cbc', 'sha512/256', 32],
+		];
+	}
+
+	/**
+	 * @dataProvider derivedCiphersAndHashes
+	 */
+	public function testDerivedRoundTripDerivesTheKeyLengthOfTheCipher(string $cipher, string $hash, int $keyLength)
+	{
+		$sec = $this->newKeyedManager();
+		if (!in_array($cipher, $sec->supportedCipherAlgorithms(), true) || !in_array($hash, $sec->supportedHashAlgorithms(), true)) {
+			self::markTestSkipped("$cipher or $hash is not available");
+		}
+		$sec->setCryptAlgorithm($cipher);
+		$sec->setHashAlgorithm($hash);
+		$plain = random_bytes(1000);
+
+		self::assertSame($keyLength, strlen(PradoUnit::invoke($sec, 'getDerivedEncryptionKey')));
+		self::assertSame($plain, $sec->decrypt($sec->encrypt($plain)));
+		self::assertSame('', $sec->decrypt($sec->encrypt('')));
+	}
+
+	public function testDerivedManagersWithTheSameKeysInteroperate()
+	{
+		$encrypted = $this->newKeyedManager()->encrypt('the plain text');
+
+		self::assertSame('the plain text', $this->newKeyedManager()->decrypt($encrypted));
+		self::assertNotSame('the plain text', $this->newKeyedManager('otherKey')->decrypt($encrypted));
+		self::assertFalse($this->newKeyedManager('anEncryptionKey', 'otherKey')->decrypt($encrypted));
+	}
+
+	public function testLegacyDataDecryptsUnderTheDerivedVersion()
+	{
+		$sec = $this->newKeyedManager();
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
+		$authenticated = $sec->encrypt('the plain text');
+		$sec->setUseEncryptionHmac(false);
+		$plain = $sec->encrypt('the plain text');
+
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_DERIVED);
+		self::assertSame('the plain text', $sec->decrypt($authenticated));
+		self::assertSame('the plain text', $sec->decrypt($plain));
+
+		$sec->setUseEncryptionHmac(true);
+		self::assertSame('the plain text', $sec->decrypt($authenticated));
+		self::assertFalse($sec->decrypt($plain));
+	}
+
+	public function testDerivedDataDecryptsUnderTheLegacyVersion()
+	{
+		$sec = $this->newKeyedManager();
+		$encrypted = $sec->encrypt('the plain text');
+
+		$sec->setEncryptionVersion(TSecurityManager::ENCRYPTION_VERSION_LEGACY);
+		self::assertSame('the plain text', $sec->decrypt($encrypted));
+		self::assertSame(32 + 16 + 24, strlen($sec->encrypt('short')));
+	}
+
+	public function testLegacyInputShorterThanTheIvReturnsFalseWithUseEncryptionHmacOff()
+	{
+		$sec = $this->newKeyedManager();
+		$sec->setUseEncryptionHmac(false);
+
+		self::assertFalse($sec->decrypt('abc'));
+		self::assertFalse($sec->decrypt(str_repeat('a', 15)));
+	}
+
+	public function testGeneratedKeysHold256Bits()
+	{
+		$sec = new TSecurityManager();
+		$sec->init(null);
+
+		self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $sec->getEncryptionKey());
+		self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $sec->getValidationKey());
+		self::assertNotSame($sec->getEncryptionKey(), $sec->getValidationKey());
+	}
+
+	// -------------------------------------------------------------------------
+	// supportedHashAlgorithms / supportedCipherAlgorithms: excluded algorithms
+	// -------------------------------------------------------------------------
+
+	public function testSupportedHashAlgorithmsHaveA256BitDigest()
+	{
+		$sec = new TSecurityManager();
+		$algos = $sec->supportedHashAlgorithms();
+
+		self::assertSame(array_values($algos), $algos);
+		foreach ($algos as $algo) {
+			self::assertGreaterThanOrEqual(TSecurityManager::MIN_HMAC_LENGTH, strlen(hash_hmac($algo, '', 'key', true)), $algo);
+		}
+		foreach (array_diff(hash_hmac_algos(), $algos) as $algo) {
+			self::assertLessThan(TSecurityManager::MIN_HMAC_LENGTH, strlen(hash_hmac($algo, '', 'key', true)), $algo);
+		}
+	}
+
+	public static function excludedHashAlgorithms(): array
+	{
+		return ['md5' => ['md5'], 'sha1' => ['sha1'], 'sha224' => ['sha224'], 'ripemd160' => ['ripemd160'], 'crc32' => ['crc32']];
+	}
+
+	/**
+	 * @dataProvider excludedHashAlgorithms
+	 */
+	public function testHashAlgorithmExcludedThrows(string $algo)
+	{
+		$sec = new TSecurityManager();
+		self::assertNotContains($algo, $sec->supportedHashAlgorithms());
+		try {
+			$sec->setHashAlgorithm($algo);
+			self::fail("HashAlgorithm $algo must throw");
+		} catch (TInvalidDataValueException $e) {
+			self::assertSame('securitymanager_hash_algorithm_invalid', $e->getErrorCode());
+		}
+		self::assertSame('sha256', $sec->getHashAlgorithm());
+	}
+
+	public function testEncryptionKeyAlgorithmKeepsTheLegacyDigests()
+	{
+		$sec = new TSecurityManager();
+		foreach (['md5', 'sha1', 'sha256'] as $algo) {
+			$sec->setEncryptionKeyAlgorithm($algo);
+			self::assertSame($algo, $sec->getEncryptionKeyAlgorithm());
+		}
+	}
+
+	public function testSupportedCipherAlgorithmsTakeA16ByteIvAndA16ByteKey()
+	{
+		$sec = new TSecurityManager();
+		$ciphers = $sec->supportedCipherAlgorithms();
+
+		self::assertSame(array_values($ciphers), $ciphers);
+		self::assertContains('aes-256-cbc', $ciphers);
+		self::assertContains('aes-256-ctr', $ciphers);
+		self::assertContains('aes-128-cbc', $ciphers);
+		foreach ($ciphers as $cipher) {
+			self::assertSame(TSecurityManager::CIPHER_IV_LENGTH, openssl_cipher_iv_length($cipher), $cipher);
+			self::assertGreaterThanOrEqual(TSecurityManager::MIN_CIPHER_KEY_LENGTH, openssl_cipher_key_length($cipher), $cipher);
+			self::assertDoesNotMatchRegularExpression('/-(ecb|gcm|ccm|ocb|xts|cts|siv|wrap|hmac)\b|^des|^bf|^rc[24]|poly1305/', $cipher);
+		}
+	}
+
+	public function testEverySupportedCipherRoundTripsInBothVersions()
+	{
+		$sec = $this->newKeyedManager();
+		foreach ($sec->supportedCipherAlgorithms() as $cipher) {
+			$sec->setCryptAlgorithm($cipher);
+			foreach ([TSecurityManager::ENCRYPTION_VERSION_DERIVED, TSecurityManager::ENCRYPTION_VERSION_LEGACY] as $version) {
+				$sec->setEncryptionVersion($version);
+				foreach (['', 'a', str_repeat('b', 16), str_repeat('c', 1000)] as $plain) {
+					self::assertSame($plain, $sec->decrypt($sec->encrypt($plain)), "$cipher version $version length " . strlen($plain));
+				}
+			}
+		}
+	}
+
+	public static function excludedCipherAlgorithms(): array
+	{
+		return [
+			'no IV' => ['aes-256-ecb'],
+			'AEAD gcm' => ['aes-256-gcm'],
+			'AEAD ccm' => ['aes-256-ccm'],
+			'AEAD ocb' => ['aes-256-ocb'],
+			'AEAD chacha' => ['chacha20-poly1305'],
+			'64 bit block' => ['des-ede3-cbc'],
+			'single DES' => ['des-cbc'],
+			'blowfish' => ['bf-cbc'],
+			'stream without IV' => ['rc4'],
+			'disk mode' => ['aes-256-xts'],
+			'key wrap' => ['aes-256-wrap'],
+			'TLS record' => ['aes-256-cbc-hmac-sha256'],
+			'ciphertext stealing' => ['aes-256-cbc-cts'],
+			'unknown' => ['not-a-cipher'],
+		];
+	}
+
+	/**
+	 * @dataProvider excludedCipherAlgorithms
+	 */
+	public function testCryptAlgorithmExcludedThrows(string $cipher)
+	{
+		$sec = new TSecurityManager();
+		self::assertNotContains($cipher, $sec->supportedCipherAlgorithms());
+		self::assertFalse(PradoUnit::invoke($sec, 'isSupportedCipher', $cipher));
+		try {
+			$sec->setCryptAlgorithm($cipher);
+			self::fail("CryptAlgorithm $cipher must throw");
+		} catch (TInvalidDataValueException $e) {
+			self::assertSame('securitymanager_crypt_algorithm_invalid', $e->getErrorCode());
+		}
+		self::assertSame('aes-256-cbc', $sec->getCryptAlgorithm());
+	}
+
+	public function testSubclassAcceptsExcludedAlgorithms()
+	{
+		$sec = new TAnyAlgorithmTestSecurityManager();
+		$sec->init(null);
+		$sec->setEncryptionKey('anEncryptionKey');
+		$sec->setValidationKey('aValidationKey');
+
+		$sec->setHashAlgorithm('sha1');
+		self::assertSame('data', $sec->validateData($sec->hashData('data')));
+		self::assertSame('the plain text', $sec->decrypt($sec->encrypt('the plain text')));
+
+		// A cipher without an IV has an empty IV field in the derived format.
+		$sec->setCryptAlgorithm('aes-256-ecb');
+		$encrypted = $sec->encrypt('short');
+		self::assertSame(1 + 20 + 0 + 16, strlen($encrypted));
+		self::assertSame('short', $sec->decrypt($encrypted));
 	}
 }

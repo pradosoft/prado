@@ -40,7 +40,7 @@ A skin sets `ActiveControl.UpdateMode` for every control of a type. `TBaseActive
 | Condition | Result |
 |---|---|
 | `data-prado-morph="skip"` on an element | The element and its subtree are left as they are |
-| New `<script>`, or one whose text changed | Runs once with the page CSP nonce, in document order; inert (`type="text/x-prado-morph"`, original in `data-prado-script-type`) until then |
+| New `<script>`, or one whose text changed | Runs once with the page CSP nonce, in document order through `Prado.Element.runScripts()`, which waits for an external script to load before the scripts after it; inert (`type="text/x-prado-morph"`, original in `data-prado-script-type`) until then |
 | Unchanged `<script>` | Does not run again |
 | Focused field, unchanged since the callback was sent | Takes the server value; keeps focus and caret |
 | Focused field the user changed after the callback was sent | Keeps what the user typed |

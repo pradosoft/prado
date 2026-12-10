@@ -12,6 +12,7 @@ namespace Prado\IO\Socket;
 
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Exceptions\TNotSupportedException;
+use Prado\Exceptions\TSocketException;
 use Prado\IO\Async\ITickableEventLoop;
 use Prado\IO\Async\TLoopSuspension;
 use Prado\IO\IResource;
@@ -46,6 +47,17 @@ use Revolt\EventLoop\Suspension;
  * throws goes to the {@see setErrorHandler() ErrorHandler} when one is set; without one the
  * exception leaves `tick()` or {@see run()} after the loop's bookkeeping is complete, so the
  * other callbacks stay registered and the next tick continues.
+ *
+ * `select()` watches descriptors below `FD_SETSIZE` (1,024) and refuses the whole call when a
+ * stream at or above it joins, so the reactor refuses such a stream where it enters.
+ * {@see onReadable()}, {@see onWritable()}, {@see onExcept()} and so {@see register()} test the
+ * stream with a zero-timeout `select()` and throw a {@see TSocketException} when it is refused.
+ * {@see registerServer()} closes an accepted connection that is refused and reports it.  A wait
+ * that `select()` still refuses disables the refused streams and reports the exception, and the
+ * next tick serves the others.  Descriptor numbers count every open file of the process.  The
+ * self-pipe opens on the first tick, so a reactor first ticked after the process holds 1,024
+ * descriptors has every wait refused.  A server with more connections uses
+ * {@see \Prado\IO\Async\TRevoltEventLoop} with the ev, event or uv extension.
  *
  * Timers read the {@see getMonotonicClock() monotonic clock}, so a wall-clock change does not
  * lengthen or shorten them.  {@see setMonotonicClock()} re-bases pending timers onto the new
@@ -99,8 +111,8 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	/** @var array<int, array<string, true>> The signal callback identifiers, keyed by signal. */
 	private array $_signals = [];
 
-	/** @var array<int, mixed> The signal handlers in place before the reactor's, keyed by signal. */
-	private array $_priorSignalHandlers = [];
+	/** @var array<int, array<int, array{handler: \Closure, prior: mixed}>> The handler every reactor installed and the handler it replaced, keyed by signal and reactor object id. */
+	private static array $_signalHandlers = [];
 
 	/** @var array<int, true> The signals caught since the last dispatch. */
 	private array $_pendingSignals = [];
@@ -218,10 +230,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	 * Watches a stream for readability.
 	 * @param mixed $stream A stream resource or an {@see IResource}.
 	 * @param callable $callback Called as `(string $callbackId, mixed $stream)`.
+	 * @throws TSocketException When `select()` refuses the stream, as for a descriptor at or above `FD_SETSIZE`.
 	 * @return string The callback identifier.
 	 */
 	public function onReadable(mixed $stream, callable $callback): string
 	{
+		$this->ensureSelectable($stream);
 		return $this->add(self::TYPE_READABLE, $callback, ['stream' => $stream]);
 	}
 
@@ -230,10 +244,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	 * watcher is {@see disable() disabled} or {@see cancel() cancelled} once the output drains.
 	 * @param mixed $stream A stream resource or an {@see IResource}.
 	 * @param callable $callback Called as `(string $callbackId, mixed $stream)`.
+	 * @throws TSocketException When `select()` refuses the stream, as for a descriptor at or above `FD_SETSIZE`.
 	 * @return string The callback identifier.
 	 */
 	public function onWritable(mixed $stream, callable $callback): string
 	{
+		$this->ensureSelectable($stream);
 		return $this->add(self::TYPE_WRITABLE, $callback, ['stream' => $stream]);
 	}
 
@@ -241,17 +257,22 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	 * Watches a stream for out-of-band data.
 	 * @param mixed $stream A stream resource or an {@see IResource}.
 	 * @param callable $callback Called as `(string $callbackId, mixed $stream)`.
+	 * @throws TSocketException When `select()` refuses the stream, as for a descriptor at or above `FD_SETSIZE`.
 	 * @return string The callback identifier.
 	 */
 	public function onExcept(mixed $stream, callable $callback): string
 	{
+		$this->ensureSelectable($stream);
 		return $this->add(self::TYPE_EXCEPT, $callback, ['stream' => $stream]);
 	}
 
 	/**
 	 * Watches a process signal.  The reactor installs its own `pcntl_signal()` handler for the
 	 * signal while a callback watches it and restores the prior handler when the last callback is
-	 * cancelled.  The callback runs from {@see tick()}, not from the handler.
+	 * cancelled or the reactor is released.  Reactors watching one signal may release it in any
+	 * order; the handler in place before the first one returns after the last.  A handler that
+	 * other code installed over the reactor's stays installed.  The handler holds the reactor
+	 * weakly, so it does not keep the reactor alive.  The callback runs from {@see tick()}, not from the handler.
 	 * @param int $signal The signal number.
 	 * @param callable $callback Called as `(string $callbackId, int $signal)`.
 	 * @throws TNotSupportedException When the pcntl extension is not loaded.
@@ -260,15 +281,17 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	public function onSignal(int $signal, callable $callback): string
 	{
 		if (!function_exists('pcntl_signal')) {
-			throw new TNotSupportedException('eventloop_signals_unsupported');
+			// Only a PHP build without pcntl reaches this.
+			throw new TNotSupportedException('eventloop_signals_unsupported'); // @codeCoverageIgnore
 		}
 		$id = $this->add(self::TYPE_SIGNAL, $callback, ['signal' => $signal]);
 		if (!isset($this->_signals[$signal])) {
-			$this->_priorSignalHandlers[$signal] = pcntl_signal_get_handler($signal);
-			pcntl_signal($signal, function (int $caught): void {
-				$this->_pendingSignals[$caught] = true;
-				$this->wake();
-			});
+			$reactor = \WeakReference::create($this);
+			$handler = static function (int $caught) use ($reactor): void {
+				$reactor->get()?->recordSignal($caught);
+			};
+			self::$_signalHandlers[$signal][spl_object_id($this)] = ['handler' => $handler, 'prior' => pcntl_signal_get_handler($signal)];
+			pcntl_signal($signal, $handler);
 		}
 		$this->_signals[$signal][$id] = true;
 		return $id;
@@ -434,10 +457,13 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	/**
 	 * Runs one iteration: prunes closed streams, runs the deferred callbacks, waits for readiness
 	 * up to the timeout or the next timer, then runs the caught signals, the due timers, and the
-	 * ready streams.  An empty loop returns at once when the timeout is null.
+	 * ready streams.  An empty loop returns at once when the timeout is null.  A wait that `select()`
+	 * refuses disables the streams it refuses and goes to the {@see setErrorHandler() ErrorHandler}
+	 * after the timers run.
 	 * @param ?float $timeout The maximum seconds to wait; null waits for the next event.
-	 * @throws \Throwable The exception a callback threw with no {@see setErrorHandler() ErrorHandler}.
-	 * @return int The number of ready streams, or 0 on timeout or select error.
+	 * @throws \Throwable The exception a callback threw, or the {@see TSocketException} of a refused
+	 *   wait, with no {@see setErrorHandler() ErrorHandler}.
+	 * @return int The number of ready streams, or 0 on timeout or an interrupted or refused wait.
 	 * @phpstan-impure
 	 */
 	public function tick(?float $timeout = null): int
@@ -454,14 +480,21 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		[$seconds, $microseconds] = $this->splitDelay($this->resolveTimeout($timeout));
 		$write = $write ?: null;
 		$except = $except ?: null;
+		$refused = null;
 		$this->_selecting = true;
 		try {
-			$count = TSocketServer::select($read, $write, $except, $seconds, $microseconds);
+			$count = $this->select($read, $write, $except, $seconds, $microseconds);
+		} catch (TSocketException $e) {
+			$refused = $e;
+			$count = false;
 		} finally {
 			$this->_selecting = false;
 		}
 		if ($count === false) {
 			$read = $write = $except = [];
+		}
+		if ($refused !== null) {
+			$this->disableRefusedStreams();
 		}
 		if (isset($read[self::WAKE_KEY])) {
 			$this->drainWake();
@@ -473,6 +506,9 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		$this->dispatchStreams($read, self::TYPE_READABLE);
 		$this->dispatchStreams($write ?? [], self::TYPE_WRITABLE);
 		$this->dispatchStreams($except ?? [], self::TYPE_EXCEPT);
+		if ($refused !== null) {
+			$this->report($refused);
+		}
 		return count($read) + count($write ?? []) + count($except ?? []);
 	}
 
@@ -557,8 +593,10 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	 * Watches a listening server and folds its accepted connections into the loop.  The server
 	 * is set non-blocking and registered with a readable callback that
 	 * {@see TSocketServer::accept() accepts} each pending connection, sets it non-blocking, and
-	 * registers it with $onData as its readable callback.  {@see unregister()} of the server
-	 * undoes it; the connections stay registered.
+	 * registers it with $onData as its readable callback.  A connection that `select()` refuses is
+	 * closed and its {@see TSocketException} goes to the {@see setErrorHandler() ErrorHandler}; the
+	 * server keeps accepting.  {@see unregister()} of the server undoes it; the connections stay
+	 * registered.
 	 * @param TSocketServer $server The listening server.
 	 * @param callable $onData Called as `(string $callbackId, TSocketStream $connection)` when a connection has bytes to read.
 	 */
@@ -569,7 +607,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 			$connection = $server->accept(0.0);
 			if ($connection !== null) {
 				$connection->setBlocking(false);
-				$this->register($connection, onReadable: $onData);
+				try {
+					$this->register($connection, onReadable: $onData);
+				} catch (TSocketException $e) {
+					$connection->close();
+					throw $e;
+				}
 			}
 		});
 	}
@@ -642,11 +685,21 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		try {
 			($callback['callback'])($callbackId, ...$args);
 		} catch (\Throwable $e) {
-			if ($this->_errorHandler === null) {
-				throw $e;
-			}
-			($this->_errorHandler)($e);
+			$this->report($e);
 		}
+	}
+
+	/**
+	 * Sends an exception to the {@see setErrorHandler() ErrorHandler}, or throws it without one.
+	 * @param \Throwable $e The exception.
+	 * @throws \Throwable The exception when no error handler is set.
+	 */
+	private function report(\Throwable $e): void
+	{
+		if ($this->_errorHandler === null) {
+			throw $e;
+		}
+		($this->_errorHandler)($e);
 	}
 
 	/**
@@ -658,21 +711,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		$count = count($this->_deferQueue);
 		while ($count-- > 0 && $this->_deferQueue !== []) {
 			$id = array_shift($this->_deferQueue);
-			$callback = $this->_callbacks[$id] ?? null;
-			if ($callback === null) {
-				continue;
-			}
+			$callback = $this->_callbacks[$id];   // cancel() and disable() remove the id from the queue
 			unset($this->_callbacks[$id]);
-			if (!$callback['enabled']) {
-				continue;
-			}
 			try {
 				($callback['callback'])($id);
 			} catch (\Throwable $e) {
-				if ($this->_errorHandler === null) {
-					throw $e;
-				}
-				($this->_errorHandler)($e);
+				$this->report($e);
 			}
 		}
 	}
@@ -702,10 +746,7 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 				try {
 					($callback['callback'])($id);
 				} catch (\Throwable $e) {
-					if ($this->_errorHandler === null) {
-						throw $e;
-					}
-					($this->_errorHandler)($e);
+					$this->report($e);
 				}
 			} else {
 				$this->_callbacks[$id]['when'] = $now + $callback['delay'];
@@ -772,6 +813,62 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	}
 
 	/**
+	 * Waits for readiness with {@see TSocketServer::select()}.  {@see tick()} and the stream probe
+	 * of {@see onReadable()}, {@see onWritable()} and {@see onExcept()} wait through it.
+	 * @param ?array &$read Streams to watch for readability.
+	 * @param ?array &$write Streams to watch for writability.
+	 * @param ?array &$except Streams to watch for out-of-band data.
+	 * @param ?int $seconds Timeout seconds; null blocks indefinitely.
+	 * @param int $microseconds Additional timeout microseconds.
+	 * @throws TSocketException When `select()` refuses the call.
+	 * @throws \ValueError When no set holds a stream `stream_select()` can watch.
+	 * @return false|int The number of ready streams, or false when a signal interrupts the wait.
+	 */
+	protected function select(?array &$read, ?array &$write, ?array &$except, ?int $seconds, int $microseconds = 0): false|int
+	{
+		return TSocketServer::select($read, $write, $except, $seconds, $microseconds);
+	}
+
+	/**
+	 * Tests a stream alone with a zero-timeout {@see select()}.  A closed stream passes; the next
+	 * tick prunes it.  A stream `select()` cannot represent, such as `php://memory`, passes;
+	 * `select()` skips it in every wait.
+	 * @param mixed $stream A stream resource or an {@see IResource}.
+	 * @throws TSocketException When `select()` refuses the stream.
+	 */
+	private function ensureSelectable(mixed $stream): void
+	{
+		if (!is_resource(self::resourceOf($stream))) {
+			return;
+		}
+		$read = [$stream];
+		$write = $except = null;
+		try {
+			$this->select($read, $write, $except, 0);
+		} catch (\ValueError $e) {
+			// stream_select() skips a stream it cannot represent and then has no stream to watch.
+		}
+	}
+
+	/**
+	 * Disables the enabled stream callbacks whose stream {@see ensureSelectable()} refuses, so the
+	 * next tick waits on the others.
+	 */
+	private function disableRefusedStreams(): void
+	{
+		foreach ($this->_callbacks as $id => $callback) {
+			if (!$callback['enabled'] || $callback['stream'] === null) {
+				continue;
+			}
+			try {
+				$this->ensureSelectable($callback['stream']);
+			} catch (TSocketException $e) {
+				$this->_callbacks[$id]['enabled'] = false;
+			}
+		}
+	}
+
+	/**
 	 * Delivers pending signals to the PHP handlers, so handlers installed in sync mode, such as
 	 * the {@see \Prado\Util\TSignalsDispatcher}, run during a tick.
 	 */
@@ -780,6 +877,16 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		if (function_exists('pcntl_signal_dispatch')) {
 			pcntl_signal_dispatch();
 		}
+	}
+
+	/**
+	 * Records a caught signal for the next dispatch and ends a wait in progress.
+	 * @param int $signal The signal number.
+	 */
+	private function recordSignal(int $signal): void
+	{
+		$this->_pendingSignals[$signal] = true;
+		$this->wake();
 	}
 
 	/**
@@ -798,15 +905,31 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	}
 
 	/**
-	 * Returns a signal to the handler in place before {@see onSignal()}.
+	 * Takes the reactor's handler out of the signal's chain of handlers.  A later reactor that
+	 * replaced it takes over the handler it replaced; when the reactor's handler is the installed
+	 * one, the handler it replaced is installed again.  Reactors released in any order leave the
+	 * handler in place before the first one.  A clone installed no handler, so it changes none.
 	 * @param int $signal The signal number.
 	 */
 	private function restoreSignalHandler(int $signal): void
 	{
 		unset($this->_signals[$signal], $this->_pendingSignals[$signal]);
-		if (array_key_exists($signal, $this->_priorSignalHandlers) && function_exists('pcntl_signal')) {
-			pcntl_signal($signal, $this->_priorSignalHandlers[$signal]);
-			unset($this->_priorSignalHandlers[$signal]);
+		$key = spl_object_id($this);
+		if (!isset(self::$_signalHandlers[$signal][$key])) {
+			return;
+		}
+		['handler' => $handler, 'prior' => $prior] = self::$_signalHandlers[$signal][$key];
+		unset(self::$_signalHandlers[$signal][$key]);
+		foreach (self::$_signalHandlers[$signal] as $other => $entry) {
+			if ($entry['prior'] === $handler) {
+				self::$_signalHandlers[$signal][$other]['prior'] = $prior;
+			}
+		}
+		if (self::$_signalHandlers[$signal] === []) {
+			unset(self::$_signalHandlers[$signal]);
+		}
+		if (pcntl_signal_get_handler($signal) === $handler) {
+			pcntl_signal($signal, $prior);
 		}
 	}
 

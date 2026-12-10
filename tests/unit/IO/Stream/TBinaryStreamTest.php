@@ -4,6 +4,7 @@ namespace Prado\Test\Unit\IO\Stream;
 
 use Prado\Exceptions\TIOException;
 use Prado\IO\Stream\TBinaryStream;
+use Prado\IO\Stream\TFnStream;
 use Prado\IO\TByteOrder;
 use Prado\IO\TStream;
 use Psr\Http\Message\StreamInterface;
@@ -122,7 +123,7 @@ class TBinaryStreamTest extends \PHPUnit\Framework\TestCase
 	public function testUnexpectedEofThrows()
 	{
 		$b = $this->over("\x01");   // only one byte
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		$b->readUInt32();
 	}
 
@@ -256,5 +257,46 @@ class TBinaryStreamTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(0, $b->writeBytes(''));
 		self::assertSame(5, $b->writeBytes('bytes'));
 		self::assertSame('bytes', (string) $inner);
+	}
+
+	public function testWriteBytesLoopsOverShortWrites()
+	{
+		$sink = '';
+		$b = new TBinaryStream(new TFnStream([
+			'isWritable' => fn () => true,
+			'write' => function (string $bytes) use (&$sink) {
+				$sink .= $bytes[0];
+				return 1;
+			},
+		]));
+		self::assertSame(4, $b->writeUInt32(0x01020304, TByteOrder::BigEndian));
+		self::assertSame("\x01\x02\x03\x04", $sink, 'Every byte lands, one per write.');
+	}
+
+	public function testWriteBytesThrowsWhenTheStreamStopsAccepting()
+	{
+		$calls = 0;
+		$b = new TBinaryStream(new TFnStream([
+			'isWritable' => fn () => true,
+			'write' => function (string $bytes) use (&$calls) {
+				return $calls++ === 0 ? 1 : 0;
+			},
+		]));
+		try {
+			$b->writeBytes('abc');
+			self::fail('A stream that stops accepting bytes fails the write.');
+		} catch (TIOException $e) {
+			self::assertSame('binarystream_short_write', $e->getErrorCode());
+		}
+	}
+
+	public function testReadBytesOfAnEmptyStreamThrows()
+	{
+		try {
+			$this->over('')->readBytes(4);
+			self::fail('An empty stream has no bytes.');
+		} catch (TIOException $e) {
+			self::assertSame('binarystream_unexpected_eof', $e->getErrorCode());
+		}
 	}
 }

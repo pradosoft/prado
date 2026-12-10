@@ -24,10 +24,40 @@ Upgrading from v4.3.3
 - Issue #1497 - `TMemCache` reads every expiration time as a number of seconds, as `ICache` defines it. In 4.3 a
   time over 30 days was passed to Memcached as a Unix timestamp, so `set($id, $value, time() + 3600)` expired at that
   moment, and 31 days in seconds expired at once. Pass the seconds until the value expires.
+- Issue #1641 - `TDbCache` creates `expire` as `BIGINT`, so an item can expire after 2038-01-19. A table created by 4.3
+  or earlier has a 32-bit `INTEGER` `expire` on MySQL, PostgreSQL, SQL Server, IBM DB2, and Firebird, where a write
+  expiring after that date fails. The first expired-item cleanup, or the `dbcacheflushexpired` cron task, logs a
+  warning for such a table. Set `AutoUpgradeCacheTable="true"` and the cleanup changes the column; the database user
+  needs `ALTER` rights, and on DB2 `REORG`. Otherwise change the column, or drop the table and let
+  `AutoCreateCacheTable` create it again:
+  - MySQL: `ALTER TABLE pradocache MODIFY expire BIGINT`
+  - PostgreSQL, Firebird: `ALTER TABLE pradocache ALTER COLUMN expire TYPE BIGINT`
+  - SQL Server: `DROP INDEX IX_pradocache_expire ON pradocache`, `ALTER TABLE pradocache ALTER COLUMN expire BIGINT`,
+    then `CREATE INDEX IX_pradocache_expire ON pradocache (expire)`
+  - IBM DB2: `ALTER TABLE pradocache ALTER COLUMN expire SET DATA TYPE BIGINT`, then
+    `CALL SYSPROC.ADMIN_CMD('REORG TABLE pradocache')`
+- The SQLite database a DB module creates in the runtime directory when it has no `ConnectionID` (`TDbCronManager`,
+  `TDbCache`, `TDbLogRoute`, `TDbParameterModule`, `TDbMutex`, and `TDbTableMutex`) switches to WAL when it opens. In
+  4.3 it used the rollback journal. The database file stores WAL, and SQLite keeps `-wal` and `-shm` files beside it
+  while a connection is open; copy all three, or close the connections, to back it up. WAL needs a runtime directory
+  on a local filesystem, and a writable directory to open a WAL database that has no `-wal` and `-shm` files. To keep
+  the rollback journal, set `SqliteJournalMode="Delete"` on the module; a WAL database changes back when it opens with
+  no other connection to it. A connection configured with `ConnectionID` or `ConnectionString` keeps its journal mode
+  unless its `TDbConnection` sets `SqliteJournalMode`.
 - Issue #1497 - A `TTableGateway` dynamic finder (`findBy...`, `findAllBy...`, `deleteBy...`, `deleteAllBy...`) throws
   `dbtablegateway_mismatch_column_name` unless its whole condition is column names joined by `And` or `Or`. In 4.3 the
   text that matched no column was ignored, so `findByFooAndName($a, $b)` searched by `Name` alone, and `deleteBy...`
   deleted by the columns it found. Rename such a call to the columns it means.
+- Issue #1497 - A JuiControl callback raises only an event its control lists in `getValidEvents()`. In 4.3 the
+  callback raised the `On` event of any name the client sent, so `Prado.JuiCallback(id, 'callback', ...)` reached
+  `TJuiDroppable.OnCallback`, which is not a droppable event. Handle a jQuery UI droppable event such as `OnDrop`
+  instead, or raise a `TCallback` for a custom callback.
+- Issue #1497 - The default item of `TJuiSortable` and `TJuiSelectable` renders as `<li id="WidgetID_N" data-index="N">`;
+  in 4.3 it was `<li id="N">`. The `ui.index` of their callbacks still holds the indexes N. Style sheets and scripts
+  that select the items by `#N` select them by `[data-index="N"]` or by the new ID.
+- Issue #1497 - `TJuiAutoComplete.MinChars` defaults to 1, so the client asks for suggestions once one character is
+  typed. In 4.3 the default sent `minLength: ""`, and the client asked for suggestions for empty text. Set
+  `MinChars="0"` for the 4.3 behavior.
 - Issue #833 - The bare `prado-cli cron` shell action lists the cron tasks; in 4.3 it ran the pending tasks. Change the
   system crontab entry to `prado-cli <appdir> cron/run`. The `TDbCronManager` table gains the `nextexectime`,
   `lastresult`, `lastduration`, `paused`, `okcount`, `failcount`, `totalduration`, and `maxduration` columns, added (and `nextexectime` filled) on the first use of an existing
@@ -95,12 +125,32 @@ Upgrading from v4.3.3
   unauthenticated, which let altered or stripped ciphertext decrypt. An application keeping data it encrypted with
   4.3, or sharing encrypted data with Prado versions before 4.3.3, sets `UseEncryptionHmac="false"`; it can re-encrypt
   the data and turn the property on later, since `decrypt()` honors a valid HMAC with either setting.
+- `TSecurityManager::encrypt()` writes the `EncryptionVersion="2"` format: a version byte, an HMAC, the IV, and raw
+  ciphertext, with the cipher key and the HMAC key derived by HKDF. The 4.3 format passed OpenSSL a hexadecimal digest,
+  so an `aes-256-cbc` key held 128 bits; the derived key holds the full 256. `decrypt()` reads both formats, so data
+  encrypted before the upgrade still decrypts, subject to `UseEncryptionHmac` and `EncryptionKeyAlgorithm` above. Prado
+  4.3 cannot read the new format: set `EncryptionVersion="1"` while 4.3 nodes share encrypted data with 4.4 nodes. Code
+  that parses `encrypt()` output reads the new layout.
+- `TSecurityManager` generates 64 hexadecimal character keys, which hold 256 bits. A key a 4.3 application generated
+  stays in its global state with 128 bits. To replace it, set `ValidationKey` and `EncryptionKey` to 64 random
+  hexadecimal characters each, such as the output of `bin2hex(random_bytes(32))`; signed and encrypted data from the
+  old keys is then rejected. A short or guessable configured key limits the derived keys to its own strength.
+- `TSecurityManager::HashAlgorithm` accepts the HMAC algorithms with a digest of 256 bits or more; `md5`, `sha1`,
+  `sha224` and `ripemd160` throw `TInvalidDataValueException`. `CryptAlgorithm` accepts the OpenSSL ciphers with a 16
+  byte IV and a key of 16 bytes or more; `*-ecb`, `des-*`, `bf-*`, `rc4`, and the AEAD modes `*-gcm`, `*-ccm` and
+  `*-ocb`, which `encrypt()` never produced output for, throw. `supportedHashAlgorithms()` and
+  `supportedCipherAlgorithms()` return the accepted lists. An application keeping data under an excluded algorithm
+  overrides the matching method in a `TSecurityManager` subclass. `EncryptionKeyAlgorithm` is unchanged.
 - `TDbParameterModule` binds `AutoLoadValue` and `AutoLoadValueFalse` as parameters. A value quoted as an SQL literal,
   such as `'yes'`, is bound without its quotes; an SQL expression is no longer evaluated. `TableName`, `KeyField`,
   `ValueField`, and `AutoLoadField` must be SQL identifiers.
 - A page with `EnableStateValidation="false"` restores its state without objects; an object in the state becomes
   `__PHP_Incomplete_Class`. Such a page enables validation (the default) or uses a server-side persister such as
   `TSessionPageStatePersister`. igbinary serializes only validated state.
+- Issue #1497 - A page state larger than `TPage::MaxStateSize`, 4 MiB by default, measured after decompression, is
+  rejected as corrupted (HTTP 400). The posted state is decompressed before its HMAC is checked, so in 4.3 a small
+  posted state could expand until the request ran out of memory. A page with a larger state sets `MaxStateSize`
+  in the page directive or the `<pages>` configuration; 0 is no limit.
 - `TAuthManager::getUserKey()`, the session variable and auto-login cookie name, is an HMAC keyed by the
   security manager's `ValidationKey`; it was a SHA-1 of the application ID. Users are signed out once after the
   upgrade, and existing auto-login cookies are ignored. Keep `ValidationKey` stable across servers and deployments.
@@ -132,6 +182,9 @@ Upgrading from v4.3.3
 - TAuthManager raises `OnAuthenticate` with the parameter passed to `onAuthenticate()` (the application's
   `onAuthentication` parameter, `null` by default) instead of the TApplication. A handler that read the application
   from the event parameter should use `$sender->getApplication()`.
+- Issue #1728 - The log routes write the later lines of a multi-line message indented by four spaces, and its other
+  control characters, such as ESC, as `\xNN`. A parser that reads a message's lines sets
+  `EscapeControlCharacters="false"` on its route; one that splits entries on a leading timestamp is unaffected.
 - THtmlWriter no longer treats the legacy `basefont`, `bgsound`, `frame` and `isindex` elements as void elements;
   `renderEndTag()` now writes a closing tag for them.
 - TUserManager::PasswordMode defaults to `SHA1` instead of `MD5`. A user file or configuration holding MD5 hashes
@@ -199,6 +252,8 @@ Upgrading from v4.3.3
   or load the file with the page.
 - `Prado\Web\TUri` is now a PSR-7 `UriInterface`: scheme/host are lower-cased, path/query/fragment are
   percent-encoded, and `getPort()` returns `?int` (`null` when absent or scheme default).
+  A host that is not an RFC 3986 host, such as one with a space, `<`, or a non-ASCII byte, throws
+  `uri_format_invalid`; give an internationalized host name in its punycode form.
 - TDatePicker::InputMode changed to TDatePicker::DateInputMode - due to conflict with TWebControl::InputMode
 - TActiveFileUpload now validates by default: attached validators run client side before the upload starts, and the page
   validates the ValidationGroup during the upload callback before OnFileUpload is raised. Set CausesValidation=false to
@@ -215,6 +270,9 @@ Upgrading from v4.3.3
 - TCaptcha derives tokens and signs the image options with HMAC-SHA256 instead of MD5. A page rendered before the
   upgrade shows a token that no longer validates; the user receives a new one on the next postback. Republish
   `captcha.php`, which the asset manager does when the framework version changes.
+- THtmlArea and THtmlArea5 no longer allow `onclick` on `a`, or `onmouseover` and `onmouseout` on `img`, in their default
+  `extended_valid_elements`, so editor content carries no event handlers. A page that needs them sets
+  `extended_valid_elements` in `Options`.
 - TReCaptcha and TReCaptchaValidator are removed; 4.3.3 deprecates them. Google retired reCAPTCHA v1, so they
   could not validate. Replace them with TReCaptcha2 and TReCaptcha2Validator, using reCAPTCHA v2 keys:
   `PublicKey` becomes `SiteKey` and `PrivateKey` becomes `SecretKey`.
@@ -236,6 +294,21 @@ Upgrading from v4.3.3
   was `List0`, so list `L1` item 0 and list `L` item 10 shared `L10`. CSS, JavaScript, and tests that select an item
   link by ID add `_c`. In the HyperLink and LinkButton modes the `AccessKey` is on the first enabled item link only;
   in 4.3 the list and every item link carried it.
+- Issue #1497 - A disabled `THyperLink`, `TLinkButton`, or `TBulletedList` HyperLink or LinkButton item renders
+  `<a role="link" aria-disabled="true">` without `href`; in 4.3 it rendered `disabled="disabled"`, which `<a>` does not
+  have, so assistive technology did not announce it. An active link toggles the same attributes in a callback. CSS
+  that selects `a[disabled]` selects `a[aria-disabled="true"]`. A disabled `TBulletedList` Text item is a plain `<span>`.
+- Issue #1497 - An enabled `TLinkButton` with `EnableClientScript` false renders `<button type="submit" name="{UniqueID}">`,
+  which posts back without javascript; in 4.3 it rendered an anchor marked `disabled` that performed no postback. CSS
+  that styles the link button by `a` selects the `button` in this mode. `TActiveLinkButton` still renders an anchor.
+- Issue #1497 - A `TActivePager` with `ButtonType` `ImageButton` renders the image button of an unavailable page, such
+  as Previous on the first page, disabled, as `TPager` does; in 4.3 it hid the button, so the pager shifted between
+  pages. CSS or script that relies on the missing button selects `input[type="image"][disabled]`.
+- Issue #1497 - A `TImageMap` with hot spots renders its `<img>` with its ClientID as the `id`; in 4.3 it rendered the
+  UniqueID. In a disabled `TImageMap` every hot spot renders without `href` and posts back nothing. A hot spot without
+  `AlternateText` renders no empty `title` or `alt`.
+- Issue #1497 - `TMarkdown` renders a `<div>` with its ClientID instead of `<pre><code>`, and each fenced code block keeps
+  its `<pre><code class="language-x">`. CSS that styled the Markdown through `pre` or `code` styles the `div`.
 - Issue #1497 - `TXmlElement` array access throws `TInvalidDataTypeException` for an offset that is not null, an int,
   a string, or a `Stringable`. In 4.3 a float or bool offset addressed the attribute named by its string, or raised a
   PHP error. Use an int child index or a string attribute name.

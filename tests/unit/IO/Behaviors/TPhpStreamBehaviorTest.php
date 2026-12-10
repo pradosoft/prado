@@ -56,6 +56,15 @@ class TPhpStreamBehaviorTest extends \PHPUnit\Framework\TestCase
 		$s->close();
 	}
 
+	public function testFseekToANegativePositionReturnsFalse()
+	{
+		$s = $this->attached();
+		$s->fwrite('0123');
+		self::assertFalse($s->fseek(-1), 'The failed seek returns false, as fseek() does.');
+		self::assertSame(4, $s->ftell(), 'The position is unchanged.');
+		$s->close();
+	}
+
 	public function testFgetsAtEofReturnsFalse()
 	{
 		$s = $this->attached();

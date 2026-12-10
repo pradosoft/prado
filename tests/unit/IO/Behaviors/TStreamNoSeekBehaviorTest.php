@@ -28,6 +28,11 @@ class TStreamNoSeekBehaviorTest extends \PHPUnit\Framework\TestCase
 		return $s;
 	}
 
+	public function testDeniesSeekingWithoutAChain()
+	{
+		self::assertFalse((new TStreamNoSeekBehavior())->dyIsSeekable(true));
+	}
+
 	public function testReportsNotSeekable()
 	{
 		// The dyIsSeekable hook forces the capability false, so isSeekable() agrees with seek().

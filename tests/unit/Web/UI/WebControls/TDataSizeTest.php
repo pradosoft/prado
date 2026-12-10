@@ -56,6 +56,15 @@ class TDataSizeTest extends \PHPUnit\Framework\TestCase
 		self::assertTrue($this->obj->getUseMarketingSize());
 	}
 	
+	public function testUnitFromMagnitude()
+	{
+		$this->obj->setUseMarketingSize(false);
+		$this->assertNull(\Prado\Test\Unit\PradoUnit::invoke($this->obj, 'unitFromMagnitude', 0));
+		$this->obj->setUseMarketingSize(true);
+		$this->assertNotNull(\Prado\Test\Unit\PradoUnit::invoke($this->obj, 'unitFromMagnitude', 10));
+		$this->assertNull(\Prado\Test\Unit\PradoUnit::invoke($this->obj, 'unitFromMagnitude', 11));
+	}
+
 	public function testAbbreviate()
 	{	
 		$this->obj->setAbbreviate(false);
@@ -1021,5 +1030,30 @@ class TDataSizeTest extends \PHPUnit\Framework\TestCase
 			self::assertEquals(1, preg_match('/1,010[^\d\.]/', $output));
 			self::assertEquals(1, preg_match('/[^a-zA-Z]quebibytes[^a-zA-Z]*/i', $output));
 		}
+	}
+
+	public function testWithoutCultureInfoFormatsWithNumberFormat()
+	{
+		$writer = new TTextWriter();
+		$size = new TDataSizeTestNoCulture();
+		$size->setSize(1536);
+		$size->setAbbreviate(true);
+		$size->renderContents($writer);
+		self::assertEquals('1.54 KB', $writer->flush());
+
+		$size->setAbbreviate(false);
+		$size->renderContents($writer);
+		self::assertStringStartsWith('1.54 ', $writer->flush());
+	}
+}
+
+/**
+ * TDataSize without culture information, which formats numbers with number_format().
+ */
+class TDataSizeTestNoCulture extends \Prado\Web\UI\WebControls\TDataSize
+{
+	protected function getCultureInfo($culture = null)
+	{
+		return null;
 	}
 }

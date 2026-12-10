@@ -12,6 +12,8 @@ namespace Prado\IO\Socket;
 
 use Prado\Collections\TMap;
 use Prado\Exceptions\TConfigurationException;
+use Prado\Exceptions\TInvalidDataValueException;
+use Prado\Exceptions\TSocketException;
 use Prado\IO\Async\IEventLoop;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Async\TRevoltEventLoop;
@@ -41,16 +43,38 @@ use Prado\Util\TSignalsDispatcher;
  * with {@see TAsync::run()} waits on the loop that runs.  {@see serve()} restores the prior TAsync
  * loop on exit.
  *
+ * Two limits bound the resources clients hold:
+ *  - {@see getMaxConnections() MaxConnections} caps the open connections, default
+ *    {@see DEFAULT_MAX_CONNECTIONS}.  At the cap the loop stops watching the listener, so new
+ *    clients wait in the listen backlog; the loop watches it again once a connection closes.
+ *  - {@see getIdleTimeout() IdleTimeout} closes a connection that sends no data for that many
+ *    seconds, default {@see DEFAULT_IDLE_TIMEOUT}.  Data from the client restarts the timer.
+ * Zero disables either limit.  A value that is not a number of zero or more is refused, so a
+ * mistyped limit stops the module at configuration; a blank value restores the default.
+ * {@see \Prado\IO\Socket\TSocketReactor} and Revolt's
+ * `StreamSelectDriver` wait with `select()`, which handles descriptors below `FD_SETSIZE` (1,024)
+ * only; a server holding more than about 1,000 connections runs on {@see TRevoltEventLoop} with
+ * the ev, event, or uv extension loaded.
+ *
  * The server is connection-oriented: it accepts streams.  Configure a stream scheme (`tcp`, `tls`,
  * `ssl`, or `unix`); a connectionless datagram scheme (`udp`, `udg`) is rejected, as a datagram
  * socket has no accept step.  {@see TSocketStream::bind()} serves datagrams.
  *
- * Three seams let subclasses specialize the server without rewriting the lifecycle:
- *  - {@see createServer()} builds and configures the {@see TSocketServer} (override to bind a
- *    subclass, attach a handler, or set socket options).
+ * Seams let subclasses specialize the server without rewriting the lifecycle:
+ *  - {@see createServer()} binds the {@see TSocketServer} (override to bind it another way).
+ *  - {@see configureServer()} configures the bound server before it serves (override to attach a
+ *    handler or set options).
  *  - {@see createEventLoop()} builds the default {@see IEventLoop} (override to register other
  *    callbacks or timers before serving).
  *  - {@see serveLoop()} runs the loop (override when the server owns its own loop).
+ *  - {@see SERVER_TYPE} and {@see EVENT_LOOP_TYPE} are the types the server and the loop must
+ *    be; a subclass narrows them by overriding the constants.
+ *
+ * A server that implements {@see ISocketLoopServer} accepts, reads, caps, and times out its own
+ * connections.  {@see serveLoop()} hands it the connection limits and the loop and leaves the
+ * connections to it, so no {@see onClientConnect}, {@see onClientData}, or
+ * {@see onClientDisconnect} is raised, and the action at a limit is the server's.  The module
+ * keeps the signal pump, the stop check, and the cleanup.
  *
  * XML configuration:
  * ```xml
@@ -63,7 +87,8 @@ use Prado\Util\TSignalsDispatcher;
  * Events ('on' prefix), raised over a connection's lifetime:
  *  - onClientConnect: with the accepted {@see TSocketStream}.
  *  - onClientData: with a connection that has bytes ready to read.
- *  - onClientDisconnect: with a connection at end of stream, before it is closed.
+ *  - onClientDisconnect: with a connection at end of stream or idle past
+ *    {@see getIdleTimeout() IdleTimeout}, before it is closed.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
@@ -95,8 +120,20 @@ class TSocketServerModule extends TModule implements IPermissions
 	/** The default IEventLoop class the server is served on. */
 	public const DEFAULT_EVENT_LOOP_CLASS = TRevoltEventLoop::class;
 
+	/** The type every server must be; {@see setServerClass()} and {@see serve()} refuse any other. */
+	public const SERVER_TYPE = TSocketServer::class;
+
+	/** The type every loop must be; {@see setEventLoopClass()}, {@see setEventLoop()}, and {@see getEventLoop()} refuse any other. */
+	public const EVENT_LOOP_TYPE = IEventLoop::class;
+
 	/** The seconds between the signal deliveries and stop checks of {@see serveLoop()}. */
 	public const SERVE_PUMP_INTERVAL = 1.0;
+
+	/** The default maximum number of open connections; below the 1,024 descriptors `select()` handles. */
+	public const DEFAULT_MAX_CONNECTIONS = 512;
+
+	/** The default seconds a connection may send no data before it is closed. */
+	public const DEFAULT_IDLE_TIMEOUT = 60.0;
 
 	/** @var string The shell action class registered for command line control. */
 	private string $_shellClass;
@@ -115,6 +152,18 @@ class TSocketServerModule extends TModule implements IPermissions
 
 	/** @var array<int, string> The loop callbacks watching the accepted connections, keyed by connection object id. */
 	private array $_connectionCallbackIds = [];
+
+	/** @var array<int, string> The idle timers of the accepted connections, keyed by connection object id. */
+	private array $_idleTimerIds = [];
+
+	/** @var ?string The listener callback disabled because the open connections reached the cap. */
+	private ?string $_pausedAcceptCallbackId = null;
+
+	/** @var int The maximum number of open connections; 0 is unlimited. */
+	private int $_maxConnections;
+
+	/** @var float The seconds a connection may send no data before it is closed; 0 disables the timeout. */
+	private float $_idleTimeout;
 
 	/** @var string The URI scheme of the listening endpoint. */
 	private string $_scheme;
@@ -149,16 +198,21 @@ class TSocketServerModule extends TModule implements IPermissions
 		$this->_scheme = static::DEFAULT_SCHEME;
 		$this->_address = static::DEFAULT_ADDRESS;
 		$this->_port = static::DEFAULT_PORT;
+		$this->_maxConnections = static::DEFAULT_MAX_CONNECTIONS;
+		$this->_idleTimeout = static::DEFAULT_IDLE_TIMEOUT;
 		parent::__construct();
 	}
 
 	/**
 	 * Initializes the module and registers the shell action on the command line application.
+	 * Without an application, as in a script or a test, the module initializes without it.
 	 * @param null|array|\Prado\Xml\TXmlElement $config The module configuration.
 	 */
 	public function init($config)
 	{
-		$this->getApplication()->attachEventHandler('onAuthenticationComplete', [$this, 'registerShellAction']);
+		if (($app = $this->getApplication()) !== null) {
+			$app->attachEventHandler('onAuthenticationComplete', [$this, 'registerShellAction']);
+		}
 		parent::init($config);
 	}
 
@@ -187,18 +241,28 @@ class TSocketServerModule extends TModule implements IPermissions
 	}
 
 	/**
-	 * Builds and configures the listening server.  Subclasses override this to bind a
-	 * {@see TSocketServer} subclass, attach a handler, or apply socket options.
+	 * Binds the listening server from {@see getServerClass() ServerClass}, the endpoint, and the
+	 * socket options.  Subclasses override this to bind the server another way.
 	 * @throws TConfigurationException When the endpoint is unconfigured or names a datagram scheme.
-	 * @return TSocketServer The configured, listening server.
+	 * @return TSocketServer The listening server.
 	 */
 	protected function createServer(): TSocketServer
 	{
+		$this->assertServerClass($this->getServerClass());
 		$endpoint = $this->getEndpoint();
 		$this->assertStreamScheme((string) parse_url($endpoint, PHP_URL_SCHEME));
 		$class = $this->getServerClass();
 		$context = $this->getSocketOptions()->getCount() ? stream_context_create($this->getSocketOptions()->toArray()) : null;
 		return $class::bind($endpoint, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
+	}
+
+	/**
+	 * Configures the bound server before it serves; the base does nothing.  Subclasses override
+	 * this to attach a handler or set options on the server.
+	 * @param TSocketServer $server The listening server.
+	 */
+	protected function configureServer(TSocketServer $server): void
+	{
 	}
 
 	/**
@@ -214,16 +278,37 @@ class TSocketServerModule extends TModule implements IPermissions
 	/**
 	 * Runs the loop until the server stops or {@see stop()} is requested.  The loop watches the
 	 * server for acceptable connections ({@see acceptClient()}) and each accepted connection for
-	 * readable data ({@see dispatchClient()}).  A repeating timer delivers the signals caught in
-	 * sync mode and stops the loop once the server no longer listens.  Subclasses override this when
-	 * the server owns its own loop; such an override makes that loop the
+	 * readable data ({@see dispatchClient()}) and idleness ({@see armIdleTimer()}).  A repeating
+	 * timer delivers the signals caught in sync mode and stops the loop once the server no longer
+	 * listens.  A server or connection closed while the loop runs, by any code, stops being
+	 * watched at once, as a loop that waits on a closed resource fails: a closed connection is
+	 * {@see forgetConnection() forgotten}, and a closed server stops the loop.  A server that
+	 * implements {@see ISocketLoopServer} gets the connection limits and the loop in place of
+	 * the accept callback, and its {@see ISocketLoopServer::detachLoop()} runs once when the loop
+	 * stops.  Subclasses override
+	 * this when the server owns its own loop; such an override makes that loop the
 	 * {@see TAsync::setLoop() TAsync loop}, so fibers its handlers start resume.
 	 * @param TSocketServer $server The listening server.
 	 */
 	protected function serveLoop(TSocketServer $server): void
 	{
 		$loop = $this->getEventLoop();
-		$this->_acceptCallbackId = $loop->onReadable($server, fn () => $this->acceptClient($server, $loop));
+		$loopServer = $server instanceof ISocketLoopServer ? $server : null;
+		if ($loopServer !== null) {
+			$loopServer->setConnectionLimits($this->getMaxConnections(), $this->getIdleTimeout());
+			$loopServer->attachLoop($loop);
+		} else {
+			$this->_acceptCallbackId = $loop->onReadable($server, fn () => $this->acceptClient($server, $loop));
+		}
+		$onClose = function () use ($loop): void {
+			$this->cancelAcceptCallback();
+			$loop->stop();
+		};
+		$onClientClose = fn ($sender, TSocketStream $connection) => $this->forgetConnection($connection, $loop);
+		$server->attachEventHandler('onClose', $onClose);
+		if ($loopServer === null) {
+			$server->attachEventHandler('onClientClose', $onClientClose);
+		}
 		$pumpId = $loop->repeat(static::SERVE_PUMP_INTERVAL, function () use ($server, $loop): void {
 			// Deliver any signal caught during the wait when the dispatcher runs in sync mode; a
 			// no-op in async mode and without pcntl, so the loop is correct under either mode.
@@ -235,18 +320,28 @@ class TSocketServerModule extends TModule implements IPermissions
 		try {
 			$loop->run();
 		} finally {
+			$server->detachEventHandler('onClose', $onClose);
+			if ($loopServer === null) {
+				$server->detachEventHandler('onClientClose', $onClientClose);
+			}
 			$loop->cancel($pumpId);
+			$loopServer?->detachLoop();
 			$this->cancelAcceptCallback();
-			foreach ($this->_connectionCallbackIds as $id) {
+			foreach ([...$this->_connectionCallbackIds, ...$this->_idleTimerIds] as $id) {
 				$loop->cancel($id);
 			}
 			$this->_connectionCallbackIds = [];
+			$this->_idleTimerIds = [];
 		}
 	}
 
 	/**
 	 * Accepts one pending connection, sets it non-blocking, and watches it on the loop for readable
-	 * data.  Raises {@see onClientConnect}.
+	 * data and idleness.  Raises {@see onClientConnect}.  The connection that reaches
+	 * {@see getMaxConnections() MaxConnections} disables the listener's callback
+	 * ({@see updateListener()}).  A connection the loop refuses to watch, such as one at or above
+	 * `FD_SETSIZE` on {@see TSocketReactor}, is logged as a warning and goes to
+	 * {@see disconnectClient()}; the server keeps accepting.
 	 * @param TSocketServer $server The listening server.
 	 * @param IEventLoop $loop The loop watching the server.
 	 */
@@ -257,11 +352,39 @@ class TSocketServerModule extends TModule implements IPermissions
 		}
 		$connection->setBlocking(false);
 		$this->onClientConnect($connection);
-		$this->_connectionCallbackIds[spl_object_id($connection)] = $loop->onReadable($connection, fn () => $this->dispatchClient($connection, $loop));
+		try {
+			$this->_connectionCallbackIds[spl_object_id($connection)] = $loop->onReadable($connection, fn () => $this->dispatchClient($connection, $loop));
+		} catch (TSocketException $e) {
+			Prado::warning('The loop refused a connection: ' . $e->getMessage(), static::class);
+			$this->disconnectClient($connection, $loop);
+			return;
+		}
+		$this->armIdleTimer($connection, $loop);
+		$this->updateListener($loop);
 	}
 
 	/**
-	 * Stops watching a connection on the loop.
+	 * Starts, or restarts, the timer that closes a connection after
+	 * {@see getIdleTimeout() IdleTimeout} seconds without data.  A zero IdleTimeout starts no timer.
+	 * @param TSocketStream $connection The connection.
+	 * @param IEventLoop $loop The loop watching the connection.
+	 */
+	protected function armIdleTimer(TSocketStream $connection, IEventLoop $loop): void
+	{
+		$key = spl_object_id($connection);
+		if (isset($this->_idleTimerIds[$key])) {
+			$loop->cancel($this->_idleTimerIds[$key]);
+			unset($this->_idleTimerIds[$key]);
+		}
+		if (($timeout = $this->getIdleTimeout()) > 0) {
+			$this->_idleTimerIds[$key] = $loop->delay($timeout, fn () => $this->disconnectClient($connection, $loop));
+		}
+	}
+
+	/**
+	 * Stops watching a connection on the loop and cancels its idle timer.  A listener disabled at
+	 * {@see getMaxConnections() MaxConnections} is enabled again once the open connections fall
+	 * below the cap ({@see updateListener()}).
 	 * @param TSocketStream $connection The connection.
 	 * @param IEventLoop $loop The loop watching the connection.
 	 */
@@ -272,6 +395,45 @@ class TSocketServerModule extends TModule implements IPermissions
 			$loop->cancel($this->_connectionCallbackIds[$key]);
 			unset($this->_connectionCallbackIds[$key]);
 		}
+		if (isset($this->_idleTimerIds[$key])) {
+			$loop->cancel($this->_idleTimerIds[$key]);
+			unset($this->_idleTimerIds[$key]);
+		}
+		$this->updateListener($loop);
+	}
+
+	/**
+	 * Sets the listener's callback from the open connections and
+	 * {@see getMaxConnections() MaxConnections}: disabled while the count is at or above a cap
+	 * greater than 0, enabled otherwise.  Does nothing while the module does not serve.
+	 * @param ?IEventLoop $loop The loop watching the listener.
+	 */
+	private function updateListener(?IEventLoop $loop): void
+	{
+		if ($loop === null || $this->_acceptCallbackId === null) {
+			return;
+		}
+		$max = $this->getMaxConnections();
+		$full = $max > 0 && count($this->_connectionCallbackIds) >= $max;
+		if ($full && $this->_pausedAcceptCallbackId === null) {
+			$this->_pausedAcceptCallbackId = $loop->disable($this->_acceptCallbackId);
+		} elseif (!$full && $this->_pausedAcceptCallbackId !== null) {
+			$loop->enable($this->_pausedAcceptCallbackId);
+			$this->_pausedAcceptCallbackId = null;
+		}
+	}
+
+	/**
+	 * Stops watching a connection, raises {@see onClientDisconnect}, and closes it.  Called at end
+	 * of stream and when the idle timer expires.
+	 * @param TSocketStream $connection The connection.
+	 * @param IEventLoop $loop The loop watching the connection.
+	 */
+	protected function disconnectClient(TSocketStream $connection, IEventLoop $loop): void
+	{
+		$this->forgetConnection($connection, $loop);
+		$this->onClientDisconnect($connection);
+		$connection->close();
 	}
 
 	/**
@@ -279,6 +441,7 @@ class TSocketServerModule extends TModule implements IPermissions
 	 */
 	private function cancelAcceptCallback(): void
 	{
+		$this->_pausedAcceptCallbackId = null;
 		if ($this->_acceptCallbackId !== null) {
 			$this->_eventLoop?->cancel($this->_acceptCallbackId);
 			$this->_acceptCallbackId = null;
@@ -288,10 +451,10 @@ class TSocketServerModule extends TModule implements IPermissions
 	/**
 	 * Dispatches a readable connection.  A one-byte peek distinguishes pending data from a closed
 	 * connection: a peek of `''` is an orderly end of stream (the peer sent FIN) and a peek of `false`
-	 * is a broken or reset connection.  Either one stops watching the connection, raises it through
-	 * {@see onClientDisconnect}, and closes it.  A peek that returns data hands the connection to
-	 * {@see onClientData}; a handler that closes the connection ends the watch too.  The peek reads
-	 * the raw transport, so a TLS subclass that buffers decrypted bytes overrides this.
+	 * is a broken or reset connection.  Either one goes to {@see disconnectClient()}.  A peek that
+	 * returns data hands the connection to {@see onClientData} and restarts its idle timer; a
+	 * handler that closes the connection ends the watch too.  The peek reads the raw transport, so
+	 * a TLS subclass that buffers decrypted bytes overrides this.
 	 * @param TSocketStream $connection The readable connection.
 	 * @param IEventLoop $loop The loop watching the connection.
 	 */
@@ -299,23 +462,25 @@ class TSocketServerModule extends TModule implements IPermissions
 	{
 		$peek = $connection->recvFrom(1, STREAM_PEEK);
 		if ($peek === '' || $peek === false) {
-			$this->forgetConnection($connection, $loop);
-			$this->onClientDisconnect($connection);
-			$connection->close();
+			$this->disconnectClient($connection, $loop);
 			return;
 		}
 		$this->onClientData($connection);
 		if (!$connection->isOpen()) {
 			$this->forgetConnection($connection, $loop);
+		} else {
+			$this->armIdleTimer($connection, $loop);
 		}
 	}
 
 	/**
-	 * Runs the socket server: binds the endpoint, subscribes to the signals dispatcher, and serves
+	 * Runs the socket server: binds the endpoint ({@see createServer()}), configures the server
+	 * ({@see configureServer()}), subscribes to the signals dispatcher, and serves
 	 * until stopped by a SIGTERM/SIGINT signal or the server closing.  The
 	 * {@see getEventLoop() EventLoop} is the {@see TAsync::getLoop() TAsync loop} while the server
 	 * serves.  Open connections are closed and the prior TAsync loop is restored on exit.
-	 * @throws TConfigurationException When the endpoint is unconfigured or names a datagram scheme.
+	 * @throws TConfigurationException When the endpoint is unconfigured or names a datagram scheme,
+	 *   or the server is not a {@see SERVER_TYPE}.
 	 * @return bool Whether the server ran (false when the permission is denied).
 	 */
 	public function serve(): bool
@@ -325,7 +490,19 @@ class TSocketServerModule extends TModule implements IPermissions
 		}
 		$this->_stopping = false;
 		@set_time_limit(0);
-		$this->_server = $this->createServer();
+		$server = $this->createServer();
+		if (!is_a($server, static::SERVER_TYPE)) {
+			$server->close();
+			throw new TConfigurationException('socketservermodule_serverclass_invalid', $server::class, static::SERVER_TYPE);
+		}
+		$this->_server = $server;
+		try {
+			$this->configureServer($server);
+		} catch (\Throwable $e) {
+			$server->close();
+			$this->_server = null;
+			throw $e;
+		}
 		$listened = false;
 		if (TSignalsDispatcher::hasSignals()) {
 			TSignalsDispatcher::singleton();
@@ -409,29 +586,42 @@ class TSocketServerModule extends TModule implements IPermissions
 
 	/**
 	 * Sets the TSocketServer class the server is created from.
-	 * @param string $value A TSocketServer class name.
-	 * @throws TConfigurationException When the class is not a TSocketServer.
+	 * @param string $value A {@see SERVER_TYPE} class name.
+	 * @throws TConfigurationException When the class is not a {@see SERVER_TYPE}.
 	 * @return static The current module.
 	 */
 	public function setServerClass($value): static
 	{
 		$value = TPropertyValue::ensureString($value);
-		if (!is_a($value, TSocketServer::class, true)) {
-			throw new TConfigurationException('socketservermodule_serverclass_invalid', $value);
-		}
+		$this->assertServerClass($value);
 		$this->_serverClass = $value;
 		return $this;
 	}
 
 	/**
+	 * Refuses a server class that is not a {@see SERVER_TYPE}.
+	 * @param string $class The server class name.
+	 * @throws TConfigurationException When the class is not a {@see SERVER_TYPE}.
+	 */
+	protected function assertServerClass(string $class): void
+	{
+		if (!is_a($class, static::SERVER_TYPE, true)) {
+			throw new TConfigurationException('socketservermodule_serverclass_invalid', $class, static::SERVER_TYPE);
+		}
+	}
+
+	/**
 	 * Returns the loop the server is served on, creating the default from
 	 * {@see getEventLoopClass() EventLoopClass} on first use.
+	 * @throws TConfigurationException When the created loop is not an {@see EVENT_LOOP_TYPE}.
 	 * @return IEventLoop The loop.
 	 */
 	public function getEventLoop(): IEventLoop
 	{
 		if ($this->_eventLoop === null) {
-			$this->_eventLoop = $this->createEventLoop();
+			$loop = $this->createEventLoop();
+			$this->assertEventLoop($loop);
+			$this->_eventLoop = $loop;
 		}
 		return $this->_eventLoop;
 	}
@@ -439,12 +629,28 @@ class TSocketServerModule extends TModule implements IPermissions
 	/**
 	 * Sets the loop the server is served on.
 	 * @param ?IEventLoop $value The loop, or null to create the default on the next {@see getEventLoop()}.
+	 * @throws TConfigurationException When the loop is not an {@see EVENT_LOOP_TYPE}.
 	 * @return static The current module.
 	 */
 	public function setEventLoop(?IEventLoop $value): static
 	{
+		if ($value !== null) {
+			$this->assertEventLoop($value);
+		}
 		$this->_eventLoop = $value;
 		return $this;
+	}
+
+	/**
+	 * Refuses a loop that is not an {@see EVENT_LOOP_TYPE}.
+	 * @param IEventLoop $loop The loop.
+	 * @throws TConfigurationException When the loop is not an {@see EVENT_LOOP_TYPE}.
+	 */
+	protected function assertEventLoop(IEventLoop $loop): void
+	{
+		if (!is_a($loop, static::EVENT_LOOP_TYPE)) {
+			throw new TConfigurationException('socketservermodule_eventloop_invalid', $loop::class, static::EVENT_LOOP_TYPE);
+		}
 	}
 
 	/**
@@ -458,18 +664,142 @@ class TSocketServerModule extends TModule implements IPermissions
 
 	/**
 	 * Sets the IEventLoop class the default loop is created from.
-	 * @param string $value An IEventLoop class name, such as {@see \Prado\IO\Socket\TSocketReactor}.
-	 * @throws TConfigurationException When the class is not an IEventLoop.
+	 * @param string $value An {@see EVENT_LOOP_TYPE} class name, such as {@see \Prado\IO\Socket\TSocketReactor}.
+	 * @throws TConfigurationException When the class is not an {@see EVENT_LOOP_TYPE}.
 	 * @return static The current module.
 	 */
 	public function setEventLoopClass($value): static
 	{
 		$value = TPropertyValue::ensureString($value);
-		if (!is_a($value, IEventLoop::class, true)) {
-			throw new TConfigurationException('socketservermodule_eventloopclass_invalid', $value);
+		if (!is_a($value, IEventLoop::class, true) || !is_a($value, static::EVENT_LOOP_TYPE, true)) {
+			throw new TConfigurationException('socketservermodule_eventloopclass_invalid', $value, static::EVENT_LOOP_TYPE);
 		}
 		$this->_eventLoopClass = $value;
 		return $this;
+	}
+
+	/**
+	 * Returns the maximum number of open connections.
+	 * @return int The connection cap, default {@see DEFAULT_MAX_CONNECTIONS}; 0 is unlimited.
+	 */
+	public function getMaxConnections(): int
+	{
+		return $this->_maxConnections;
+	}
+
+	/**
+	 * Sets the maximum number of open connections.  A cap above about 1,000 requires a loop that
+	 * does not wait with `select()`.  The value is an integer, a whole float, or a numeric string
+	 * such as `"512"` or `"1e3"`; null or a blank string restores {@see DEFAULT_MAX_CONNECTIONS}.
+	 * While the module serves, the new cap applies at once: a raised or lifted cap watches a paused
+	 * listener again, and a cap at or below the open connections pauses it.
+	 * @param null|float|int|string $value The connection cap; 0 is unlimited.
+	 * @throws TInvalidDataValueException When the value is not a whole number of zero or more.
+	 * @return static The current module.
+	 */
+	public function setMaxConnections($value): static
+	{
+		$limit = static::readLimit($value, true);
+		if ($limit === false) {
+			throw new TInvalidDataValueException('socketservermodule_maxconnections_invalid', static::describeLimit($value));
+		}
+		$this->_maxConnections = $limit === null ? static::DEFAULT_MAX_CONNECTIONS : (int) $limit;
+		$this->updateListener($this->_eventLoop);
+		$this->updateServerLimits();
+		return $this;
+	}
+
+	/**
+	 * Returns the seconds a connection may send no data before it is closed.
+	 * @return float The idle timeout, default {@see DEFAULT_IDLE_TIMEOUT}; 0 disables it.
+	 */
+	public function getIdleTimeout(): float
+	{
+		return $this->_idleTimeout;
+	}
+
+	/**
+	 * Sets the seconds a connection may send no data before it is closed.  A server that holds
+	 * quiet connections open, such as one that only pushes data, sets 0.  The value is an integer,
+	 * a finite float, or a numeric string such as `"2.5"`; null or a blank string restores
+	 * {@see DEFAULT_IDLE_TIMEOUT}.
+	 * @param null|float|int|string $value The idle timeout in seconds; 0 disables it.
+	 * @throws TInvalidDataValueException When the value is not a finite number of zero or more.
+	 * @return static The current module.
+	 */
+	public function setIdleTimeout($value): static
+	{
+		$limit = static::readLimit($value, false);
+		if ($limit === false) {
+			throw new TInvalidDataValueException('socketservermodule_idletimeout_invalid', static::describeLimit($value));
+		}
+		$this->_idleTimeout = $limit ?? (float) static::DEFAULT_IDLE_TIMEOUT;
+		$this->updateServerLimits();
+		return $this;
+	}
+
+	/**
+	 * Hands the connection limits to a serving {@see ISocketLoopServer}, so a limit changed while
+	 * it serves reaches it.
+	 */
+	private function updateServerLimits(): void
+	{
+		if ($this->_server instanceof ISocketLoopServer) {
+			$this->_server->setConnectionLimits($this->getMaxConnections(), $this->getIdleTimeout());
+		}
+	}
+
+	/**
+	 * Reads a connection limit strictly, so a value that is not a number never becomes 0, the
+	 * value that turns a limit off.
+	 *
+	 * | Value | Result |
+	 * |---|---|
+	 * | null, `''`, or only whitespace | null, for the default |
+	 * | an int, a float, or a trimmed numeric string, finite and zero or more | the number |
+	 * | a fraction or a number past `PHP_INT_MAX`, when `$whole` | false |
+	 * | anything else (`"abc"`, `"10M"`, `"0x200"`, `"NAN"`, `INF`, a bool) | false |
+	 * @param mixed $value The configured value.
+	 * @param bool $whole Whether the limit is a whole number.
+	 * @return null|false|float The limit, null for the default, or false when the value is invalid.
+	 */
+	protected static function readLimit(mixed $value, bool $whole): null|false|float
+	{
+		if ($value === null || (is_string($value) && trim($value) === '')) {
+			return null;
+		}
+		if (is_string($value)) {
+			$value = trim($value);
+			if (!is_numeric($value)) {
+				return false;
+			}
+			$value = (float) $value;
+		} elseif (is_int($value)) {
+			$value = (float) $value;
+		} elseif (!is_float($value)) {
+			return false;
+		}
+		if (!is_finite($value) || $value < 0) {
+			return false;
+		}
+		if ($whole && ($value !== floor($value) || $value >= (float) PHP_INT_MAX)) {
+			return false;
+		}
+		return $value;
+	}
+
+	/**
+	 * Describes a refused limit value for its exception message.
+	 * @param mixed $value The refused value.
+	 * @return string The value as text, or its type when it is not a string or a number.  A float
+	 *   is exported, as PHP 8.5 warns when `NAN` is cast to a string.
+	 */
+	protected static function describeLimit(mixed $value): string
+	{
+		if (is_float($value)) {
+			return var_export($value, true);
+		}
+		return is_string($value) || is_int($value) ? (string) $value : get_debug_type($value);
 	}
 
 	/**
@@ -610,8 +940,9 @@ class TSocketServerModule extends TModule implements IPermissions
 	}
 
 	/**
-	 * Raised when an accepted connection reaches end of stream, before it is closed.
-	 * @param mixed $param The {@see TSocketStream} at end of stream.
+	 * Raised when an accepted connection reaches end of stream or its idle timeout, before it is
+	 * closed.
+	 * @param mixed $param The {@see TSocketStream} at end of stream or idle.
 	 */
 	public function onClientDisconnect(mixed $param): void
 	{

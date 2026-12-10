@@ -4,6 +4,8 @@ namespace Prado\Test\Unit\IO\Process;
 
 use Prado\Exceptions\TInvalidOperationException;
 use Prado\IO\Process\TLiveProcessFork;
+use Prado\IO\Socket\TSocketStream;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Util\Helpers\TProcessHelper;
 
 class TLiveProcessForkTest extends \PHPUnit\Framework\TestCase
@@ -46,6 +48,30 @@ class TLiveProcessForkTest extends \PHPUnit\Framework\TestCase
 
 		self::assertSame([['set', 'x', 10], ['set', 'y', 20]], $ops, 'Each mutation arrives as its own update.');
 		self::assertSame(['x' => 10, 'y' => 20], $fork->getData());
+	}
+
+	public function testWaitDeliversEveryUpdateToASlowHandler()
+	{
+		$fork = TLiveProcessFork::fork(function (TLiveProcessFork $self) {
+			for ($i = 0; $i < 300; $i++) {
+				$self['i'] = $i;
+			}
+			return 0;
+		});
+		$seen = 0;
+		$seenAtExit = null;
+		$fork->attachEventHandler('onData', function () use (&$seen) {
+			$seen++;
+			usleep(2000);   // slower than the exit poll, so the child exits with updates unread
+		});
+		$fork->attachEventHandler('onExit', function () use (&$seen, &$seenAtExit) {
+			$seenAtExit = $seen;
+		});
+
+		self::assertSame(0, $fork->wait());
+		self::assertSame(300, $seen, 'wait() returns once every update has reached the handler.');
+		self::assertSame(299, $fork['i'], 'The last update is applied.');
+		self::assertSame(300, $seenAtExit, 'onExit follows the last update.');
 	}
 
 	public function testManyUpdatesDoNotDeadlock()
@@ -106,5 +132,64 @@ class TLiveProcessForkTest extends \PHPUnit\Framework\TestCase
 		$fork->wait();
 
 		self::assertTrue($threw, 'An unset on the parent receiver throws.');
+	}
+
+	public function testChildMutationsFrameToTheParentMirror()
+	{
+		[$parentEnd, $childEnd] = TSocketStream::pair();
+		$child = new TLiveProcessFork();
+		PradoUnit::setProp($child, '_isChild', true);
+		PradoUnit::setProp($child, '_channel', $childEnd);
+
+		$child['a'] = 1;
+		$child[] = 'appended';
+		$child['b'] = 2;
+		unset($child['a']);
+		self::assertSame([0 => 'appended', 'b' => 2], $child->getData(), 'The child keeps its working copy.');
+		self::assertTrue(isset($child['b']));
+		$childEnd->close();
+		$bytes = $parentEnd->getContents();
+		$parentEnd->close();
+
+		$parent = new TLiveProcessFork();
+		$ops = [];
+		$parent->attachEventHandler('onData', function ($sender, $op) use (&$ops) {
+			$ops[] = $op;
+		});
+		PradoUnit::invoke($parent, 'consume', substr($bytes, 0, 3));   // less than a length prefix
+		PradoUnit::invoke($parent, 'consume', substr($bytes, 3, 5));   // a prefix without its frame
+		self::assertSame([], $ops, 'A partial frame waits for the rest.');
+		PradoUnit::invoke($parent, 'consume', substr($bytes, 8));
+		self::assertSame([['set', 'a', 1], ['set', 0, 'appended'], ['set', 'b', 2], ['unset', 'a', null]], $ops);
+		self::assertSame([0 => 'appended', 'b' => 2], $parent->getData(), 'The parent mirror matches the child.');
+	}
+
+	public function testParentSkipsAFrameThatIsNotAnOperation()
+	{
+		$parent = new TLiveProcessFork();
+		$raised = false;
+		$parent->attachEventHandler('onData', function () use (&$raised) {
+			$raised = true;
+		});
+		$frame = 'not serialized';
+		$op = serialize(['other', 'key', 'value']);
+		PradoUnit::invoke($parent, 'consume', pack('N', strlen($frame)) . $frame . pack('N', strlen($op)) . $op);
+		self::assertSame([], $parent->getData(), 'An unknown operation changes nothing.');
+		self::assertTrue($raised, 'An unknown operation is still raised through onData.');
+		self::assertSame('', PradoUnit::getProp($parent, '_buffer'), 'Both frames are consumed.');
+
+		$raised = false;
+		PradoUnit::invoke($parent, 'consume', pack('N', strlen($frame)) . $frame);
+		self::assertFalse($raised, 'A lone frame that is not an operation raises nothing.');
+	}
+
+	public function testSerializeKeepsTheDataAndDropsTheFrameBuffer()
+	{
+		$fork = new TLiveProcessFork();
+		PradoUnit::setProp($fork, '_data', ['kept' => 1]);
+		PradoUnit::setProp($fork, '_buffer', 'partial');
+		$copy = unserialize(serialize($fork));
+		self::assertSame(['kept' => 1], $copy->getData());
+		self::assertSame('', PradoUnit::getProp($copy, '_buffer'));
 	}
 }

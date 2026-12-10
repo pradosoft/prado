@@ -227,11 +227,7 @@ class TPumpStream extends TComponent implements StreamInterface
 		}
 		$contents = '';
 		while (!$this->eof()) {
-			$chunk = $this->read(static::CHUNK_SIZE);
-			if ($chunk === '') {
-				break;
-			}
-			$contents .= $chunk;
+			$contents .= $this->read(static::CHUNK_SIZE);
 		}
 		return $contents;
 	}

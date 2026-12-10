@@ -40,7 +40,7 @@ class TStreamWrapperTest extends \PHPUnit\Framework\TestCase
 
 	public function testRegisterDuplicateThrows()
 	{
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		TFixedTestWrapper::register();   // already registered by setUp
 	}
 
@@ -54,8 +54,53 @@ class TStreamWrapperTest extends \PHPUnit\Framework\TestCase
 
 	public function testEmptyProtocolRegisterThrows()
 	{
-		self::expectException(TIOException::class);
+		$this->expectException(TIOException::class);
 		TStreamWrapper::register('');
+	}
+
+	public function testAnInvalidProtocolThrowsRegistrationFailed()
+	{
+		try {
+			TFixedTestWrapper::register('bad protocol!');
+			self::fail('PHP rejects a protocol with a space and punctuation.');
+		} catch (TIOException $e) {
+			self::assertSame('streamwrapper_registration_failed', $e->getErrorCode());
+		}
+		self::assertNotContains('bad protocol!', TStreamWrapper::getRegisteredWrappers());
+	}
+
+	public function testUnregisterOfAnUnknownProtocolReturnsFalse()
+	{
+		self::assertFalse(TFixedTestWrapper::unregister('prado-test-never-registered'));
+	}
+
+	public function testRestoreOfAnUnknownProtocolReturnsFalse()
+	{
+		self::assertFalse(TFixedTestWrapper::restore('prado-test-never-registered'));
+		self::assertFalse(TFixedTestWrapper::restore(), 'A custom protocol has no built-in to restore.');
+	}
+
+	public function testRestoreReinstatesABuiltInProtocol()
+	{
+		self::assertContains('data', TStreamWrapper::getRegisteredWrappers());
+		self::assertTrue(TFixedTestWrapper::unregister('data'));
+		try {
+			self::assertNotContains('data', TStreamWrapper::getRegisteredWrappers());
+		} finally {
+			self::assertTrue(TFixedTestWrapper::restore('data'));
+		}
+		self::assertSame('abc', file_get_contents('data://text/plain,abc'));
+	}
+
+	public function testSetBlockingOnAWrapperStreamReturnsFalse()
+	{
+		// PHP passes null for the unused third argument of STREAM_OPTION_BLOCKING.
+		$h = fopen('prado-test-fixed://x', 'r');
+		try {
+			self::assertFalse(stream_set_blocking($h, true), 'The default stream_set_option() reports the option unsupported.');
+		} finally {
+			fclose($h);
+		}
 	}
 
 	public function testRegisterOnceIsIdempotent()
@@ -63,6 +108,60 @@ class TStreamWrapperTest extends \PHPUnit\Framework\TestCase
 		TFixedTestWrapper::registerOnce();   // setUp already registered; this is a no-op
 		TFixedTestWrapper::registerOnce();
 		self::assertContains('prado-test-fixed', TStreamWrapper::getRegisteredWrappers());
+	}
+
+	public function testTheBaseHasNoDefaultProtocol()
+	{
+		self::assertSame('', TStreamWrapper::getDefaultProtocol());
+		self::assertSame(0, TStreamWrapper::getDefaultFlags());
+	}
+
+	public function testRegisterOnceOfAnEmptyProtocolDoesNothing()
+	{
+		$before = TStreamWrapper::getRegisteredWrappers();
+		TFixedTestWrapper::registerOnce('');
+		self::assertSame($before, TStreamWrapper::getRegisteredWrappers());
+	}
+
+	public function testRegisterOnceRegistersANewProtocol()
+	{
+		self::assertTrue(TFixedTestWrapper::unregister());
+		TFixedTestWrapper::registerOnce();
+		self::assertContains('prado-test-fixed', TStreamWrapper::getRegisteredWrappers());
+	}
+
+	public function testOptionalHooksReportUnsupported()
+	{
+		$wrapper = new TFixedTestWrapper();
+		self::assertTrue($wrapper->stream_flush());
+		self::assertFalse($wrapper->stream_cast(STREAM_CAST_AS_STREAM));
+		self::assertFalse($wrapper->stream_lock(LOCK_SH));
+		self::assertFalse($wrapper->stream_set_option(STREAM_OPTION_BLOCKING, 1, 0));
+		self::assertFalse($wrapper->stream_truncate(0));
+		self::assertFalse($wrapper->stream_metadata('prado-test-fixed://x', STREAM_META_TOUCH, []));
+		self::assertFalse($wrapper->dir_opendir('prado-test-fixed://dir', 0));
+		self::assertFalse($wrapper->mkdir('prado-test-fixed://dir', 0o777, 0));
+		self::assertFalse($wrapper->rename('prado-test-fixed://a', 'prado-test-fixed://b'));
+		self::assertFalse($wrapper->rmdir('prado-test-fixed://dir', 0));
+		self::assertFalse($wrapper->unlink('prado-test-fixed://x'));
+		self::assertFalse($wrapper->url_stat('prado-test-fixed://x', STREAM_URL_STAT_QUIET));
+	}
+
+	public function testUnsupportedOperationsFailThroughPhp()
+	{
+		self::assertFalse(@file_exists('prado-test-fixed://x'), 'url_stat reports no file.');
+		self::assertFalse(@unlink('prado-test-fixed://x'), 'unlink is unsupported.');
+		self::assertFalse(@mkdir('prado-test-fixed://dir'), 'mkdir is unsupported.');
+		self::assertFalse(@rmdir('prado-test-fixed://dir'), 'rmdir is unsupported.');
+		self::assertFalse(@rename('prado-test-fixed://a', 'prado-test-fixed://b'), 'rename is unsupported.');
+		self::assertFalse(@opendir('prado-test-fixed://dir'), 'dir_opendir is unsupported.');
+		$h = fopen('prado-test-fixed://x', 'r');
+		try {
+			self::assertFalse(flock($h, LOCK_SH), 'stream_lock is unsupported.');
+			self::assertFalse(@ftruncate($h, 0), 'stream_truncate is unsupported.');
+		} finally {
+			fclose($h);
+		}
 	}
 
 	public function testWriteAndUrlFlags()

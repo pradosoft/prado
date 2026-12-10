@@ -44,6 +44,7 @@ $manifest = $extractor->getManifest();
 | `Atomic` | `false` | Two-phase extract: stage to temp dir first, then merge into destination |
 | `ConflictMode` | `CONFLICT_OVERWRITE` | What to do when a destination file already exists; int constant or callable |
 | `Strict` | `true` | When `true`, security violations throw; when `false`, they are skipped and recorded |
+| `PreservePermissions` | `false` | When `false`, archive modes are masked to `0o777` (no setuid, setgid, or sticky bit); mode overrides apply as given |
 | `DirModeOverride` | `null` | UNIX mode applied to all extracted directories (overrides archive); falls back to `Prado::getDefaultDirPermissions()` for intermediate parents |
 | `FileModeOverride` | `null` | UNIX mode applied to all extracted files (overrides archive) |
 | `UrlTimeout` | `6.0` | Seconds to wait when downloading a remote archive |
@@ -59,7 +60,7 @@ $manifest = $extractor->getManifest();
 | `CONFLICT_NEWER` | `3` | Keep whichever file (archive or existing) is newer |
 | `CONFLICT_OLDER` | `4` | Keep whichever file is older |
 
-A callable can also be provided: `setConflictMode(callable)`. The callable receives `($archivePath, $destPath, $archiveMtime, $destMtime, &$reason)` and returns `true` to overwrite, `false` to skip.
+A callable can also be provided: `setConflictMode(callable)`. The callable receives `(array $entry, string $extractedPath, ?string &$reason)` and returns `true` to overwrite, `false` to skip. A skip without a reason records `REASON_CONFLICT_CALLABLE_SKIP`; a `TypeError` skips with `REASON_CONFLICT_CALLABLE_ERROR_SKIP`.
 
 ## Entry Type Constants (@since 4.3.3)
 
@@ -110,7 +111,22 @@ When `Atomic=true`:
 
 ## Restore on Failure (non-atomic)
 
-In default (non-atomic) mode, files overwritten during extraction are backed up to a private directory. On success the backup is discarded; on failure the newly-written files are removed and originals restored.
+In default (non-atomic) mode, files overwritten during extraction are backed up to a private directory. On success the backup is discarded, including a directory that a file entry replaced; on failure the newly-written files are removed and originals restored. An entry the archive writes twice keeps its first backup, so the original returns.
+
+## Subclass Hooks
+
+Protected methods that a subclass or test double overrides:
+
+| Method | Default |
+|--------|---------|
+| `isSystemWindows()` (static) | Windows path handling and `where` command lookup on Windows |
+| `_hasDecompressExtension(int)` (@since 4.4.0) | `zlib` for gzip, `bz2` for bzip2; false selects the CLI tool |
+| `_local_temp_directory(?string)` | `sys_get_temp_dir()` |
+| `_staging_directory(string)` / `_staging_dir_name(string)` | Staging beside the destination |
+| `_backup_dir_name()` / `_backup_filename(string)` | Unique backup directory, SHA-1 backup names |
+| `_onStagingReady(string, array)` | No-op between the atomic phases |
+| `processLongHeader(array &)` | Reads the `L`/`K` headers before an entry and applies them to it; true stops the reading and `extract()` returns false |
+| `_dirCheck(string, ?int)` | Creates missing parents; false stops the extraction |
 
 ## Manifest Inspection (@since 4.3.3)
 
@@ -150,6 +166,14 @@ $skipped = $extractor->getSkippedFiles();  // entries not extracted
 - **LZMA requires CLI** — the extractor uses no PHP xz extension (none is bundled; `codemasher/php-ext-xz` is third-party); `xzdec` or `xz` must be in `$PATH`.
 - **CLI fallback for gz/bz2** — if the PHP extension is absent, the corresponding CLI tool is tried. If neither is available, extraction fails.
 - **Strict mode default is `true`** — path traversal (Zip Slip) throws by default. Set `Strict=false` only if you control the archive source.
+- **Link bases differ** — a symlink target is relative to the link's directory; a hard link name is another archive member, relative to the archive root (as tar stores it).
+- **Symlinks keep their own metadata** — `touch()` and `chmod()` follow links, so the file-mode, mtime, and deferred directory-mode passes skip symlinks; a link entry's mode and mtime are not applied to its target.
+- **Long names are capped** — a GNU long name (`L`) or long link (`K`) above `MAX_LONG_NAME_LENGTH` (65536 bytes) throws before its data is read; the data is buffered in memory. An empty long name, or one that no entry follows, throws. An empty long link leaves a link without a target, which the link check refuses.
+- **Long names combine** — an `L` and a `K` header before one entry, in either order, both apply to it; GNU tar writes the pair for a link whose name and target exceed 100 bytes. A repeated header of one type replaces the earlier one.
+- **Dangling links exist** — a symbolic link at an entry's path counts as an existing entry even when its target is missing; the conflict mode applies and the entry replaces the link, since `symlink()` would follow it.
+- **Names above the root** — an entry name or link target that climbs above the root (`/../evil`) keeps its raw form in the manifest and is unsafe. A destination that climbs above the root (`/../tmp`) names the path below it (`/tmp`): `extractModify()` normalizes it lexically, with `..` at the root staying at the root, before the checks and writes use it.
+- **Corrupt archives throw** — a short block reports `Invalid block size`, a corrupt header `Invalid checksum`, and a file cut short `has incorrect size`.
+- **Link checks resolve the disk** — the lexical check (`_validatePathSecurity()`, `_validateLinkTarget()`) is followed by `_isPhysicallyInside()`, which resolves every symlink on disk with `_resolvePhysicalPath()` (dangling links included, 40 links at most) and compares with the physical destination. The entry's directory (a directory entry itself), each symlink target, and each hard link target must resolve inside. A chain such as `lnk -> .`, `lnk/up -> ..` passes the lexical check link by link and fails this one. Symlinks are resolved again after the last entry, since a later entry can turn an earlier target outside (`a -> b/..`, then `b -> .`). A symlink already in the destination is followed only when it resolves inside. `_mergeStaging()` repeats the checks against the destination.
 - **Manifest `reason`/`security` keys** — present only on skipped entries. `security` is set only for security violations (not conflict skips), making it easy to distinguish the two categories.
 - **Temp files** — remote archives, and the tar a CLI decompression writes (LZMA always; gzip or bzip2 without their PHP extension), are written to `sys_get_temp_dir()` as the temp file (`getTempPath()`), deleted at the close of each operation. Set `RetainTempFile=true` when you need to call `getManifest()` and then `extract()` on the same archive without downloading or decompressing twice; the retained file is reused and deleted by the destructor.
 

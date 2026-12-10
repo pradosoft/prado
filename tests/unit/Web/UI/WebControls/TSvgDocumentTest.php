@@ -76,6 +76,22 @@ class TSvgDocumentTest extends TestCase
 		$this->assertNull($doc->ensureTitleId('t3'));
 	}
 
+	public function testTitleAndRemoveTitlesOverUniformChildren()
+	{
+		$text = $this->doc('plain text');
+		$this->assertNull($text->getTitle());
+		$text->removeTitles();
+		$this->assertSame('plain text', $text->getInnerMarkup());
+
+		$titles = $this->doc('<title>A</title><title>B</title>');
+		$titles->removeTitles();
+		$this->assertSame('', $titles->getInnerMarkup());
+
+		$descriptions = $this->doc('<desc>A</desc><desc>B</desc>');
+		$descriptions->removeTitles();
+		$this->assertSame('', $descriptions->getInnerMarkup());
+	}
+
 	public function testSanitizeRemovesScriptAndEvents()
 	{
 		$doc = $this->doc('<script>alert(1)</script><foreignObject><div/></foreignObject><circle r="1" onclick="x()" onload="y()" fill="red"/>', ' onload="z()"');
@@ -170,5 +186,47 @@ class TSvgDocumentTest extends TestCase
 		$doc = $this->doc('<style>.a{fill:red}</style><circle class="a"/>');
 		$doc->scopeStyles('#p');
 		$this->assertSame('<style>#p .a {fill:red}</style><circle class="a"/>', $doc->getInnerMarkup());
+	}
+
+	public function testEmptyMarkupThrows()
+	{
+		$this->assertSame('svgdocument_invalid', $this->errorCode(fn () => new TSvgDocument('')));
+		$this->assertSame('svgdocument_invalid', $this->errorCode(fn () => new TSvgDocument(" \n ")));
+	}
+
+	public function testScopeCssKeepsTrailingTextWithoutABlock()
+	{
+		$this->assertSame('#s .a {x:1} tail', TSvgDocument::scopeCss('.a{x:1} tail', '#s'));
+	}
+
+	public function testEmptyRootHasNoAttributesContentOrTitle()
+	{
+		$doc = new TSvgDocument('<svg/>');
+		$this->assertSame([], $doc->getRootAttributes());
+		$this->assertSame('', $doc->getInnerMarkup());
+		$this->assertNull($doc->getTitle());
+		$this->assertSame([], $doc->extractStyles());
+		$doc->removeTitles();
+		$doc->scopeStyles('#s');
+		$this->assertSame('', $doc->getInnerMarkup());
+	}
+
+	public function testUnreadableFileThrows()
+	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			$this->markTestSkipped('Windows reads a file whose permission bits are cleared');
+		}
+		if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+			$this->markTestSkipped('root reads a file without read permission');
+		}
+		$path = tempnam(sys_get_temp_dir(), 'svg');
+		file_put_contents($path, '<svg/>');
+		chmod($path, 0);
+		try {
+			$this->assertSame('svgdocument_file_invalid', $this->errorCode(fn () => TSvgDocument::fromFile($path)));
+		} finally {
+			chmod($path, 0600);
+			unlink($path);
+		}
 	}
 }

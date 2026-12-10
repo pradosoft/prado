@@ -119,6 +119,9 @@ class TProcessFork extends TComponent
 	/** @var \Closure[] The resumers of the fibers suspended in {@see wait()}. */
 	private array $_exitWaiters = [];
 
+	/** @var bool Whether {@see onExit} was raised for the recorded exit. */
+	private bool $_exitRaised = false;
+
 	/**
 	 * Forks the process into a worker.  The child runs {@see run()} inside an isolation wrapper and
 	 * exits with its return code; the parent receives the handle.
@@ -163,7 +166,8 @@ class TProcessFork extends TComponent
 	protected static function forkProcess(?callable $body, bool $channel, bool $captureForkLog, bool $runBody): static
 	{
 		if (!TProcessHelper::isForkable()) {
-			throw new TNotSupportedException('processhelper_no_forking');
+			// The platform has no pcntl fork.
+			throw new TNotSupportedException('processhelper_no_forking'); // @codeCoverageIgnore
 		}
 		$fork = Prado::createComponent(static::class);
 		$fork->_body = $body;
@@ -171,9 +175,10 @@ class TProcessFork extends TComponent
 
 		$pid = TProcessHelper::fork($captureForkLog);
 		if ($pid === -1) {
-			$parentEnd?->close();
-			$childEnd?->close();
-			throw new TIOException('processfork_failed');
+			// The system refused the fork (process or memory limit).
+			$parentEnd?->close(); // @codeCoverageIgnore
+			$childEnd?->close(); // @codeCoverageIgnore
+			throw new TIOException('processfork_failed'); // @codeCoverageIgnore
 		}
 		if ($pid === 0) {
 			$fork->_pid = (int) getmypid();
@@ -236,36 +241,34 @@ class TProcessFork extends TComponent
 			return;
 		}
 		$this->_channel?->close();
-		exit($code);
+		// Ends the child process.
+		exit($code); // @codeCoverageIgnore
 	}
 
 	/**
 	 * Waits until the child exits, then returns its exit code; {@see onExit} is raised as the exit
-	 * is recorded and the wait returns on the following loop iteration.  The current fiber suspends
-	 * on the loop: a worker fiber yields to it and the main fiber runs it.  A channel-backed fork drains the channel as it waits, so the child never blocks
-	 * writing a large result into a full pipe.  The exit is detected by the channel's end of stream,
-	 * by `SIGCHLD` ({@see TProcessHelper::watchChildSignal()}), and by a poll every
-	 * {@see EXIT_POLL_INTERVAL} seconds.  A fork already {@see register() registered} waits on that
-	 * loop, and the parameter is ignored.
+	 * completes and the wait returns on the following loop iteration.  The current fiber suspends
+	 * on the loop: a worker fiber yields to it and the main fiber runs it.  The exit is detected by
+	 * `SIGCHLD` ({@see TProcessHelper::watchChildSignal()}) and by a poll every
+	 * {@see EXIT_POLL_INTERVAL} seconds.  A channel-backed fork drains the channel as it waits, so
+	 * the child never blocks writing a large result into a full pipe, and its exit completes at the
+	 * channel's end of stream: every byte the child sent is consumed before {@see onExit} and the
+	 * return.  A child that exits while a process it started holds the channel open waits for that
+	 * process too.  A fork already {@see register() registered} waits on that loop, and the
+	 * parameter is ignored.
 	 * @param ?IEventLoop $loop The loop to wait on, or null for {@see TAsync::getLoop()}.
 	 * @return ?int The exit code, or null when there is no child to wait on.
 	 */
 	public function wait(?IEventLoop $loop = null): ?int
 	{
-		if ($this->getIsChild() || $this->_pid <= 0 || $this->_state === self::STATE_EXITED) {
+		if ($this->getIsChild() || $this->_pid <= 0 || ($this->_state === self::STATE_EXITED && !$this->_channel?->isOpen())) {
 			return $this->_exitCode;
 		}
 		$this->_loop ??= $loop ?? TAsync::getLoop();
 		$this->register($this->_loop);
 		$this->watchExit();
 		$suspension = $this->_loop->suspension();
-		$settled = false;
-		$this->_exitWaiters[] = static function () use (&$settled, $suspension): void {
-			if (!$settled) {
-				$settled = true;
-				$suspension->resume();
-			}
-		};
+		$this->_exitWaiters[] = static fn () => $suspension->resume();
 		$suspension->suspend();
 		return $this->_exitCode;
 	}
@@ -289,9 +292,10 @@ class TProcessFork extends TComponent
 	/**
 	 * Reads what the channel has ready.  Bytes are handed to {@see consume()}; an end of stream means
 	 * the child closed its end, so the channel is finished, its loop callback cancelled, and the
-	 * channel closed, and the child is reaped.  A child normally closes as it exits, but a container
-	 * child may close early and keep working, so a reap that finds it running leaves the exit to
-	 * {@see watchExit()} rather than blocking a shared event loop in a waitpid.
+	 * channel closed.  An exit already recorded completes; otherwise the child is reaped.  A child
+	 * normally closes as it exits, but a container child may close early and keep working, so a
+	 * reap that finds it running leaves the exit to {@see watchExit()} rather than blocking a shared
+	 * event loop in a waitpid.
 	 */
 	protected function drainChannel(): void
 	{
@@ -311,7 +315,9 @@ class TProcessFork extends TComponent
 			$this->_channelCallbackId = null;
 		}
 		$this->_channel?->close();
-		if ($this->poll() === null && $this->_loop !== null) {
+		if ($this->_state === self::STATE_EXITED) {
+			$this->completeExit();
+		} elseif ($this->poll() === null) {
 			$this->watchExit();
 		}
 	}
@@ -405,35 +411,69 @@ class TProcessFork extends TComponent
 		}
 		$status = 0;
 		if (pcntl_waitpid($this->_pid, $status, $options) === $this->_pid) {
-			$this->captureExit(TProcessHelper::exitStatus($status));
+			$this->captureExit(static::exitCodeOf($status));
 		}
 		return $this->_exitCode;
 	}
 
 	/**
-	 * Records the exit code the first time the child is reaped and raises {@see onExit}.
+	 * Converts a wait status to an exit code: the code the child exited with, or 128 plus the
+	 * signal number for a child a signal ended, as a shell and {@see TProcess} report it.
+	 * @param int $status The wait status from `pcntl_waitpid()`.
+	 * @return int The exit code.
+	 */
+	protected static function exitCodeOf(int $status): int
+	{
+		if (pcntl_wifsignaled($status)) {
+			return 128 + pcntl_wtermsig($status);
+		}
+		return TProcessHelper::exitStatus($status);
+	}
+
+	/**
+	 * Records the exit code the first time the child is reaped and completes the exit.  While the
+	 * loop drains the channel, the exit completes at the channel's end of stream instead, so the
+	 * child's last bytes are consumed before {@see onExit}.
 	 * @param int $code The exit code.
 	 */
 	protected function captureExit(int $code): void
 	{
-		if ($this->_state !== self::STATE_EXITED) {
-			$this->_exitCode = $code;
-			$this->_state = self::STATE_EXITED;
-			if ($this->_async) {
-				// Detach the child's signal handler however it was reaped, so a synchronous reap
-				// while async is on does not leave a registration the dispatcher never clears.
-				TSignalsDispatcher::singleton(false)?->detachPidHandler($this->_pid, [$this, 'reapFromSignal']);
-				$this->_async = false;
-			}
-			$this->onExit($code);
+		if ($this->_state === self::STATE_EXITED) {
+			return;
+		}
+		$this->_exitCode = $code;
+		$this->_state = self::STATE_EXITED;
+		if ($this->_async) {
+			// Detach the child's signal handler however it was reaped, so a synchronous reap
+			// while async is on does not leave a registration the dispatcher never clears.
+			TSignalsDispatcher::singleton(false)?->detachPidHandler($this->_pid, [$this, 'reapFromSignal']);
+			$this->_async = false;
+		}
+		if ($this->_channelCallbackId !== null) {
 			// The reap may run inside a signal handler that a loop calls from within its dispatch,
-			// where a cancel or a resume is not acted on; the loop work moves to the next iteration,
-			// which the exit poll timer keeps near.
-			if ($this->_loop !== null) {
-				$this->_loop->defer(fn () => $this->releaseWaiters());
-			} else {
-				$this->releaseWaiters();
-			}
+			// where a cancel is not acted on; the exit watch ends on the next iteration.
+			$this->_loop?->defer(fn () => $this->unwatchExit());
+			return;
+		}
+		$this->completeExit();
+	}
+
+	/**
+	 * Raises {@see onExit} once and releases the fibers suspended in {@see wait()}.
+	 */
+	private function completeExit(): void
+	{
+		if (!$this->_exitRaised) {
+			$this->_exitRaised = true;
+			$this->onExit($this->_exitCode);
+		}
+		// The reap may run inside a signal handler that a loop calls from within its dispatch,
+		// where a cancel or a resume is not acted on; the loop work moves to the next iteration,
+		// which the exit poll timer keeps near.
+		if ($this->_loop !== null) {
+			$this->_loop->defer(fn () => $this->releaseWaiters());
+		} else {
+			$this->releaseWaiters();
 		}
 	}
 
@@ -485,7 +525,7 @@ class TProcessFork extends TComponent
 	{
 		$info = ($param !== null && method_exists($param, 'getParameter')) ? $param->getParameter() : null;
 		$status = (is_array($info) && isset($info['status'])) ? (int) $info['status'] : 0;
-		$this->captureExit(TProcessHelper::exitStatus($status));
+		$this->captureExit(static::exitCodeOf($status));
 	}
 
 	/**
@@ -550,7 +590,8 @@ class TProcessFork extends TComponent
 	}
 
 	/**
-	 * Returns the exit code, available once the child is reaped.
+	 * Returns the exit code, available once the child is reaped.  A child a signal ended has 128
+	 * plus the signal number.
 	 * @return ?int The exit code, or null when the child has not been reaped.
 	 */
 	public function getExitCode(): ?int
@@ -597,7 +638,8 @@ class TProcessFork extends TComponent
 	}
 
 	/**
-	 * Raised when the child's exit code is first observed.
+	 * Raised once when the child's exit completes: as the exit code is first observed, or, while the
+	 * loop drains the channel, at the channel's end of stream.
 	 * @param mixed $param The exit code.
 	 */
 	public function onExit(mixed $param): void

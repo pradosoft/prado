@@ -259,4 +259,82 @@ class TResourceUriTest extends \PHPUnit\Framework\TestCase
 		// PSR-7 does not require pct-hex case normalization; existing triplets are kept verbatim.
 		self::assertSame('/a%2Fb', (new TResourceUri('http://h/a%2Fb'))->getPath());
 	}
+
+	public static function provideValidHosts(): array
+	{
+		return [
+			'reg-name' => ['Api.Example.COM', 'api.example.com'],
+			'sub-delims and unreserved' => ["a-b_c~d!$&'()*+,;=", "a-b_c~d!$&'()*+,;="],
+			'percent triplet' => ['a%2Db', 'a%2db'],
+			'IPv4' => ['192.0.2.1', '192.0.2.1'],
+			'IPv6' => ['[2001:DB8::1]', '[2001:db8::1]'],
+			'IPv6 with zone ID' => ['[fe80::1%25en0]', '[fe80::1%25en0]'],
+			'IPvFuture' => ['[v1.a:b]', '[v1.a:b]'],
+			'empty' => ['', ''],
+		];
+	}
+
+	/**
+	 * @dataProvider provideValidHosts
+	 */
+	public function testWithHostAcceptsRfc3986Hosts(string $host, string $expected)
+	{
+		self::assertSame($expected, (new TResourceUri('http://h/'))->withHost($host)->getHost());
+	}
+
+	public static function provideInvalidHosts(): array
+	{
+		return [
+			'user-info' => ['a.test@evil.test'],
+			'fragment' => ['evil.test#a.test'],
+			'query' => ['evil.test?a.test'],
+			'path' => ['evil.test/a.test'],
+			'port' => ['evil.test:81'],
+			'CR LF' => ["a.test\r\nX-Inj: 1"],
+			'space' => ['a test'],
+			'NUL' => ["a\0b"],
+			'non-ASCII' => ["m\xC3\xBCnchen.de"],
+			'broken triplet' => ['a%4'],
+			'unclosed literal' => ['[::1'],
+			'bare IPv6' => ['::1'],
+			'IPv4 literal' => ['[192.0.2.1]'],
+			'bad IPv6' => ['[::g]'],
+			'bad zone ID' => ['[fe80::1%en0]'],
+			'empty IPvFuture' => ['[v1.]'],
+		];
+	}
+
+	/**
+	 * @dataProvider provideInvalidHosts
+	 */
+	public function testWithHostRejectsOtherHosts(string $host)
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		(new TResourceUri('http://h/'))->withHost($host);
+	}
+
+	public function testInvalidHostMessageEscapesControlCharacters()
+	{
+		try {
+			(new TResourceUri('http://h/'))->withHost("a\r\nb");
+			self::fail('An invalid host must throw.');
+		} catch (\InvalidArgumentException $e) {
+			self::assertSame('Invalid host: a\\r\\nb', $e->getMessage());
+		}
+	}
+
+	public function testConstructorRejectsAnInvalidHostAsUnparsable()
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		$this->expectExceptionMessage('Unable to parse URI: http://a b/');
+		new TResourceUri('http://a b/');
+	}
+
+	public function testConstructorAndWithHostAgree()
+	{
+		foreach (['http://[::1]:8080/', 'http://192.0.2.1/', 'http://a_b.test/', 'tcp://*:80'] as $uri) {
+			$u = new TResourceUri($uri);
+			self::assertSame($u->getHost(), (new TResourceUri('http://h/'))->withHost($u->getHost())->getHost(), $uri);
+		}
+	}
 }

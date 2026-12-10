@@ -92,14 +92,14 @@ class TFreeSpaceStream extends TBaseSpaceStream
 	 * Seeks within the logical (free-space) coordinates.
 	 * @param int $offset The logical offset.
 	 * @param int $whence SEEK_SET, SEEK_CUR, or SEEK_END.
-	 * @throws \RuntimeException When the whence is unknown, the target is negative, or SEEK_END
-	 *   is used and the size is unknown.
+	 * @throws \RuntimeException When the whence is unknown, the target is negative or past
+	 *   `PHP_INT_MAX` in the inner stream, or SEEK_END is used and the size is unknown.
 	 */
 	public function seek(int $offset, int $whence = SEEK_SET): void
 	{
 		$target = match ($whence) {
 			SEEK_SET => $offset,
-			SEEK_CUR => $this->tell() + $offset,
+			SEEK_CUR => $this->addTarget($this->tell(), $offset),
 			SEEK_END => $this->seekEndTarget($offset),
 			default => throw new \RuntimeException('TFreeSpaceStream cannot seek with unknown whence ' . $whence),
 		};
@@ -121,7 +121,22 @@ class TFreeSpaceStream extends TBaseSpaceStream
 		if ($size === null) {
 			throw new \RuntimeException('TFreeSpaceStream cannot seek from the end of an unsized stream');
 		}
-		return $size + $offset;
+		return $this->addTarget($size, $offset);
+	}
+
+	/**
+	 * Returns $base + $offset, or throws when the sum is past `PHP_INT_MAX`.
+	 * @param int $base A non-negative logical position.
+	 * @param int $offset The relative offset.
+	 * @throws \RuntimeException When the sum is past `PHP_INT_MAX`.
+	 * @return int The logical target.
+	 */
+	private function addTarget(int $base, int $offset): int
+	{
+		if ($offset > 0 && $base > PHP_INT_MAX - $offset) {
+			throw new \RuntimeException('The offset is past the largest offset of the inner stream');
+		}
+		return $base + $offset;
 	}
 
 	/**
