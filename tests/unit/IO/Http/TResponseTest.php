@@ -90,4 +90,60 @@ class TResponseTest extends \PHPUnit\Framework\TestCase
 		$property = new \ReflectionProperty(\Prado\Web\THttpResponse::class, 'HTTP_STATUS_CODES');
 		self::assertSame(TResponse::REASON_PHRASES, $property->getValue());
 	}
+
+	public static function provideInvalidReasonPhrases(): array
+	{
+		return [["OK\r\nX-Inj: 1"], ["OK\n"], ["a\0b"], ["a\x7Fb"]];
+	}
+
+	/**
+	 * @dataProvider provideInvalidReasonPhrases
+	 */
+	public function testInvalidReasonPhraseInConstructorThrows(string $reason)
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		new TResponse(200, [], null, '1.1', $reason);
+	}
+
+	/**
+	 * @dataProvider provideInvalidReasonPhrases
+	 */
+	public function testInvalidReasonPhraseInWithStatusThrows(string $reason)
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		(new TResponse())->withStatus(200, $reason);
+	}
+
+	public function testReasonPhraseAllowsSpacesTabsAndObsText()
+	{
+		self::assertSame("Fine \t d\xC3\xA9j\xC3\xA0", (new TResponse(200, [], null, '1.1', "Fine \t d\xC3\xA9j\xC3\xA0"))->getReasonPhrase());
+	}
+
+	public static function provideConstructorForms(): array
+	{
+		return [
+			'standard reason, no body' => [null, null, 'Created', ''],
+			'standard reason, empty body' => [null, '', 'Created', ''],
+			'standard reason, body' => [null, 'made', 'Created', 'made'],
+			'own reason, no body' => ['Done', null, 'Done', ''],
+			'own reason, empty body' => ['Done', '', 'Done', ''],
+			'own reason, body' => ['Done', 'made', 'Done', 'made'],
+		];
+	}
+
+	/**
+	 * @dataProvider provideConstructorForms
+	 */
+	public function testConstructorForms(?string $reason, ?string $body, string $expectedReason, string $expectedBody)
+	{
+		$response = new TResponse(201, [], $body, '1.1', $reason);
+		self::assertSame($expectedReason, $response->getReasonPhrase());
+		self::assertSame($expectedBody, (string) $response->getBody());
+	}
+
+	public function testIsInformational()
+	{
+		self::assertTrue((new TResponse(101))->isInformational());
+		self::assertFalse((new TResponse(200))->isInformational());
+	}
 }

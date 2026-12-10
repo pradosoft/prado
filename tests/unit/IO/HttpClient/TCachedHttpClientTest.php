@@ -8,6 +8,7 @@ use Prado\IO\Http\TResponse;
 use Prado\IO\HttpClient\TCachedHttpClient;
 use Prado\IO\Stream\TPumpStream;
 use Prado\Test\Unit\Harness\IO\TTestHttpClient;
+use Prado\Test\Unit\PradoUnit;
 use Psr\Http\Client\ClientInterface;
 
 /**
@@ -47,6 +48,14 @@ class TCachedHttpClientTestCache extends TCache
 		$this->store = [];
 		return true;
 	}
+}
+
+/**
+ * A caching client whose cache key includes no request header unless a response varies on it.
+ */
+class TCachedHttpClientTestNoKeyHeaders extends TCachedHttpClient
+{
+	public const KEY_HEADERS = [];
 }
 
 class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
@@ -243,5 +252,23 @@ class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
 		$this->get();
 		self::assertSame(str_repeat('x', 100), $this->get());
 		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testNoKeyHeadersSharesResponsesAcrossCredentials(): void
+	{
+		$client = new TCachedHttpClientTestNoKeyHeaders($this->inner, $this->cache, 300);
+		$this->inner->responses = [new TResponse(200, [], 'shared')];
+		$client->sendRequest(new TRequest('GET', 'http://a.test/r', ['Authorization' => 'Bearer a']));
+		self::assertSame('shared', (string) $client->sendRequest(new TRequest('GET', 'http://a.test/r', ['Authorization' => 'Bearer b']))->getBody());
+		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testVaryWithAnEmptyNameIsIgnored(): void
+	{
+		$this->inner->responses = [new TResponse(200, ['Vary' => ', Accept'], 'v')];
+		$this->get('http://a.test/r', ['Accept' => 'text/plain']);
+		self::assertSame('v', $this->get('http://a.test/r', ['Accept' => 'text/plain']));
+		self::assertCount(1, $this->inner->calls);
+		self::assertSame([], PradoUnit::invoke($this->client, 'getVaryNames', new TResponse(200, ['Vary' => ''])));
 	}
 }

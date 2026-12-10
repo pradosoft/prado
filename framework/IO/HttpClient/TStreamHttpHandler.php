@@ -22,10 +22,14 @@ use Psr\Http\Message\ResponseInterface;
  * and reads: a fiber that sends through it blocks every other fiber.
  *
  * The response headers come from the stream's `wrapper_data` metadata.  The handler
- * follows no redirect and reads 4xx and 5xx bodies.  The wrapper sends the request body
+ * follows no redirect and reads 4xx and 5xx bodies.  The wrapper ends a body at the end
+ * of the connection, so the handler compares the body with its `Content-Length` and
+ * throws for a shorter one.  The wrapper sends the request body
  * from memory, so the whole body is read first.  {@see THttpClientOption::TIMEOUT}
  * applies to the connect and to each read, and a transfer that runs past it in total is
- * stopped between reads; {@see THttpClientOption::CONNECT_TIMEOUT} is not separate.  The
+ * stopped between reads.  A transfer that fails or stops once the timeout has passed
+ * throws the `httpclient_timeout` network exception.
+ * {@see THttpClientOption::CONNECT_TIMEOUT} is not separate.  The
  * wrapper does not decode compressed bodies, so the handler sends no `Accept-Encoding`
  * of its own.  Protocol versions other than 1.0 are sent as 1.1.
  *
@@ -35,6 +39,13 @@ use Psr\Http\Message\ResponseInterface;
 class TStreamHttpHandler extends THttpHandler
 {
 	/**
+	 * Seconds before the deadline at which a failed open counts as a timeout.  The
+	 * wrapper's timer can expire up to one system clock tick (about 16 ms on Windows)
+	 * before `hrtime()` reaches the deadline.
+	 */
+	public const TIMEOUT_TOLERANCE = 0.05;
+
+	/**
 	 * Reports whether `allow_url_fopen` is on.  `ini_get()` returns the directive as a
 	 * string, so `"Off"` is read through `FILTER_VALIDATE_BOOLEAN` rather than cast.
 	 * @return bool Whether `allow_url_fopen` is on.
@@ -42,6 +53,17 @@ class TStreamHttpHandler extends THttpHandler
 	public static function getIsAvailable(): bool
 	{
 		return filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN);
+	}
+
+	/**
+	 * Reports whether the clock is within {@see TIMEOUT_TOLERANCE} of a transfer's
+	 * deadline or past it.
+	 * @param ?int $deadline The `hrtime()` deadline in nanoseconds, or null for no timeout.
+	 * @return bool Whether a failure now counts as a timeout.
+	 */
+	protected function isNearDeadline(?int $deadline): bool
+	{
+		return $deadline !== null && hrtime(true) >= $deadline - (int) (static::TIMEOUT_TOLERANCE * 1e9);
 	}
 
 	/**
@@ -67,15 +89,14 @@ class TStreamHttpHandler extends THttpHandler
 		error_clear_last();
 		$source = @fopen($uri, 'rb', false, $this->createContext($request, $options));
 		if ($source === false) {
-			$message = error_get_last()['message'] ?? "Failed to open '{$uri}'.";
-			if (stripos($message, 'timed out') !== false && $timeout > 0) {
+			if ($this->isNearDeadline($deadline)) {
 				throw $this->createTimeoutException($request, $timeout);
 			}
-			throw new THttpNetworkException($request, 'httpclient_transport_error', 0, $message);
+			throw new THttpNetworkException($request, 'httpclient_transport_error', 0, error_get_last()['message'] ?? "Failed to open '{$uri}'.");
 		}
 		try {
 			$meta = stream_get_meta_data($source);
-			$parsed = $this->parseHeaderLines(is_array($meta['wrapper_data'] ?? null) ? $meta['wrapper_data'] : []);
+			$parsed = $this->parseHeaderLines((array) $meta['wrapper_data']);
 			if ($parsed === null) {
 				throw new THttpNetworkException($request, 'httpclient_invalid_response', $uri, 'no status line');
 			}
@@ -105,6 +126,9 @@ class TStreamHttpHandler extends THttpHandler
 			}
 		} finally {
 			fclose($source);
+		}
+		if ($downloaded < $total && $this->hasResponseBody($request, $status)) {
+			throw new THttpNetworkException($request, 'httpclient_response_incomplete', $uri);
 		}
 		return $this->createResponse($version, $status, $reason, $headers, $sink);
 	}
