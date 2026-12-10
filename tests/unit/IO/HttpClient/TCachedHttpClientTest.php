@@ -254,6 +254,44 @@ class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
 		self::assertCount(1, $this->inner->calls);
 	}
 
+	public function testNoCredentialHeadersSharesResponsesAcrossCredentials(): void
+	{
+		$this->client->setCredentialHeaders([]);
+		$this->inner->responses = [new TResponse(200, [], 'shared')];
+		$this->get('http://a.test/r', ['Authorization' => 'Bearer a']);
+		self::assertSame('shared', $this->get('http://a.test/r', ['Authorization' => 'Bearer b']));
+		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testProxyAuthorizationSeparatesVariants(): void
+	{
+		$this->inner->responses = [new TResponse(200, [], 'alice'), new TResponse(200, [], 'anonymous')];
+		self::assertSame('alice', $this->get('http://a.test/p', ['Proxy-Authorization' => 'Basic YTpw']));
+		self::assertSame('anonymous', $this->get('http://a.test/p'));
+		self::assertSame('alice', $this->get('http://a.test/p', ['Proxy-Authorization' => 'Basic YTpw']));
+		self::assertCount(2, $this->inner->calls);
+	}
+
+	public function testAddedCredentialHeaderSeparatesVariants(): void
+	{
+		$this->client->setCredentialHeaders([...TCachedHttpClient::DEFAULT_CREDENTIAL_HEADERS, 'X-API-KEY']);
+		$this->inner->responses = [new TResponse(200, [], 'alice'), new TResponse(200, [], 'bob'), new TResponse(200, [], 'anonymous')];
+		self::assertSame('alice', $this->get('http://a.test/me', ['X-Api-Key' => 'k-alice']));
+		self::assertSame('bob', $this->get('http://a.test/me', ['X-Api-Key' => 'k-bob']));
+		self::assertSame('anonymous', $this->get('http://a.test/me'));
+		self::assertSame('alice', $this->get('http://a.test/me', ['x-api-key' => 'k-alice']));
+		self::assertCount(3, $this->inner->calls);
+	}
+
+	public function testCredentialHeadersDefaultAndForms(): void
+	{
+		self::assertSame(['Authorization', 'Cookie', 'Proxy-Authorization'], $this->client->getCredentialHeaders());
+		self::assertSame($this->client, $this->client->setCredentialHeaders(' Authorization , X-Api-Key,,'));
+		self::assertSame(['Authorization', 'X-Api-Key'], $this->client->getCredentialHeaders());
+		self::assertSame(['Cookie'], $this->client->setCredentialHeaders([' Cookie ', ''])->getCredentialHeaders());
+		self::assertSame([], $this->client->setCredentialHeaders('')->getCredentialHeaders());
+	}
+
 	public function testNoKeyHeadersSharesResponsesAcrossCredentials(): void
 	{
 		$client = new TCachedHttpClientTestNoKeyHeaders($this->inner, $this->cache, 300);
