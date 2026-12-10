@@ -244,6 +244,18 @@ class TSocketServerTest extends \PHPUnit\Framework\TestCase
 		TSocketServer::bind('bogus://127.0.0.1:0');
 	}
 
+	public function testBindFailureWithoutAnErrorStringNamesTheUri()
+	{
+		$errno = 0;
+		$errstr = '';
+		if (@stream_socket_server('udp://127.0.0.1:0', $errno, $errstr, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN) !== false || $errstr !== '') {
+			self::markTestSkipped('This system reports why a datagram socket cannot listen.');
+		}
+		$this->expectException(TSocketException::class);
+		$this->expectExceptionMessage('Unable to listen on udp://127.0.0.1:0');
+		TSocketServer::bind('udp://127.0.0.1:0');   // a datagram socket cannot listen
+	}
+
 	public function testIterationEndsWhenTheServerStopsListening()
 	{
 		$server = new OneConnectionSocketServer();

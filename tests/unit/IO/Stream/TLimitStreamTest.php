@@ -114,6 +114,14 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 		$body->seek(-1);
 	}
 
+	public function testSeekEndLandingBeforeTheWindowThrows()
+	{
+		$body = new TLimitStream($this->whole(), 9, 6);
+		$this->expectException(\RuntimeException::class);
+		$this->expectExceptionMessage('before the window start');
+		$body->seek(-10, SEEK_END);
+	}
+
 	public function testSeekCurLandingBeforeTheWindowThrows()
 	{
 		$body = new TLimitStream($this->whole(), 9, 6);
@@ -248,8 +256,14 @@ class TLimitStreamTest extends \PHPUnit\Framework\TestCase
 
 	public function testNegativeOffsetThrows()
 	{
-		$this->expectException(\InvalidArgumentException::class);
-		new TLimitStream($this->whole(), 5, -1);
+		foreach ([5, null] as $limit) {
+			try {
+				new TLimitStream($this->whole(), $limit, -1);
+				self::fail('A negative offset must throw.');
+			} catch (\InvalidArgumentException $e) {
+				self::assertStringContainsString('offset cannot be negative', $e->getMessage());
+			}
+		}
 	}
 
 	public function testEofAtTheLimit()
