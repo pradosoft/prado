@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1412 - `Prado.Element.morph()` runs new and changed scripts through `Prado.Element.runScripts()`, so an inline script waits for an external script above it to load. (belisoful)
 ENH: Issue #1718 - `TCachedHttpClient` has `CredentialHeaders` (default `Authorization`, `Cookie`, `Proxy-Authorization`), whose values every cache key includes, in place of `KEY_HEADERS`; a response to a `Proxy-Authorization` or API-key request was shared across credentials. (belisoful)
 ENH: Issue #1719 - `THttpClient` has `CredentialHeaders` (default `Authorization`, `Cookie`, `Proxy-Authorization`), which a redirect to another origin drops; `Proxy-Authorization` and API-key headers reached the other origin. (belisoful)
 BUG: Issue #1497 - `TStreamHttpHandler` throws `THttpNetworkException` (`httpclient_response_incomplete`) for a body shorter than its `Content-Length`; a connection that closed early returned a complete response with part of the body. (belisoful)
