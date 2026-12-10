@@ -8,6 +8,7 @@ use Prado\IO\Http\TResponse;
 use Prado\IO\HttpClient\TCachedHttpClient;
 use Prado\IO\Stream\TPumpStream;
 use Prado\Test\Unit\Harness\IO\TTestHttpClient;
+use Prado\Test\Unit\PradoUnit;
 use Psr\Http\Client\ClientInterface;
 
 /**
@@ -47,6 +48,14 @@ class TCachedHttpClientTestCache extends TCache
 		$this->store = [];
 		return true;
 	}
+}
+
+/**
+ * A caching client whose cache key includes no request header unless a response varies on it.
+ */
+class TCachedHttpClientTestNoKeyHeaders extends TCachedHttpClient
+{
+	public const KEY_HEADERS = [];
 }
 
 class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
@@ -243,5 +252,61 @@ class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
 		$this->get();
 		self::assertSame(str_repeat('x', 100), $this->get());
 		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testNoCredentialHeadersSharesResponsesAcrossCredentials(): void
+	{
+		$this->client->setCredentialHeaders([]);
+		$this->inner->responses = [new TResponse(200, [], 'shared')];
+		$this->get('http://a.test/r', ['Authorization' => 'Bearer a']);
+		self::assertSame('shared', $this->get('http://a.test/r', ['Authorization' => 'Bearer b']));
+		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testProxyAuthorizationSeparatesVariants(): void
+	{
+		$this->inner->responses = [new TResponse(200, [], 'alice'), new TResponse(200, [], 'anonymous')];
+		self::assertSame('alice', $this->get('http://a.test/p', ['Proxy-Authorization' => 'Basic YTpw']));
+		self::assertSame('anonymous', $this->get('http://a.test/p'));
+		self::assertSame('alice', $this->get('http://a.test/p', ['Proxy-Authorization' => 'Basic YTpw']));
+		self::assertCount(2, $this->inner->calls);
+	}
+
+	public function testAddedCredentialHeaderSeparatesVariants(): void
+	{
+		$this->client->setCredentialHeaders([...TCachedHttpClient::DEFAULT_CREDENTIAL_HEADERS, 'X-API-KEY']);
+		$this->inner->responses = [new TResponse(200, [], 'alice'), new TResponse(200, [], 'bob'), new TResponse(200, [], 'anonymous')];
+		self::assertSame('alice', $this->get('http://a.test/me', ['X-Api-Key' => 'k-alice']));
+		self::assertSame('bob', $this->get('http://a.test/me', ['X-Api-Key' => 'k-bob']));
+		self::assertSame('anonymous', $this->get('http://a.test/me'));
+		self::assertSame('alice', $this->get('http://a.test/me', ['x-api-key' => 'k-alice']));
+		self::assertCount(3, $this->inner->calls);
+	}
+
+	public function testCredentialHeadersDefaultAndForms(): void
+	{
+		self::assertSame(['Authorization', 'Cookie', 'Proxy-Authorization'], $this->client->getCredentialHeaders());
+		self::assertSame($this->client, $this->client->setCredentialHeaders(' Authorization , X-Api-Key,,'));
+		self::assertSame(['Authorization', 'X-Api-Key'], $this->client->getCredentialHeaders());
+		self::assertSame(['Cookie'], $this->client->setCredentialHeaders([' Cookie ', ''])->getCredentialHeaders());
+		self::assertSame([], $this->client->setCredentialHeaders('')->getCredentialHeaders());
+	}
+
+	public function testNoKeyHeadersSharesResponsesAcrossCredentials(): void
+	{
+		$client = new TCachedHttpClientTestNoKeyHeaders($this->inner, $this->cache, 300);
+		$this->inner->responses = [new TResponse(200, [], 'shared')];
+		$client->sendRequest(new TRequest('GET', 'http://a.test/r', ['Authorization' => 'Bearer a']));
+		self::assertSame('shared', (string) $client->sendRequest(new TRequest('GET', 'http://a.test/r', ['Authorization' => 'Bearer b']))->getBody());
+		self::assertCount(1, $this->inner->calls);
+	}
+
+	public function testVaryWithAnEmptyNameIsIgnored(): void
+	{
+		$this->inner->responses = [new TResponse(200, ['Vary' => ', Accept'], 'v')];
+		$this->get('http://a.test/r', ['Accept' => 'text/plain']);
+		self::assertSame('v', $this->get('http://a.test/r', ['Accept' => 'text/plain']));
+		self::assertCount(1, $this->inner->calls);
+		self::assertSame([], PradoUnit::invoke($this->client, 'getVaryNames', new TResponse(200, ['Vary' => ''])));
 	}
 }
