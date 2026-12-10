@@ -267,6 +267,7 @@ return [
 'TProcessStatus' => 'Prado\IO\Process\TProcessStatus',
 'TResultProcessFork' => 'Prado\IO\Process\TResultProcessFork',
 'TRestClient' => 'Prado\IO\Rest\TRestClient',
+'ISocketLoopServer' => 'Prado\IO\Socket\ISocketLoopServer',
 'TSocketAddress' => 'Prado\IO\Socket\TSocketAddress',
 'TSocketReactor' => 'Prado\IO\Socket\TSocketReactor',
 'TSocketServer' => 'Prado\IO\Socket\TSocketServer',

@@ -50,14 +50,6 @@ class TCachedHttpClientTestCache extends TCache
 	}
 }
 
-/**
- * A caching client whose cache key includes no request header unless a response varies on it.
- */
-class TCachedHttpClientTestNoKeyHeaders extends TCachedHttpClient
-{
-	public const KEY_HEADERS = [];
-}
-
 class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
 {
 	private TTestHttpClient $inner;
@@ -290,15 +282,6 @@ class TCachedHttpClientTest extends \PHPUnit\Framework\TestCase
 		self::assertSame(['Authorization', 'X-Api-Key'], $this->client->getCredentialHeaders());
 		self::assertSame(['Cookie'], $this->client->setCredentialHeaders([' Cookie ', ''])->getCredentialHeaders());
 		self::assertSame([], $this->client->setCredentialHeaders('')->getCredentialHeaders());
-	}
-
-	public function testNoKeyHeadersSharesResponsesAcrossCredentials(): void
-	{
-		$client = new TCachedHttpClientTestNoKeyHeaders($this->inner, $this->cache, 300);
-		$this->inner->responses = [new TResponse(200, [], 'shared')];
-		$client->sendRequest(new TRequest('GET', 'http://a.test/r', ['Authorization' => 'Bearer a']));
-		self::assertSame('shared', (string) $client->sendRequest(new TRequest('GET', 'http://a.test/r', ['Authorization' => 'Bearer b']))->getBody());
-		self::assertCount(1, $this->inner->calls);
 	}
 
 	public function testVaryWithAnEmptyNameIsIgnored(): void

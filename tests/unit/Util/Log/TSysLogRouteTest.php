@@ -183,7 +183,7 @@ class TSysLogRouteTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame(LOG_WARNING, $route->entries[0][0]);
 		$this->assertMatchesRegularExpression('/^\\[[^]]*\\]\\[[^]]*\\]\\[[^]]*\\]\\[Warning\\]\\[Cat\\\\A\\] warn$/', $route->entries[0][1]);
 		$this->assertSame(LOG_CRIT, $route->entries[1][0]);
-		$this->assertStringEndsWith("[Fatal][Cat\\B] array\n(\n    'k' => 'v'\n)", $route->entries[1][1]);
+		$this->assertStringEndsWith("[Fatal][Cat\\B] array\n    (\n        'k' => 'v'\n    )", $route->entries[1][1], 'The continuation lines are indented.');
 	}
 
 	public function testWriteSysLogOpensAndClosesTheLog()

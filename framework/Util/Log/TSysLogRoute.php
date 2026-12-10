@@ -263,7 +263,7 @@ class TSysLogRoute extends TLogRoute
 	 */
 	public function formatLogMessage(array $log): string
 	{
-		$log[TLogger::LOG_MESSAGE] = $this->messageToString($log[TLogger::LOG_MESSAGE]);
+		$log[TLogger::LOG_MESSAGE] = $this->formatMessageText($log[TLogger::LOG_MESSAGE]);
 
 		$prefix = $this->getLogPrefix($log);
 
