@@ -7,6 +7,41 @@ use Prado\Exceptions\TLogException;
 use Prado\Test\Unit\PradoUnit;
 use Prado\Util\Log\TEmailLogRoute;
 use Prado\Util\Log\TLogger;
+use Prado\Util\TBehavior;
+use Prado\Util\TCallChain;
+
+/**
+ * A behavior that sends the log text of its route in place of mail().
+ */
+class TTestEmailLogRouteSenderBehavior extends TBehavior
+{
+	public array $sent = [];
+
+	public bool $handle = true;
+
+	public bool $fail = false;
+
+	public function dySendLogMessage($sent, $message, TCallChain $chain)
+	{
+		if (!$this->handle) {
+			return $chain->dySendLogMessage($sent, $message);
+		}
+		if (!$sent) {
+			foreach ($this->getOwner()->getEmails() as $address) {
+				if ($this->fail) {
+					throw new TLogException('emaillogroute_mail_failed', $address);
+				}
+				$this->sent[] = [$address, $message];
+			}
+		}
+		return $chain->dySendLogMessage(true, $message);
+	}
+
+	public function dyRequireSentFrom($required, TCallChain $chain)
+	{
+		return $chain->dyRequireSentFrom(false);
+	}
+}
 
 /**
  * A TEmailLogRoute that records each mail instead of sending it.
@@ -65,6 +100,72 @@ class TEmailLogRouteTest extends \PHPUnit\Framework\TestCase
 		} catch (TConfigurationException $e) {
 			$this->assertSame('emaillogroute_sentfrom_required', $e->getErrorCode());
 		}
+	}
+
+	public function testInitWithoutSenderAcceptedWhenABehaviorSupplies()
+	{
+		$route = new TRecordingEmailLogRoute();
+		ini_set('sendmail_from', '');
+		$route->attachBehavior('sender', new TTestEmailLogRouteSenderBehavior());
+		$route->init(null);
+		$this->assertSame('', $route->getSentFrom());
+
+		$route->detachBehavior('sender');
+		try {
+			$route->init(null);
+			$this->fail('TEmailLogRoute::init() without a sender or behavior throws.');
+		} catch (TConfigurationException $e) {
+			$this->assertSame('emaillogroute_sentfrom_required', $e->getErrorCode());
+		}
+	}
+
+	public function testProcessLogsSentByABehavior()
+	{
+		$route = new TRecordingEmailLogRoute();
+		$route->setEmails('a@example.com, b@example.com');
+		$route->setSentFrom('app@example.com');
+		$route->attachBehavior('sender', $behavior = new TTestEmailLogRouteSenderBehavior());
+
+		PradoUnit::invoke($route, 'processLogs', [TLogEntryFactory::entry('first', TLogger::ERROR)], true, []);
+
+		$this->assertSame([], $route->sent, 'mail() is not used');
+		$this->assertCount(2, $behavior->sent);
+		$this->assertSame('a@example.com', $behavior->sent[0][0]);
+		$this->assertSame('b@example.com', $behavior->sent[1][0]);
+		$this->assertStringContainsString('[Error] [Test\Category] first', $behavior->sent[0][1]);
+	}
+
+	public function testProcessLogsNotHandledByABehaviorUsesSendMail()
+	{
+		$route = new TRecordingEmailLogRoute();
+		$route->setEmails('a@example.com, b@example.com');
+		$route->setSentFrom('app@example.com');
+		$route->attachBehavior('sender', $behavior = new TTestEmailLogRouteSenderBehavior());
+		$behavior->handle = false;
+
+		PradoUnit::invoke($route, 'processLogs', [TLogEntryFactory::entry()], true, []);
+
+		$this->assertSame([], $behavior->sent);
+		$this->assertCount(2, $route->sent);
+		$this->assertSame('a@example.com', $route->sent[0][0]);
+		$this->assertSame('b@example.com', $route->sent[1][0]);
+	}
+
+	public function testProcessLogsThrowsWhenTheBehaviorFails()
+	{
+		$route = new TRecordingEmailLogRoute();
+		$route->setEmails('a@example.com');
+		$route->setSentFrom('app@example.com');
+		$route->attachBehavior('sender', $behavior = new TTestEmailLogRouteSenderBehavior());
+		$behavior->fail = true;
+		try {
+			PradoUnit::invoke($route, 'processLogs', [TLogEntryFactory::entry()], true, []);
+			$this->fail('A failed send of the behavior throws TLogException.');
+		} catch (TLogException $e) {
+			$this->assertSame('emaillogroute_mail_failed', $e->getErrorCode());
+			$this->assertStringContainsString('a@example.com', $e->getMessage());
+		}
+		$this->assertSame([], $route->sent, 'mail() is not used');
 	}
 
 	public function testSubjectDefaultsToDefaultSubject()
