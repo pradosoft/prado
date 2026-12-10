@@ -22,6 +22,55 @@ class TStreamFilterTest extends \PHPUnit\Framework\TestCase
 		self::assertContains('prado.test.rot13', TStreamFilter::getRegisteredFilters());
 	}
 
+	public function testRegisterOnceRefusesANameHeldByAnotherClass()
+	{
+		TUpperSharedTestFilter::registerOnce();
+		try {
+			TReverseSharedTestFilter::registerOnce();
+			self::fail('A name held by another class is refused.');
+		} catch (TIOException $e) {
+			self::assertStringContainsString(TUpperSharedTestFilter::class, $e->getMessage(), 'The message names the class that holds the name.');
+		}
+		self::assertSame(TUpperSharedTestFilter::class, TReverseSharedTestFilter::getRegisteredClass(), 'The name stays with the first class.');
+		self::assertTrue(TReverseSharedTestFilter::isRegistered(), 'isRegistered() answers for the name.');
+	}
+
+	public function testRegisterOnceRefusesANameRegisteredOutsideRegister()
+	{
+		$name = 'prado.test.direct.' . bin2hex(random_bytes(4));
+		self::assertTrue(stream_filter_register($name, TRot13TestFilter::class));
+		self::assertNull(TStreamFilter::getRegisteredClass($name), 'A direct registration is not recorded.');
+		$this->expectException(TIOException::class);
+		TRot13TestFilter::registerOnce($name);
+	}
+
+	public function testRegisterOnceRefusesASubclassUnderItsParentsName()
+	{
+		TRot13TestFilter::registerOnce();
+		try {
+			TRot13ChildTestFilter::registerOnce();
+			self::fail('A subclass under its parent\'s name is refused.');
+		} catch (TIOException $e) {
+			self::assertStringContainsString(TRot13ChildTestFilter::class, $e->getMessage(), 'The message names the refused class.');
+		}
+		TRot13ChildTestFilter::registerOnce('prado.test.rot13.child');
+		self::assertSame(TRot13ChildTestFilter::class, TStreamFilter::getRegisteredClass('prado.test.rot13.child'), 'A subclass registers under a name of its own.');
+	}
+
+	public function testRegisterOnceAcceptsASubclassOverride()
+	{
+		TOverrideChildTestFilter::registerOnce();
+		TOverrideParentTestFilter::registerOnce();   // the subclass holds the name: an override
+		self::assertSame(TOverrideChildTestFilter::class, TOverrideParentTestFilter::getRegisteredClass());
+
+		$s = new TStream(fopen('php://memory', 'w+'));
+		$s->appendFilter(TOverrideParentTestFilter::class, STREAM_FILTER_WRITE);
+		$s->write('abc');
+		$s->rewind();
+		self::assertSame('cba', stream_get_contents($s->getResource()), 'The overriding subclass filters the stream.');
+		$s->close();
+	}
+
 	public function testRegisterDuplicateThrows()
 	{
 		$this->expectException(TIOException::class);
@@ -447,6 +496,65 @@ class TRefusingTestFilter extends TStreamFilter
 			$this->_prefix = '';
 			$bucket->datalen = strlen($bucket->data);
 		}
+		return PSFS_PASS_ON;
+	}
+}
+
+/** Upper-cases bytes under a name {@see TReverseSharedTestFilter} also claims. */
+class TUpperSharedTestFilter extends TStreamFilter
+{
+	public static function getFilterName(): string
+	{
+		return 'prado.test.shared';
+	}
+
+	protected function convert(object $bucket, bool $closing): int
+	{
+		$bucket->data = strtoupper($bucket->data);
+		return PSFS_PASS_ON;
+	}
+}
+
+/** Reverses bytes under the name {@see TUpperSharedTestFilter} claims. */
+class TReverseSharedTestFilter extends TStreamFilter
+{
+	public static function getFilterName(): string
+	{
+		return 'prado.test.shared';
+	}
+
+	protected function convert(object $bucket, bool $closing): int
+	{
+		$bucket->data = strrev($bucket->data);
+		return PSFS_PASS_ON;
+	}
+}
+
+/** Keeps the name of {@see TRot13TestFilter}. */
+class TRot13ChildTestFilter extends TRot13TestFilter
+{
+}
+
+/** Passes bytes through; {@see TOverrideChildTestFilter} overrides it. */
+class TOverrideParentTestFilter extends TStreamFilter
+{
+	public static function getFilterName(): string
+	{
+		return 'prado.test.override';
+	}
+
+	protected function convert(object $bucket, bool $closing): int
+	{
+		return PSFS_PASS_ON;
+	}
+}
+
+/** Reverses bytes under the name of its parent. */
+class TOverrideChildTestFilter extends TOverrideParentTestFilter
+{
+	protected function convert(object $bucket, bool $closing): int
+	{
+		$bucket->data = strrev($bucket->data);
 		return PSFS_PASS_ON;
 	}
 }

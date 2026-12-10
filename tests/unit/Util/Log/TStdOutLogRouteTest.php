@@ -114,6 +114,9 @@ class TStdOutLogRouteTest extends \PHPUnit\Framework\TestCase
 		$route = new TStdOutLogRoute();
 		$this->assertSame('[Cat] text', $route->formatLogMessage(TLogEntryFactory::entry('text', TLogger::INFO, 'Cat')));
 		$this->assertSame('[Cat] true', $route->formatLogMessage(TLogEntryFactory::entry(true, TLogger::INFO, 'Cat')));
+		$this->assertSame("[Cat] a\n    b\\x1B[2J", $route->formatLogMessage(TLogEntryFactory::entry("a\nb\e[2J", TLogger::INFO, 'Cat')), 'The message cannot drive the terminal.');
+		$route->setEscapeControlCharacters(false);
+		$this->assertSame("[Cat] a\nb\e[2J", $route->formatLogMessage(TLogEntryFactory::entry("a\nb\e[2J", TLogger::INFO, 'Cat')));
 	}
 
 	public function testLevelColor()

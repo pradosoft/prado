@@ -148,7 +148,7 @@ class TStdOutLogRoute extends TLogRoute
 	 */
 	public function formatLogMessage(array $log): string
 	{
-		$log[TLogger::LOG_MESSAGE] = $this->messageToString($log[TLogger::LOG_MESSAGE]);
+		$log[TLogger::LOG_MESSAGE] = $this->formatMessageText($log[TLogger::LOG_MESSAGE]);
 
 		return '[' . $log[TLogger::LOG_CATEGORY] . '] ' . $log[TLogger::LOG_MESSAGE];
 	}

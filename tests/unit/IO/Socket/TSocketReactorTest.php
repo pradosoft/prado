@@ -2,12 +2,35 @@
 
 namespace Prado\Test\Unit\IO\Socket;
 
+use Prado\Exceptions\TSocketException;
+use Prado\IO\IResource;
 use Prado\IO\Socket\TSocketReactor;
 use Prado\IO\Socket\TSocketServer;
 use Prado\IO\Socket\TSocketStream;
+use Prado\Test\Unit\Harness\Traits\THighDescriptorTrait;
 use Prado\Test\Unit\Harness\Util\Clock\TTestMonotonicClock;
 use Prado\Test\Unit\PradoUnit;
 use Prado\Util\Clock\TMonotonicClock;
+
+/** A reactor whose select() refuses, as stream_select() does past FD_SETSIZE, a set holding a stream its predicate names. */
+class RefusingSocketReactor extends TSocketReactor
+{
+	/** @var ?\Closure Called as `(resource $resource): bool`; true refuses the call. */
+	public ?\Closure $refuse = null;
+
+	protected function select(?array &$read, ?array &$write, ?array &$except, ?int $seconds, int $microseconds = 0): false|int
+	{
+		foreach ([$read, $write, $except] as $set) {
+			foreach ($set ?? [] as $stream) {
+				$resource = ($stream instanceof IResource) ? $stream->getResource() : $stream;
+				if ($this->refuse !== null && is_resource($resource) && ($this->refuse)($resource)) {
+					throw new TSocketException(0, 'socketserver_select_failed', 'refused');
+				}
+			}
+		}
+		return parent::select($read, $write, $except, $seconds, $microseconds);
+	}
+}
 
 /**
  * Tests the reactor's source API, monotonic clock, and tick mechanics.  The IEventLoop contract is
@@ -15,6 +38,13 @@ use Prado\Util\Clock\TMonotonicClock;
  */
 class TSocketReactorTest extends \PHPUnit\Framework\TestCase
 {
+	use THighDescriptorTrait;
+
+	protected function tearDown(): void
+	{
+		$this->releaseDescriptors();
+	}
+
 	public function testListenerReadableDispatchesAccept()
 	{
 		$server = TSocketServer::bind('tcp://127.0.0.1:0');
@@ -756,5 +786,175 @@ class TSocketReactorTest extends \PHPUnit\Framework\TestCase
 				pcntl_signal($signal, $handler);
 			}
 		}
+	}
+
+	public function testAStreamAboveFdSetSizeIsRefusedAndTheOthersAreServed()
+	{
+		[$lowA, $lowB] = TSocketStream::pair();
+		$reactor = new TSocketReactor();
+		$fired = [];
+		$reactor->register($lowA, onReadable: function () use (&$fired, $lowA) {
+			$fired[] = $lowA->read(100);
+		});
+		$reactor->tick(0.0);                 // opens the self-pipe below the ceiling
+		$this->padDescriptors();
+		[$highA, $highB] = TSocketStream::pair();
+
+		try {
+			$reactor->register($highA, onReadable: fn () => null);
+			self::fail('register() refuses a stream above FD_SETSIZE.');
+		} catch (TSocketException $e) {
+			self::assertStringContainsString('FD_SETSIZE', $e->getMessage());
+		}
+		self::assertFalse($reactor->isRegistered($highA), 'The refused stream is not registered.');
+		foreach (['onReadable', 'onWritable', 'onExcept'] as $method) {
+			try {
+				$reactor->$method($highA->getResource(), fn () => null);
+				self::fail("$method() refuses a stream above FD_SETSIZE.");
+			} catch (TSocketException $e) {
+			}
+		}
+		self::assertCount(1, $reactor->getIdentifiers(), 'Only the stream registered before the refusal is watched.');
+
+		$lowB->write('again');
+		self::assertSame(1, $reactor->tick(1.0));
+		self::assertSame(['again'], $fired, 'The stream registered before the refusal is dispatched.');
+
+		$start = hrtime(true);
+		self::assertSame(0, $reactor->tick(0.2));
+		self::assertGreaterThanOrEqual(0.15, (hrtime(true) - $start) / 1e9, 'tick() waits its timeout.');
+		$highA->close();
+		$highB->close();
+		$lowA->close();
+		$lowB->close();
+	}
+
+	public function testRegisterServerClosesAConnectionAboveFdSetSizeAndKeepsAccepting()
+	{
+		$server = TSocketServer::bind('tcp://127.0.0.1:0');
+		$reactor = new TSocketReactor();
+		$errors = [];
+		$reactor->setErrorHandler(function (\Throwable $e) use (&$errors) {
+			$errors[] = $e;
+		});
+		$reactor->registerServer($server, fn () => null);
+		$reactor->tick(0.0);                 // opens the self-pipe below the ceiling
+		$this->padDescriptors();
+
+		$refused = TSocketStream::connect('tcp://127.0.0.1:' . $server->getPort(), 1.0);
+		$reactor->tick(1.0);
+		self::assertCount(1, $errors, 'The refused connection is reported.');
+		self::assertInstanceOf(TSocketException::class, $errors[0]);
+		self::assertSame(1, $reactor->getSourceCount(), 'The refused connection is not registered.');
+		self::assertSame(0, $server->getConnectionCount(), 'The refused connection is closed.');
+
+		$this->releaseDescriptors();
+		$accepted = TSocketStream::connect('tcp://127.0.0.1:' . $server->getPort(), 1.0);
+		$reactor->tick(1.0);
+		self::assertSame(2, $reactor->getSourceCount(), 'The server keeps accepting.');
+		self::assertCount(1, $errors);
+		$refused->close();
+		$accepted->close();
+		$server->close();
+	}
+
+	public function testTheProbeRefusesAStream()
+	{
+		[$a, $b] = TSocketStream::pair();
+		$reactor = new RefusingSocketReactor();
+		$reactor->refuse = fn ($resource) => $resource === $a->getResource();
+		try {
+			$reactor->onReadable($a, fn () => null);
+			self::fail('onReadable() throws for a stream select() refuses.');
+		} catch (TSocketException $e) {
+			self::assertSame('socketserver_select_failed', $e->getErrorCode());
+		}
+		self::assertSame([], $reactor->getIdentifiers(), 'The refused stream is not watched.');
+		$a->close();
+		$b->close();
+	}
+
+	public function testAClosedOrUnrepresentableStreamPassesTheProbe()
+	{
+		$reactor = new TSocketReactor();
+		$memory = fopen('php://memory', 'r+');
+		[$closed] = TSocketStream::pair();
+		$closed->close();
+		$reactor->onReadable($memory, fn () => null);
+		$reactor->onReadable($closed, fn () => null);
+		self::assertCount(2, $reactor->getIdentifiers(), 'select() skips such a stream, so the probe passes it.');
+		fclose($memory);
+	}
+
+	public function testARefusedTickDisablesTheRefusedStreamAndServesTheOthers()
+	{
+		[$a, $aPeer] = TSocketStream::pair();
+		[$b, $bPeer] = TSocketStream::pair();
+		$reactor = new RefusingSocketReactor();
+		$errors = [];
+		$reactor->setErrorHandler(function (\Throwable $e) use (&$errors) {
+			$errors[] = $e;
+		});
+		$fired = [];
+		$reactor->onReadable($a, function () use (&$fired, $a) {
+			$fired[] = $a->read(100);
+		});
+		$reactor->onReadable($b, fn () => null);
+		$timer = false;
+		$reactor->delay(0.0, function () use (&$timer) {
+			$timer = true;
+		});
+		$reactor->refuse = fn ($resource) => $resource === $b->getResource();
+		$aPeer->write('x');
+
+		self::assertSame(0, $reactor->tick(0.0), 'A refused wait finds no stream ready.');
+		self::assertCount(1, $errors, 'The refused wait is reported.');
+		self::assertInstanceOf(TSocketException::class, $errors[0]);
+		self::assertTrue($timer, 'The due timers run on a refused wait.');
+		self::assertSame([], $fired);
+
+		self::assertSame(1, $reactor->tick(0.0));
+		self::assertSame(['x'], $fired, 'The next tick serves the stream select() accepts.');
+		self::assertCount(1, $errors);
+		$a->close();
+		$aPeer->close();
+		$b->close();
+		$bPeer->close();
+	}
+
+	public function testARefusedTickThrowsWithoutAnErrorHandler()
+	{
+		[$a, $aPeer] = TSocketStream::pair();
+		$reactor = new RefusingSocketReactor();
+		$reactor->onReadable($a, fn () => null);
+		$reactor->refuse = fn ($resource) => $resource === $a->getResource();
+		try {
+			$reactor->tick(0.0);
+			self::fail('A refused wait leaves tick() without an error handler.');
+		} catch (TSocketException $e) {
+		}
+		self::assertSame(0, $reactor->tick(0.0), 'The refused stream is disabled, so the next wait succeeds.');
+		$a->close();
+		$aPeer->close();
+	}
+
+	public function testRegisterServerClosesARefusedConnection()
+	{
+		$server = TSocketServer::bind('tcp://127.0.0.1:0');
+		$reactor = new RefusingSocketReactor();
+		$errors = [];
+		$reactor->setErrorHandler(function (\Throwable $e) use (&$errors) {
+			$errors[] = $e;
+		});
+		$reactor->registerServer($server, fn () => null);
+		$reactor->refuse = fn ($resource) => is_string($peer = @stream_socket_get_name($resource, true)) && str_starts_with($peer, '127.0.0.1:');
+
+		$client = TSocketStream::connect('tcp://127.0.0.1:' . $server->getPort(), 1.0);
+		$reactor->tick(1.0);
+		self::assertCount(1, $errors, 'The refused connection is reported.');
+		self::assertSame(1, $reactor->getSourceCount(), 'The refused connection is not registered.');
+		self::assertSame(0, $server->getConnectionCount(), 'The refused connection is closed.');
+		$client->close();
+		$server->close();
 	}
 }

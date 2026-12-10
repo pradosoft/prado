@@ -11,6 +11,7 @@
 
 ## Overview
 `TSysLogRoute` forwards log entries to the operating system's syslog daemon via `openlog()` / `syslog()` / `closelog()`. Prado log levels are translated to POSIX syslog priorities. The prefix, flags, and facility are all configurable by name string or integer constant.
+Each entry is `[prefix][Level][Category] message`; the message is escaped by [`EscapeControlCharacters`](./TLogRoute.md#message-escaping).
 
 ## Properties
 

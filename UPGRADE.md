@@ -182,6 +182,9 @@ Upgrading from v4.3.3
 - TAuthManager raises `OnAuthenticate` with the parameter passed to `onAuthenticate()` (the application's
   `onAuthentication` parameter, `null` by default) instead of the TApplication. A handler that read the application
   from the event parameter should use `$sender->getApplication()`.
+- Issue #1728 - The log routes write the later lines of a multi-line message indented by four spaces, and its other
+  control characters, such as ESC, as `\xNN`. A parser that reads a message's lines sets
+  `EscapeControlCharacters="false"` on its route; one that splits entries on a leading timestamp is unaffected.
 - THtmlWriter no longer treats the legacy `basefont`, `bgsound`, `frame` and `isindex` elements as void elements;
   `renderEndTag()` now writes a closing tag for them.
 - TUserManager::PasswordMode defaults to `SHA1` instead of `MD5`. A user file or configuration holding MD5 hashes
