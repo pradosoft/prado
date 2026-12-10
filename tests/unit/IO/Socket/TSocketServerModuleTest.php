@@ -4,9 +4,11 @@ namespace Prado\Test\Unit\IO\Socket;
 
 use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TInvalidDataValueException;
+use Prado\Exceptions\TSocketException;
 use Prado\IO\Async\IEventLoop;
 use Prado\IO\Async\TAsync;
 use Prado\IO\Async\TRevoltEventLoop;
+use Prado\IO\Socket\ISocketLoopServer;
 use Prado\IO\Socket\TSocketReactor;
 use Prado\IO\Socket\TSocketServer;
 use Prado\IO\Socket\TSocketServerAction;
@@ -19,6 +21,15 @@ use Prado\Util\Helpers\TProcessHelper;
 use Prado\Util\TBehavior;
 use Prado\Util\TSignalParameter;
 use Prado\Util\TSignalsDispatcher;
+
+/** A reactor that refuses to watch any stream for reading. */
+class RefusingReadSocketReactor extends TSocketReactor
+{
+	public function onReadable(mixed $stream, callable $callback): string
+	{
+		throw new TSocketException(0, 'socketserver_select_failed', 'refused');
+	}
+}
 
 /** Exposes the protected serve seams for direct testing. */
 class TestableSocketServerModule extends TSocketServerModule
@@ -72,6 +83,103 @@ class StopWithinLoopSocketServerModule extends TSocketServerModule
 		$this->clientRef = TSocketStream::connect('tcp://127.0.0.1:' . $server->getPort(), 1.0);
 		$this->accepted = $server->accept(1.0);
 		$this->stop();   // close the listening server and end the loop
+	}
+}
+
+/** A server that serves its own connections on the module's loop and records the contract calls. */
+class LoopOwningSocketServer extends TSocketServer implements ISocketLoopServer
+{
+	public array $calls = [];
+	public array $limits = [];
+	public ?IEventLoop $loop = null;
+	public int $accepted = 0;
+	public int $detached = 0;
+	private ?string $acceptId = null;
+
+	public function setConnectionLimits(int $maxConnections, float $idleTimeout): void
+	{
+		$this->calls[] = 'limits';
+		$this->limits[] = [$maxConnections, $idleTimeout];
+	}
+
+	public function attachLoop(IEventLoop $loop): void
+	{
+		$this->calls[] = 'attach';
+		$this->loop = $loop;
+		$this->acceptId = $loop->onReadable($this, function (): void {
+			if ($this->accept(0.0) !== null) {
+				$this->accepted++;
+			}
+		});
+	}
+
+	public function detachLoop(): void
+	{
+		$this->calls[] = 'detach';
+		$this->detached++;
+		if ($this->acceptId !== null) {
+			$this->loop?->cancel($this->acceptId);
+			$this->acceptId = null;
+		}
+	}
+}
+
+/** Records configureServer() calls in the server's contract log. */
+class ConfiguringSocketServerModule extends TSocketServerModule
+{
+	public array $configured = [];
+
+	protected function configureServer(TSocketServer $server): void
+	{
+		$this->configured[] = $server;
+		if ($server instanceof LoopOwningSocketServer) {
+			$server->calls[] = 'configure';
+		}
+	}
+}
+
+/** Narrows the server type to a loop-owning server. */
+class LoopServerOnlySocketServerModule extends TSocketServerModule
+{
+	public const SERVER_TYPE = LoopOwningSocketServer::class;
+}
+
+/** Narrows the server type, and binds a plain TSocketServer anyway. */
+class WrongServerSocketServerModule extends TSocketServerModule
+{
+	public const SERVER_TYPE = LoopOwningSocketServer::class;
+	public ?TSocketServer $bound = null;
+
+	protected function createServer(): TSocketServer
+	{
+		return $this->bound = TSocketServer::bind('tcp://127.0.0.1:0');
+	}
+}
+
+/** Fails while configuring the bound server. */
+class FailingConfigureSocketServerModule extends TSocketServerModule
+{
+	public ?TSocketServer $configuredServer = null;
+
+	protected function configureServer(TSocketServer $server): void
+	{
+		$this->configuredServer = $server;
+		throw new \RuntimeException('configure failed');
+	}
+}
+
+/** Narrows the loop type to TSocketReactor. */
+class ReactorOnlySocketServerModule extends TSocketServerModule
+{
+	public const EVENT_LOOP_TYPE = TSocketReactor::class;
+}
+
+/** A module with no application, as in a script. */
+class NoApplicationSocketServerModule extends TSocketServerModule
+{
+	public function getApplication()
+	{
+		return null;
 	}
 }
 
@@ -468,6 +576,24 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 		$server->close();
 	}
 
+	public function testAcceptClientClosesAConnectionTheLoopRefuses()
+	{
+		$loop = new RefusingReadSocketReactor();
+		$module = new TestableSocketServerModule();
+		$disconnected = null;
+		$module->attachEventHandler('onClientDisconnect', function ($sender, $param) use (&$disconnected) {
+			$disconnected = $param;
+		});
+		[$server, $client, $connected] = $this->acceptOne($module, $loop);
+
+		self::assertSame($connected, $disconnected, 'A refused connection raises onClientDisconnect after onClientConnect.');
+		self::assertFalse($connected->isOpen(), 'A refused connection is closed.');
+		self::assertSame([], $loop->getIdentifiers(), 'A refused connection leaves nothing on the loop.');
+
+		$client->close();
+		$server->close();
+	}
+
 	public function testAcceptClientIgnoresAReadableServerWithNoConnection()
 	{
 		$server = TSocketServer::bind('tcp://127.0.0.1:0');
@@ -618,6 +744,70 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 		$module->setIdleTimeout(-0.5);
 	}
 
+	public static function refusedLimitProvider(): array
+	{
+		return [
+			'MaxConnections abc' => ['MaxConnections', 'abc'],
+			'MaxConnections true' => ['MaxConnections', 'true'],
+			'MaxConnections hex' => ['MaxConnections', '0x200'],
+			'MaxConnections unit' => ['MaxConnections', '10M'],
+			'MaxConnections fraction' => ['MaxConnections', '1.5'],
+			'MaxConnections past PHP_INT_MAX' => ['MaxConnections', '1e30'],
+			'MaxConnections bool' => ['MaxConnections', true],
+			'MaxConnections NAN' => ['MaxConnections', NAN],
+			'IdleTimeout abc' => ['IdleTimeout', 'abc'],
+			'IdleTimeout unit' => ['IdleTimeout', '1m'],
+			'IdleTimeout NAN text' => ['IdleTimeout', 'NAN'],
+			'IdleTimeout INF text' => ['IdleTimeout', 'INF'],
+			'IdleTimeout NAN' => ['IdleTimeout', NAN],
+			'IdleTimeout INF' => ['IdleTimeout', INF],
+			'IdleTimeout array' => ['IdleTimeout', [5]],
+		];
+	}
+
+	/**
+	 * @dataProvider refusedLimitProvider
+	 * @param string $property The limit property.
+	 * @param mixed $value A value that is not a number of zero or more.
+	 */
+	public function testALimitThatIsNotANumberIsRefused(string $property, mixed $value)
+	{
+		$module = new TSocketServerModule();
+		$module->{'set' . $property}(7);
+		try {
+			$module->{'set' . $property}($value);
+			self::fail("{$property} refuses " . var_export($value, true) . '.');
+		} catch (TInvalidDataValueException $e) {
+			self::assertEquals(7, $module->{'get' . $property}(), 'A refused value leaves the limit as it was, never 0 (off).');
+		}
+	}
+
+	public function testLimitsAcceptNumbersAndRestoreTheDefaultForBlank()
+	{
+		$module = new TSocketServerModule();
+		foreach ([[512, 512], ['512', 512], [' 512 ', 512], ['1e3', 1000], [0, 0], [64.0, 64]] as [$value, $expected]) {
+			self::assertSame($expected, $module->setMaxConnections($value)->getMaxConnections(), var_export($value, true));
+		}
+		foreach ([[30, 30.0], ['2.5', 2.5], [0.25, 0.25], [0, 0.0], [' 1e1 ', 10.0]] as [$value, $expected]) {
+			self::assertSame($expected, $module->setIdleTimeout($value)->getIdleTimeout(), var_export($value, true));
+		}
+		self::assertSame(TSocketServerModule::DEFAULT_MAX_CONNECTIONS, $module->setMaxConnections('')->getMaxConnections(), 'A blank value restores the default cap, not unlimited.');
+		self::assertSame(TSocketServerModule::DEFAULT_MAX_CONNECTIONS, $module->setMaxConnections(0)->setMaxConnections(null)->getMaxConnections());
+		self::assertSame(TSocketServerModule::DEFAULT_IDLE_TIMEOUT, $module->setIdleTimeout(' ')->getIdleTimeout(), 'A blank value restores the default timeout, not none.');
+	}
+
+	public function testARefusedLimitIsNamedInTheMessage()
+	{
+		try {
+			(new TSocketServerModule())->setMaxConnections('10M');
+			self::fail('10M is refused.');
+		} catch (TInvalidDataValueException $e) {
+			self::assertStringContainsString("'10M'", $e->getMessage());
+		}
+		$this->expectExceptionMessage("'array'");
+		(new TSocketServerModule())->setIdleTimeout([]);
+	}
+
 	/**
 	 * The loops a module serves on, for the connection-limit tests.
 	 * @return array<string, array{0: \Closure(): IEventLoop}> The loop factories.
@@ -727,6 +917,99 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 
 		self::assertSame(1, $countAtCap, 'The server holds one connection at a cap of one.');
 		self::assertSame(2, $connected, 'An unlimited cap watches the listener again once a connection closes.');
+	}
+
+	/**
+	 * The loops and the raised caps for the paused-listener tests.
+	 * @return array<string, array{0: \Closure(): IEventLoop, 1: int}> The loop factories and caps.
+	 */
+	public static function raisedCapProvider(): array
+	{
+		$cases = [];
+		foreach (self::servedLoopProvider() as $name => [$createLoop]) {
+			$cases["{$name}, raised to 5"] = [$createLoop, 5];
+			$cases["{$name}, lifted with 0"] = [$createLoop, 0];
+		}
+		return $cases;
+	}
+
+	/**
+	 * @dataProvider raisedCapProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 * @param int $cap The cap set while the listener is paused.
+	 */
+	public function testACapRaisedWhileTheListenerIsPausedAcceptsAWaitingClient(\Closure $createLoop, int $cap)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$module->setMaxConnections(1)->setIdleTimeout(0);
+		$connected = 0;
+		$countAtCap = null;
+		$clients = [];
+		$module->attachEventHandler('onClientConnect', function () use (&$connected, $module): void {
+			if (++$connected === 2) {
+				$module->stop();
+			}
+		});
+
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, $module, $cap, &$clients, &$connected, &$countAtCap): void {
+			$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			$timers[] = $loop->delay(0.2, function () use ($port, &$clients): void {
+				$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			});
+			$timers[] = $loop->delay(0.4, function () use ($module, $cap, &$connected, &$countAtCap): void {
+				$countAtCap = $connected;
+				$module->setMaxConnections($cap);
+			});
+		});
+		foreach ($clients as $client) {
+			$client->close();
+		}
+
+		self::assertSame(1, $countAtCap, 'The second client waits in the backlog at a cap of one.');
+		self::assertSame(2, $connected, 'The new cap watches the listener again with no connection closed.');
+	}
+
+	/**
+	 * @dataProvider servedLoopProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 */
+	public function testACapLoweredBelowTheOpenConnectionsPausesTheListener(\Closure $createLoop)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$module->setMaxConnections(5)->setIdleTimeout(0);
+		$connected = 0;
+		$counts = [];
+		$clients = [];
+		$module->attachEventHandler('onClientConnect', function () use (&$connected, $module): void {
+			if (++$connected === 3) {
+				$module->stop();
+			}
+		});
+
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, $module, &$clients, &$connected, &$counts): void {
+			$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			$timers[] = $loop->delay(0.2, function () use ($module, $port, &$clients): void {
+				$module->setMaxConnections(1);
+				$clients[] = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			});
+			$timers[] = $loop->delay(0.5, function () use (&$clients, &$connected, &$counts): void {
+				$counts[] = $connected;
+				$clients[0]->close();
+			});
+			$timers[] = $loop->delay(0.8, function () use (&$clients, &$connected, &$counts): void {
+				$counts[] = $connected;
+				$clients[1]->close();
+			});
+		});
+		foreach ($clients as $client) {
+			$client->close();
+		}
+
+		self::assertSame([2, 2], $counts, 'The third client waits while one or more connections are open at a cap of one.');
+		self::assertSame(3, $connected, 'The third client is accepted once both connections closed.');
 	}
 
 	/**
@@ -890,5 +1173,172 @@ class TSocketServerModuleTest extends \PHPUnit\Framework\TestCase
 		self::assertLessThan(4.0, microtime(true) - $start, 'serve() ended at the next pump, before the guard timer.');
 		self::assertIsResource($resource, 'The detached listener stays open.');
 		fclose($resource);
+	}
+
+	/**
+	 * @dataProvider servedLoopProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 */
+	public function testALoopServerServesItsOwnConnections(\Closure $createLoop)
+	{
+		$loop = $createLoop();
+		$module = new ConfiguringSocketServerModule();
+		$module->setServerClass(LoopOwningSocketServer::class)->setMaxConnections(7)->setIdleTimeout(3);
+		$raised = 0;
+		foreach (['onClientConnect', 'onClientData', 'onClientDisconnect'] as $event) {
+			$module->attachEventHandler($event, function () use (&$raised): void {
+				$raised++;
+			});
+		}
+		$server = null;
+		$client = null;
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, $module, &$server, &$client): void {
+			$server = $module->getServer();
+			$client = TSocketStream::connect('tcp://127.0.0.1:' . $port, 1.0);
+			$client->write('x');
+			$timers[] = $loop->delay(0.3, fn () => $module->stop());
+		});
+		$client?->close();
+
+		self::assertInstanceOf(LoopOwningSocketServer::class, $server);
+		self::assertSame($loop, $server->loop, 'attachLoop() receives the loop the module runs.');
+		self::assertSame(['configure', 'limits', 'attach', 'detach'], $server->calls, 'configureServer() runs before the loop; detachLoop() runs once.');
+		self::assertSame([[7, 3.0]], $server->limits, 'The module hands its limits to the server.');
+		self::assertSame(1, $server->accepted, 'The server accepts its own connection.');
+		self::assertSame(0, $raised, 'The module raises no client event for a server that holds its own connections.');
+		self::assertSame([$server], $module->configured);
+	}
+
+	/**
+	 * The loops and the ways serve() ends, for the detach test.
+	 * @return array<string, array{0: \Closure(): IEventLoop, 1: string}> The loop factories and endings.
+	 */
+	public static function loopServerEndingProvider(): array
+	{
+		$cases = [];
+		foreach (self::servedLoopProvider() as $name => [$createLoop]) {
+			foreach (['stop()', 'SIGTERM', 'the server closed'] as $ending) {
+				$cases["{$name}, {$ending}"] = [$createLoop, $ending];
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * @dataProvider loopServerEndingProvider
+	 * @param \Closure $createLoop Creates the loop to serve on.
+	 * @param string $ending How serve() is ended.
+	 */
+	public function testEachEndOfServeDetachesTheLoopServerOnce(\Closure $createLoop, string $ending)
+	{
+		$loop = $createLoop();
+		$module = new TSocketServerModule();
+		$module->setServerClass(LoopOwningSocketServer::class);
+		$server = null;
+		$start = microtime(true);
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($loop, $module, $ending, &$server): void {
+			$server = $module->getServer();
+			$timers[] = $loop->delay(0.1, function () use ($module, $ending, $server): void {
+				match ($ending) {
+					'stop()' => $module->stop(),
+					'SIGTERM' => $module->fxSignalTerminate($module, new TSignalParameter(0, true)),
+					'the server closed' => $server->close(),
+				};
+			});
+		});
+
+		self::assertLessThan(4.0, microtime(true) - $start, 'serve() ends without the 5 s guard.');
+		self::assertSame(1, $server->detached, 'detachLoop() runs once.');
+		self::assertFalse($server->isListening());
+	}
+
+	public function testALimitChangedWhileServingReachesTheLoopServer()
+	{
+		$loop = new TSocketReactor();
+		$module = new TSocketServerModule();
+		$module->setServerClass(LoopOwningSocketServer::class);
+		$server = null;
+		$this->serveScenario($module, $loop, function (int $port, array &$timers) use ($module, &$server): void {
+			$server = $module->getServer();
+			$module->setMaxConnections(9)->setIdleTimeout('1.5');
+			$module->stop();
+		});
+
+		self::assertSame([[512, 60.0], [9, 60.0], [9, 1.5]], $server->limits);
+		$module->setMaxConnections(3);
+		self::assertCount(3, $server->limits, 'A module that no longer serves hands no limits over.');
+	}
+
+	public function testANarrowedServerTypeIsRefused()
+	{
+		$module = new LoopServerOnlySocketServerModule();
+		self::assertSame(LoopOwningSocketServer::class, $module->setServerClass(LoopOwningSocketServer::class)->getServerClass());
+		try {
+			$module->setServerClass(TSocketServer::class);
+			self::fail('A TSocketServer is not the narrowed SERVER_TYPE.');
+		} catch (TConfigurationException $e) {
+			self::assertStringContainsString(LoopOwningSocketServer::class, $e->getMessage());
+			self::assertSame(LoopOwningSocketServer::class, $module->getServerClass(), 'A refused class leaves the property unchanged.');
+		}
+
+		$default = new LoopServerOnlySocketServerModule();
+		$default->setEndpoint('tcp://127.0.0.1:0');
+		$this->expectException(TConfigurationException::class);
+		$default->serve();   // DEFAULT_SERVER_CLASS is a plain TSocketServer
+	}
+
+	public function testAServerOfAnotherTypeFromCreateServerIsClosedAndRefused()
+	{
+		$module = new WrongServerSocketServerModule();
+		try {
+			$module->serve();
+			self::fail('A plain TSocketServer from createServer() is refused.');
+		} catch (TConfigurationException $e) {
+			self::assertStringContainsString(TSocketServer::class, $e->getMessage());
+		}
+		self::assertFalse($module->bound->isListening(), 'The refused server is closed.');
+		self::assertNull($module->getServer());
+	}
+
+	public function testAFailedConfigureServerClosesTheServer()
+	{
+		$module = new FailingConfigureSocketServerModule();
+		$module->setEndpoint('tcp://127.0.0.1:0');
+		try {
+			$module->serve();
+			self::fail('The configure failure propagates.');
+		} catch (\RuntimeException $e) {
+			self::assertSame('configure failed', $e->getMessage());
+		}
+		self::assertFalse($module->configuredServer->isListening(), 'The server is closed.');
+		self::assertNull($module->getServer());
+	}
+
+	public function testANarrowedLoopTypeIsRefused()
+	{
+		$module = new ReactorOnlySocketServerModule();
+		$reactor = new TSocketReactor();
+		self::assertSame($reactor, $module->setEventLoop($reactor)->getEventLoop());
+		self::assertSame(TSocketReactor::class, $module->setEventLoopClass(TSocketReactor::class)->getEventLoopClass());
+		foreach ([
+			'setEventLoopClass()' => fn () => $module->setEventLoopClass(TRevoltEventLoop::class),
+			'setEventLoop()' => fn () => $module->setEventLoop(new TRevoltEventLoop()),
+			'the default loop' => fn () => (new ReactorOnlySocketServerModule())->getEventLoop(),
+		] as $what => $call) {
+			try {
+				$call();
+				self::fail("{$what} refuses a TRevoltEventLoop.");
+			} catch (TConfigurationException $e) {
+				self::assertStringContainsString(TSocketReactor::class, $e->getMessage(), $what);
+			}
+		}
+		self::assertSame($reactor, $module->getEventLoop(), 'A refused loop leaves the loop unchanged.');
+	}
+
+	public function testInitWithoutAnApplication()
+	{
+		$module = new NoApplicationSocketServerModule();
+		$module->init(null);
+		self::assertNull($module->getApplication(), 'init() runs without an application.');
 	}
 }

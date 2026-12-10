@@ -12,6 +12,7 @@ namespace Prado\IO\Socket;
 
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Exceptions\TNotSupportedException;
+use Prado\Exceptions\TSocketException;
 use Prado\IO\Async\ITickableEventLoop;
 use Prado\IO\Async\TLoopSuspension;
 use Prado\IO\IResource;
@@ -46,6 +47,17 @@ use Revolt\EventLoop\Suspension;
  * throws goes to the {@see setErrorHandler() ErrorHandler} when one is set; without one the
  * exception leaves `tick()` or {@see run()} after the loop's bookkeeping is complete, so the
  * other callbacks stay registered and the next tick continues.
+ *
+ * `select()` watches descriptors below `FD_SETSIZE` (1,024) and refuses the whole call when a
+ * stream at or above it joins, so the reactor refuses such a stream where it enters.
+ * {@see onReadable()}, {@see onWritable()}, {@see onExcept()} and so {@see register()} test the
+ * stream with a zero-timeout `select()` and throw a {@see TSocketException} when it is refused.
+ * {@see registerServer()} closes an accepted connection that is refused and reports it.  A wait
+ * that `select()` still refuses disables the refused streams and reports the exception, and the
+ * next tick serves the others.  Descriptor numbers count every open file of the process.  The
+ * self-pipe opens on the first tick, so a reactor first ticked after the process holds 1,024
+ * descriptors has every wait refused.  A server with more connections uses
+ * {@see \Prado\IO\Async\TRevoltEventLoop} with the ev, event or uv extension.
  *
  * Timers read the {@see getMonotonicClock() monotonic clock}, so a wall-clock change does not
  * lengthen or shorten them.  {@see setMonotonicClock()} re-bases pending timers onto the new
@@ -218,10 +230,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	 * Watches a stream for readability.
 	 * @param mixed $stream A stream resource or an {@see IResource}.
 	 * @param callable $callback Called as `(string $callbackId, mixed $stream)`.
+	 * @throws TSocketException When `select()` refuses the stream, as for a descriptor at or above `FD_SETSIZE`.
 	 * @return string The callback identifier.
 	 */
 	public function onReadable(mixed $stream, callable $callback): string
 	{
+		$this->ensureSelectable($stream);
 		return $this->add(self::TYPE_READABLE, $callback, ['stream' => $stream]);
 	}
 
@@ -230,10 +244,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	 * watcher is {@see disable() disabled} or {@see cancel() cancelled} once the output drains.
 	 * @param mixed $stream A stream resource or an {@see IResource}.
 	 * @param callable $callback Called as `(string $callbackId, mixed $stream)`.
+	 * @throws TSocketException When `select()` refuses the stream, as for a descriptor at or above `FD_SETSIZE`.
 	 * @return string The callback identifier.
 	 */
 	public function onWritable(mixed $stream, callable $callback): string
 	{
+		$this->ensureSelectable($stream);
 		return $this->add(self::TYPE_WRITABLE, $callback, ['stream' => $stream]);
 	}
 
@@ -241,10 +257,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	 * Watches a stream for out-of-band data.
 	 * @param mixed $stream A stream resource or an {@see IResource}.
 	 * @param callable $callback Called as `(string $callbackId, mixed $stream)`.
+	 * @throws TSocketException When `select()` refuses the stream, as for a descriptor at or above `FD_SETSIZE`.
 	 * @return string The callback identifier.
 	 */
 	public function onExcept(mixed $stream, callable $callback): string
 	{
+		$this->ensureSelectable($stream);
 		return $this->add(self::TYPE_EXCEPT, $callback, ['stream' => $stream]);
 	}
 
@@ -439,10 +457,13 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	/**
 	 * Runs one iteration: prunes closed streams, runs the deferred callbacks, waits for readiness
 	 * up to the timeout or the next timer, then runs the caught signals, the due timers, and the
-	 * ready streams.  An empty loop returns at once when the timeout is null.
+	 * ready streams.  An empty loop returns at once when the timeout is null.  A wait that `select()`
+	 * refuses disables the streams it refuses and goes to the {@see setErrorHandler() ErrorHandler}
+	 * after the timers run.
 	 * @param ?float $timeout The maximum seconds to wait; null waits for the next event.
-	 * @throws \Throwable The exception a callback threw with no {@see setErrorHandler() ErrorHandler}.
-	 * @return int The number of ready streams, or 0 on timeout or select error.
+	 * @throws \Throwable The exception a callback threw, or the {@see TSocketException} of a refused
+	 *   wait, with no {@see setErrorHandler() ErrorHandler}.
+	 * @return int The number of ready streams, or 0 on timeout or an interrupted or refused wait.
 	 * @phpstan-impure
 	 */
 	public function tick(?float $timeout = null): int
@@ -459,14 +480,21 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		[$seconds, $microseconds] = $this->splitDelay($this->resolveTimeout($timeout));
 		$write = $write ?: null;
 		$except = $except ?: null;
+		$refused = null;
 		$this->_selecting = true;
 		try {
-			$count = TSocketServer::select($read, $write, $except, $seconds, $microseconds);
+			$count = $this->select($read, $write, $except, $seconds, $microseconds);
+		} catch (TSocketException $e) {
+			$refused = $e;
+			$count = false;
 		} finally {
 			$this->_selecting = false;
 		}
 		if ($count === false) {
 			$read = $write = $except = [];
+		}
+		if ($refused !== null) {
+			$this->disableRefusedStreams();
 		}
 		if (isset($read[self::WAKE_KEY])) {
 			$this->drainWake();
@@ -478,6 +506,9 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		$this->dispatchStreams($read, self::TYPE_READABLE);
 		$this->dispatchStreams($write ?? [], self::TYPE_WRITABLE);
 		$this->dispatchStreams($except ?? [], self::TYPE_EXCEPT);
+		if ($refused !== null) {
+			$this->report($refused);
+		}
 		return count($read) + count($write ?? []) + count($except ?? []);
 	}
 
@@ -562,8 +593,10 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	 * Watches a listening server and folds its accepted connections into the loop.  The server
 	 * is set non-blocking and registered with a readable callback that
 	 * {@see TSocketServer::accept() accepts} each pending connection, sets it non-blocking, and
-	 * registers it with $onData as its readable callback.  {@see unregister()} of the server
-	 * undoes it; the connections stay registered.
+	 * registers it with $onData as its readable callback.  A connection that `select()` refuses is
+	 * closed and its {@see TSocketException} goes to the {@see setErrorHandler() ErrorHandler}; the
+	 * server keeps accepting.  {@see unregister()} of the server undoes it; the connections stay
+	 * registered.
 	 * @param TSocketServer $server The listening server.
 	 * @param callable $onData Called as `(string $callbackId, TSocketStream $connection)` when a connection has bytes to read.
 	 */
@@ -574,7 +607,12 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 			$connection = $server->accept(0.0);
 			if ($connection !== null) {
 				$connection->setBlocking(false);
-				$this->register($connection, onReadable: $onData);
+				try {
+					$this->register($connection, onReadable: $onData);
+				} catch (TSocketException $e) {
+					$connection->close();
+					throw $e;
+				}
 			}
 		});
 	}
@@ -647,11 +685,21 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 		try {
 			($callback['callback'])($callbackId, ...$args);
 		} catch (\Throwable $e) {
-			if ($this->_errorHandler === null) {
-				throw $e;
-			}
-			($this->_errorHandler)($e);
+			$this->report($e);
 		}
+	}
+
+	/**
+	 * Sends an exception to the {@see setErrorHandler() ErrorHandler}, or throws it without one.
+	 * @param \Throwable $e The exception.
+	 * @throws \Throwable The exception when no error handler is set.
+	 */
+	private function report(\Throwable $e): void
+	{
+		if ($this->_errorHandler === null) {
+			throw $e;
+		}
+		($this->_errorHandler)($e);
 	}
 
 	/**
@@ -668,10 +716,7 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 			try {
 				($callback['callback'])($id);
 			} catch (\Throwable $e) {
-				if ($this->_errorHandler === null) {
-					throw $e;
-				}
-				($this->_errorHandler)($e);
+				$this->report($e);
 			}
 		}
 	}
@@ -701,10 +746,7 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 				try {
 					($callback['callback'])($id);
 				} catch (\Throwable $e) {
-					if ($this->_errorHandler === null) {
-						throw $e;
-					}
-					($this->_errorHandler)($e);
+					$this->report($e);
 				}
 			} else {
 				$this->_callbacks[$id]['when'] = $now + $callback['delay'];
@@ -768,6 +810,62 @@ class TSocketReactor extends TComponent implements ITickableEventLoop
 	private static function resourceOf(mixed $stream): mixed
 	{
 		return ($stream instanceof IResource) ? $stream->getResource() : $stream;
+	}
+
+	/**
+	 * Waits for readiness with {@see TSocketServer::select()}.  {@see tick()} and the stream probe
+	 * of {@see onReadable()}, {@see onWritable()} and {@see onExcept()} wait through it.
+	 * @param ?array &$read Streams to watch for readability.
+	 * @param ?array &$write Streams to watch for writability.
+	 * @param ?array &$except Streams to watch for out-of-band data.
+	 * @param ?int $seconds Timeout seconds; null blocks indefinitely.
+	 * @param int $microseconds Additional timeout microseconds.
+	 * @throws TSocketException When `select()` refuses the call.
+	 * @throws \ValueError When no set holds a stream `stream_select()` can watch.
+	 * @return false|int The number of ready streams, or false when a signal interrupts the wait.
+	 */
+	protected function select(?array &$read, ?array &$write, ?array &$except, ?int $seconds, int $microseconds = 0): false|int
+	{
+		return TSocketServer::select($read, $write, $except, $seconds, $microseconds);
+	}
+
+	/**
+	 * Tests a stream alone with a zero-timeout {@see select()}.  A closed stream passes; the next
+	 * tick prunes it.  A stream `select()` cannot represent, such as `php://memory`, passes;
+	 * `select()` skips it in every wait.
+	 * @param mixed $stream A stream resource or an {@see IResource}.
+	 * @throws TSocketException When `select()` refuses the stream.
+	 */
+	private function ensureSelectable(mixed $stream): void
+	{
+		if (!is_resource(self::resourceOf($stream))) {
+			return;
+		}
+		$read = [$stream];
+		$write = $except = null;
+		try {
+			$this->select($read, $write, $except, 0);
+		} catch (\ValueError $e) {
+			// stream_select() skips a stream it cannot represent and then has no stream to watch.
+		}
+	}
+
+	/**
+	 * Disables the enabled stream callbacks whose stream {@see ensureSelectable()} refuses, so the
+	 * next tick waits on the others.
+	 */
+	private function disableRefusedStreams(): void
+	{
+		foreach ($this->_callbacks as $id => $callback) {
+			if (!$callback['enabled'] || $callback['stream'] === null) {
+				continue;
+			}
+			try {
+				$this->ensureSelectable($callback['stream']);
+			} catch (TSocketException $e) {
+				$this->_callbacks[$id]['enabled'] = false;
+			}
+		}
 	}
 
 	/**

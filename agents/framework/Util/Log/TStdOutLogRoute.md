@@ -20,7 +20,7 @@
 
 ## Output
 
-`processLogs()` writes each entry as `[Level][Category] message` through the `TShellWriter` that the protected `createWriter()` returns; a test subclass overrides it to capture the output. A non-string message is converted by `TLogRoute::messageToString()`.
+`processLogs()` writes each entry as `[Level][Category] message` through the `TShellWriter` that the protected `createWriter()` returns; a test subclass overrides it to capture the output. A non-string message is converted by `TLogRoute::messageToString()`, and the message is escaped by [`EscapeControlCharacters`](./TLogRoute.md#message-escaping), so it cannot send terminal escape sequences.
 
 ## Configuration
 

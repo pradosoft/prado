@@ -9,7 +9,7 @@
 **Extends:** [`TLogRoute`](./TLogRoute.md)
 
 ## Overview
-`TFileLogRoute` appends formatted log messages to a file in the configured log directory. When the file exceeds `MaxFileSize`, it rotates existing files (`.1`, `.2`, …, up to `MaxLogFiles`) before continuing. The log path defaults to the application runtime directory.
+`TFileLogRoute` appends formatted log messages to a file in the configured log directory, one entry and a line feed per message. A message's later lines are indented and its control characters escaped ([`EscapeControlCharacters`](./TLogRoute.md#message-escaping)). When the file exceeds `MaxFileSize`, it rotates existing files (`.1`, `.2`, …, up to `MaxLogFiles`) before continuing. The log path defaults to the application runtime directory.
 
 ## Properties
 
