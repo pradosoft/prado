@@ -2,6 +2,8 @@
 NEW: `TDocumentPage` renders an HTML document from a template without a page service, with `PublishStyle` (`TDocumentPublishStyle`: `Url`, `Embed`), `AbsoluteUrl`, and `InlineStyles`; `TStyleSheetInliner` and `THtmlToText` are its helpers. (belisoful)
 ENH: `TPage`, `TTemplateControl`, and `TTemplateControlInheritable` use the application's theme and template managers and `TClientScriptManager` when the service has none. (belisoful)
 CHG: `TControl::publishFilePath()` publishes through the page, so a `TPage` override sees every control's files; a `TTemplate` subclass override of `publishFilePath()` no longer sees attribute assets. (belisoful)
+ENH: Issue #760 - `TDbCronManager::addSystemTask()` adds a self-removing task for application code without the current user's permission check and wakes cron when it is the earliest due. (belisoful)
+ENH: Issue #760 - `TEmailLogRoute` raises `dySendLogMessage` and `dyRequireSentFrom`, so a behavior sends the log mail and supplies the sender. (belisoful)
 BUG: Issue #1734 - `TStreamFilter::registerOnce()` throws when another class holds the filter name, and `getRegisteredClass()` names the class `register()` registered; it returned silently, and streams were filtered by the other class. (belisoful)
 ENH: Issue #1728 - `TSocketServer::select()` maps the ready streams back to the given sets by key in one pass; it searched the ready streams once per watched stream. (belisoful)
 ENH: Issue #1728 - `TLogRoute::formatLogMessage()` indents the continuation lines of a message and writes its other control characters as `\xNN`, so a logged line feed cannot forge an entry; `TLogRoute.EscapeControlCharacters` (default true) turns it off. See UPGRADE.md. (belisoful)

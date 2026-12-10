@@ -57,8 +57,22 @@ use Prado\Exceptions\TLogException;
  * ];
  * ```
  *
+ * A behavior sends the log mail in place of PHP's mail() through two dynamic events:
+ *
+ * | Dynamic event | Behavior result | Route action |
+ * |---|---|---|
+ * | `dySendLogMessage(false, $message)` | true | the behavior sent the message; the route sends nothing |
+ * | `dySendLogMessage(false, $message)` | false, or no behavior | the route sends with mail() through {@see sendMail} |
+ * | `dyRequireSentFrom(true)` | false | {@see init} accepts an empty SentFrom |
+ * | `dyRequireSentFrom(true)` | true, or no behavior | {@see init} requires a SentFrom |
+ *
+ * A behavior that fails to send throws `TLogException('emaillogroute_mail_failed', $address)`.
+ * A class behavior attaches at construction, before {@see init}.
+ *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @since 3.0
+ * @method bool dySendLogMessage(bool $sent, string $message)
+ * @method bool dyRequireSentFrom(bool $required)
  */
 class TEmailLogRoute extends TLogRoute
 {
@@ -86,21 +100,23 @@ class TEmailLogRoute extends TLogRoute
 	/**
 	 * Initializes the route.
 	 * @param null|array|\Prado\Xml\TXmlElement $config configurations specified in {@see \Prado\Util\Log\TLogRouter}.
-	 * @throws TConfigurationException if {@see getSentFrom SentFrom} is empty and
-	 *   'sendmail_from' in php.ini is also empty.
+	 * @throws TConfigurationException if {@see getSentFrom SentFrom} is empty,
+	 *   'sendmail_from' in php.ini is also empty, and no behavior lifts the requirement
+	 *   through `dyRequireSentFrom`.
 	 */
 	public function init($config)
 	{
 		if ($this->_from === '') {
 			$this->_from = ini_get('sendmail_from');
 		}
-		if ($this->_from === '') {
+		if ($this->_from === '' && $this->dyRequireSentFrom(true)) {
 			throw new TConfigurationException('emaillogroute_sentfrom_required');
 		}
 	}
 
 	/**
-	 * Sends log messages to specified email addresses.
+	 * Sends log messages to specified email addresses.  A behavior that returns true from
+	 * `dySendLogMessage` sends the message; otherwise each address gets one mail through {@see sendMail}.
 	 * @param array $logs list of log messages
 	 * @param bool $final is the final flush
 	 * @param array $meta the meta data for the logs.
@@ -114,6 +130,9 @@ class TEmailLogRoute extends TLogRoute
 			$message .= $this->formatLogMessage($log) . "\n";
 		}
 		$message = wordwrap($message, 70);
+		if ($this->dySendLogMessage(false, $message)) {
+			return;
+		}
 		$returnPath = ini_get('sendmail_path') ? "Return-Path:{$this->_from}\r\n" : '';
 		foreach ($this->_emails as $email) {
 			if (!$this->sendMail($email, $this->getSubject(), $message, "From:{$this->_from}\r\n{$returnPath}")) {
