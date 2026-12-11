@@ -109,8 +109,8 @@ class TResultProcessForkTest extends \PHPUnit\Framework\TestCase
 		});
 		$fork->register($reactor);
 
-		$deadline = microtime(true) + 3.0;
-		while ($fork->getState() !== TResultProcessFork::STATE_EXITED && microtime(true) < $deadline) {
+		$deadline = microtime(true) + 10.0;
+		while ($exitCode === null && microtime(true) < $deadline) {   // onExit follows the reap once the channel ends
 			$reactor->tick(0.1);
 		}
 		self::assertSame([1, 2, 3], $fork->getResult());

@@ -181,6 +181,8 @@ class TProcessFork extends TComponent
 			throw new TIOException('processfork_failed'); // @codeCoverageIgnore
 		}
 		if ($pid === 0) {
+			// Only the forked child runs this block; the parent's coverage does not record it.
+			// @codeCoverageIgnoreStart
 			$fork->_pid = (int) getmypid();
 			$fork->_isChild = true;
 			$parentEnd?->close();
@@ -190,6 +192,7 @@ class TProcessFork extends TComponent
 				$fork->execute();   // runs the body and exits; never returns
 			}
 			return $fork;
+			// @codeCoverageIgnoreEnd
 		}
 		$fork->_pid = $pid;
 		$childEnd?->close();
@@ -240,9 +243,11 @@ class TProcessFork extends TComponent
 		if (!$this->getIsChild()) {
 			return;
 		}
+		// Only the forked child runs the rest; the parent's coverage does not record it.
+		// @codeCoverageIgnoreStart
 		$this->_channel?->close();
-		// Ends the child process.
-		exit($code); // @codeCoverageIgnore
+		exit($code);
+		// @codeCoverageIgnoreEnd
 	}
 
 	/**

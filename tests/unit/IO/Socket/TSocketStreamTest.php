@@ -24,10 +24,40 @@ class TSocketStreamTest extends \PHPUnit\Framework\TestCase
 		TSocketStream::connect('tcp://127.0.0.1:1', 0.5);   // port 1 refuses quickly
 	}
 
+	public function testConnectFailureWithoutAnErrorStringNamesTheUri()
+	{
+		$server = TSocketServer::bind('tcp://127.0.0.1:0');
+		$uri = 'tls://127.0.0.1:' . $server->getPort();
+		$server->close();   // the port is closed
+		$flags = STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT;
+		$errno = 0;
+		$errstr = '';
+		if (($probe = @stream_socket_client($uri, $errno, $errstr, 1.0, $flags)) !== false || $errstr !== '') {
+			$probe !== false && fclose($probe);
+			self::markTestSkipped('This system reports why an asynchronous TLS connect fails.');
+		}
+		self::expectException(TSocketException::class);
+		self::expectExceptionMessage('Unable to connect to ' . $uri);
+		TSocketStream::connect($uri, 1.0, $flags);
+	}
+
 	public function testBindFailureThrows()
 	{
 		self::expectException(TSocketException::class);
 		TSocketStream::bind('udp://256.256.256.256:5000');  // invalid bind address
+	}
+
+	public function testBindFailureWithoutAnErrorStringNamesTheUri()
+	{
+		$flags = STREAM_SERVER_BIND | STREAM_SERVER_LISTEN;
+		$errno = 0;
+		$errstr = '';
+		if (@stream_socket_server('udp://127.0.0.1:0', $errno, $errstr, $flags) !== false || $errstr !== '') {
+			self::markTestSkipped('This system reports why a datagram socket cannot listen.');
+		}
+		self::expectException(TSocketException::class);
+		self::expectExceptionMessage('Unable to bind udp://127.0.0.1:0');
+		TSocketStream::bind('udp://127.0.0.1:0', $flags);   // a datagram socket cannot listen
 	}
 
 	public function testTcpRoundTripAndAddresses()

@@ -159,6 +159,20 @@ class TStreamFaultTest extends \PHPUnit\Framework\TestCase
 		$stream->close();
 	}
 
+	public function testReadFailureRaisesOnErrorAndThrows()
+	{
+		$stream = TStream::fromResource(TTestFaultyStreamWrapper::open(['read' => false]), true);
+		$log = (new TTestIOEventLog())->listenTo($stream, ['onError']);
+		try {
+			$stream->read(3);
+			self::fail('read() did not throw.');
+		} catch (\RuntimeException $e) {
+			self::assertSame('Unable to read from stream', $e->getMessage());
+		}
+		self::assertSame(['read'], $log->paramsOf('onError'));
+		$stream->close();
+	}
+
 	public function testWriteAndGetContentsOfAnExternallyClosedResourceThrow()
 	{
 		$resource = TTestIOHelper::tempResource();

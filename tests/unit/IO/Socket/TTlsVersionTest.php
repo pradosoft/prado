@@ -40,6 +40,7 @@ class TTlsVersionTest extends \PHPUnit\Framework\TestCase
 		return [
 			'empty' => [''], 'null' => [null], 'integer' => [1], 'ssl' => ['SSLv3'], 'future' => ['1.4'],
 			'two' => ['2.0'], 'word' => ['latest'], 'array' => [['1.2']], 'bool' => [true], 'partial' => ['1.'],
+			'float' => [9.9],
 		];
 	}
 
