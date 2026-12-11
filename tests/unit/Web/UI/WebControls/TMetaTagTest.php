@@ -61,6 +61,17 @@ class TMetaTagTest extends TestCase
 		$this->assertSame('<meta id="m" name="n" property="og:x" http-equiv="Pragma" scheme="s" charset="utf-8" />', $this->renderTag($tag));
 	}
 
+	public function testMediaRendersAfterCharset()
+	{
+		$tag = new TMetaTag();
+		$this->assertSame('', $tag->getMedia());
+		$tag->setName('theme-color');
+		$tag->setMedia('(prefers-color-scheme: dark)');
+		$tag->setContent('#000000');
+		$this->assertSame('(prefers-color-scheme: dark)', $tag->getMedia());
+		$this->assertSame('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />', $this->renderTag($tag));
+	}
+
 	public function testSettersEnsureString()
 	{
 		$tag = new TMetaTag();
