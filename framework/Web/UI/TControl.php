@@ -363,6 +363,24 @@ class TControl extends \Prado\TApplicationComponent implements IAdapterControl, 
 	}
 
 	/**
+	 * Publishes a file or directory through the page of this control and returns its
+	 * URL.  {@see publishAsset} and the `<%~ file %>` template tag call it, so a page
+	 * that overrides this method decides how every control's files are published.
+	 * A control without a page, and the page itself, publish through the asset manager.
+	 * @param string $fullPath the absolute path of the file or directory.
+	 * @param bool $checkTimestamp whether a published file is republished when the source is newer.
+	 * @return string the URL of the published file or directory.
+	 * @since 4.4.0
+	 */
+	public function publishFilePath($fullPath, $checkTimestamp = false)
+	{
+		if (($page = $this->getPage()) !== null && $page !== $this) {
+			return $page->publishFilePath($fullPath, $checkTimestamp);
+		}
+		return parent::publishFilePath($fullPath, $checkTimestamp);
+	}
+
+	/**
 	 * Sets the page for a control.
 	 * Only framework developers should use this method.
 	 * @param TPage $page the page that contains this control

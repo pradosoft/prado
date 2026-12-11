@@ -372,21 +372,54 @@ class TTemplateControlTest extends \PHPUnit\Framework\TestCase
 	// -----------------------------------------------------------------------
 
 	/**
-	 * Runs the test with a page service and a template manager in the application.
+	 * Runs the test with a service and a template manager in the application.
+	 * @param ?object $service the service of the application; null for none.
 	 */
-	private function withTemplateManager(callable $test): void
+	private function withTemplateManager(callable $test, ?object $service = new TPageService()): void
 	{
 		$app = Prado::getApplication();
 		$snapshot = PradoUnit::snapshot($app, ['_service', '_templateManager']);
 		$templates = PradoUnit::snapshotStatic(TTemplateControl::class, ['_template']);
 		try {
-			$app->setService(new TPageService());
+			$app->setService($service);
 			$app->setTemplateManager($manager = new TTemplateControlTestTemplateManager());
 			$test($manager);
 		} finally {
 			PradoUnit::restoreStatic(TTemplateControl::class, $templates);
 			PradoUnit::restore($app, $snapshot);
 		}
+	}
+
+	public function testGetTemplateLoadsWithoutAPageService(): void
+	{
+		$this->withTemplateManager(function ($manager) {
+			$template = new TTemplate('text', sys_get_temp_dir());
+			$manager->templates[TTemplateControlTestNoTemplate::class] = $template;
+			$this->assertSame($template, (new TTemplateControlTestNoTemplate())->getTemplate());
+			$this->assertSame([TTemplateControlTestNoTemplate::class], $manager->requested);
+		}, null);
+	}
+
+	public function testGetTemplateUsesTheTemplateManagerOfTheService(): void
+	{
+		$own = new TTemplateControlTestTemplateManager();
+		$service = new class ($own) extends TPageService {
+			public function __construct(private TTemplateManager $_own)
+			{
+				parent::__construct();
+			}
+
+			public function getTemplateManager()
+			{
+				return $this->_own;
+			}
+		};
+		$this->withTemplateManager(function ($manager) use ($own) {
+			$template = new TTemplate('text', sys_get_temp_dir());
+			$own->templates[TTemplateControlTestNoTemplate::class] = $template;
+			$this->assertSame($template, (new TTemplateControlTestNoTemplate())->getTemplate());
+			$this->assertSame([], $manager->requested, 'the application manager is not asked');
+		}, $service);
 	}
 
 	public function testGetTemplateLoadsTheClassTemplateOnce(): void

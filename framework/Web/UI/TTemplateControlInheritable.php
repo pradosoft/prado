@@ -78,7 +78,7 @@ class TTemplateControlInheritable extends TTemplateControl
 	 */
 	public function doTemplateForClass($parentClass)
 	{
-		if (null !== ($_template = $this->getService()->getTemplateManager()->getTemplateByClassName($parentClass))) {
+		if (null !== ($_template = $this->resolveTemplateManager()->getTemplateByClassName($parentClass))) {
 			$_directive = $_template->getDirective();
 			foreach ($_directive as $_name => $_value) {
 				if (!is_string($_value)) {
@@ -105,7 +105,7 @@ class TTemplateControlInheritable extends TTemplateControl
 			return $_template->getIsSourceTemplate();
 		}
 
-		return ($_template = $this->getService()->getTemplateManager()->getTemplateByClassName(get_parent_class($this)))
+		return ($_template = $this->resolveTemplateManager()->getTemplateByClassName(get_parent_class($this)))
 			? $_template->getIsSourceTemplate()
 			: false;
 	}

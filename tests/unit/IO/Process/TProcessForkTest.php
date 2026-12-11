@@ -689,7 +689,7 @@ class TProcessForkTest extends \PHPUnit\Framework\TestCase
 			PradoUnit::setProp($fork, '_state', TProcessFork::STATE_EXITED);
 			PradoUnit::setProp($fork, '_exitCode', 0);
 		} elseif ($child === 'exited') {
-			usleep(200000);   // the child exits
+			self::awaitExitUnreaped(PradoUnit::getProp($fork, '_pid'));
 		}
 		if ($readFails) {
 			$parentEnd->getResource() !== null && fclose($parentEnd->getResource());
@@ -713,6 +713,29 @@ class TProcessForkTest extends \PHPUnit\Framework\TestCase
 			$reactor->cancel($id);
 		}
 		PradoUnit::invoke($fork, 'unwatchExit');
+	}
+
+	/**
+	 * Waits until a child has exited and is not yet reaped, without reaping it, or until the timeout.
+	 * Linux reads the state from `/proc`; other systems ask `ps`.  A child no longer listed counts as exited.
+	 * @param int $pid The child's process id.
+	 * @param float $timeout The seconds to wait at most.
+	 */
+	private static function awaitExitUnreaped(int $pid, float $timeout = 10.0): void
+	{
+		$deadline = microtime(true) + $timeout;
+		do {
+			if (is_readable("/proc/{$pid}/stat")) {
+				$stat = (string) @file_get_contents("/proc/{$pid}/stat");
+				$state = $stat === '' ? '' : substr($stat, strrpos($stat, ')') + 2, 1);
+			} else {
+				$state = substr(trim((string) shell_exec('ps -o stat= -p ' . $pid)), 0, 1);
+			}
+			if ($state === 'Z' || $state === '') {
+				return;
+			}
+			usleep(10000);
+		} while (microtime(true) < $deadline);
 	}
 }
 

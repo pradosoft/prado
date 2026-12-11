@@ -8,7 +8,9 @@ Core UI component system: control hierarchy, template engine, page lifecycle, th
 
 - **`TPage`** — Root control and page container; manages form postback/callback processing, validator collection, theme/skin application, page state serialization, `TClientScriptManager`.
 
-- **`TTemplateControl`** — Base for controls using `.tpl` template files; supports master pages and `TContentPlaceHolder`/`TContent` pairs.
+- **`TTemplateControl`** — Base for controls using `.tpl` template files; supports master pages and `TContentPlaceHolder`/`TContent` pairs; loads without a page service.
+
+- **`TDocumentPage`** — A `TPage` that renders an HTML document from a template without a page service; properties: `PublishStyle` (`TDocumentPublishStyle`), `AbsoluteUrl`, `InlineStyles`.
 
 - **`TTemplate`** — Parses `.page`/`.tpl` syntax: `<com:ClassName>`, `<prop:PropertyName>`, `<%@ %>`, `<%= %>`, `<%# %>`, `<%-- --%>`.
 

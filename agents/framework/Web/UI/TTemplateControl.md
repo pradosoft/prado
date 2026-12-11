@@ -36,7 +36,8 @@ TTemplateControl is the base class for all controls that use templates in PRADO 
 ### Template Loading
 - `getTemplate()`: Gets parsed template for control instance
 - `setTemplate($value)`: Sets parsed template for control
-- `loadTemplate()`: Loads and parses the template of the class through the template manager of the current service, or of the application when the service has none (cron, shell, emails)
+- `loadTemplate()`: Loads and parses template file through `resolveTemplateManager()`
+- `resolveTemplateManager()` (protected, 4.4.0): The service's `getTemplateManager()` when the service has one, else `TApplication::getTemplateManager()`, so a template control, and a [TDocumentPage](./TDocumentPage.md), loads its template without a page service
 - `getTemplateFile()`: Gets template file path
 - `setTemplateFile($value)`: Sets template file path
 - `loadTemplateFromFile()`: Loads template from file

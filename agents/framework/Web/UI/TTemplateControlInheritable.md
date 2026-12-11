@@ -14,8 +14,8 @@ TTemplateControlInheritable extends [TTemplateControl](./TTemplateControl.md) to
 
 - `createChildControls()` — Loads and instantiates the control template. Uses the control's own `.tpl` file if available; otherwise walks the class hierarchy via `doCreateChildControlsFor`. After instantiating templates, replicates the `TCompositeControl` parent behaviour by calling `$this->dyCreateChildControls()`. **Note:** this replication avoids calling `parent::createChildControls()` directly, which previously caused a bug where the parent chain was skipped.
 - `doCreateChildControlsFor($parentClass)` — Recursively creates child controls for the given class and its ancestors up to (but not including) `TTemplateControl`.
-- `doTemplateForClass($parentClass)` — Loads and instantiates the template for a specific class via `getTemplateManager()->getTemplateByClassName($parentClass)`.
-- `IsSourceTemplateControl` — Returns whether the control loads its template from external storage (file, DB, etc.).
+- `doTemplateForClass($parentClass)` — Loads and instantiates the template for a specific class via `resolveTemplateManager()->getTemplateByClassName($parentClass)` ([TTemplateControl](./TTemplateControl.md)): the service's template manager, else the application's, so inherited templates load without a page service (4.4.0).
+- `IsSourceTemplateControl` — Returns whether the control loads its template from external storage (file, DB, etc.); it asks `resolveTemplateManager()` for the parent class template.
 
 ## Patterns & Gotchas
 
