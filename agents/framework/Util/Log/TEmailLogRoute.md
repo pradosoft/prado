@@ -24,10 +24,11 @@
 | `Emails` | `array` | `[]` | Destination addresses; accepts a comma-separated string or array. An address that does not match `EMAIL_PATTERN` is dropped. |
 | `Subject` | `?string` | `DEFAULT_SUBJECT` | Email subject line; null restores `DEFAULT_SUBJECT`. |
 | `SentFrom` | `string` | `''` | Sender address; falls back to `sendmail_from` INI setting if empty. |
+| `EmailModuleID` | `string` | `''` | ID of a [`TEmailModule`](../../Email/INDEX.md) that sends the messages through its transport; empty sends with `mail()`. With it, an empty `SentFrom` is filled by the module's `From`. |
 
 ## Delivery
 
-`processLogs()` builds the message text and raises `dySendLogMessage(false, $message)`. When no behavior returns true, it sends one mail per address through the protected `sendMail()`, which calls `mail()`; a test subclass overrides it. A refused mail throws `TLogException` (`emaillogroute_mail_failed`).
+`processLogs()` builds the message text. With an `EmailModuleID` the module sends it. Otherwise it raises `dySendLogMessage(false, $message)`, and when no behavior returns true it sends one mail per address through the protected `sendMail()`, which calls `mail()`; a test subclass overrides it. A refused mail throws `TLogException` (`emaillogroute_mail_failed`).
 
 ## Dynamic Events
 
