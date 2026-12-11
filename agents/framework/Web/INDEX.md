@@ -12,10 +12,10 @@ HTTP layer, URL routing, asset management, session handling, and all web UI comp
 | Directory | Purpose |
 |---|---|
 | [Behaviors/](Behaviors/INDEX.md) | `TRequestConnectionUpgrade` — adds the `Upgrade` header's protocols (e.g., `websocket`) to the URL parameters for service selection |
-| [Javascripts/](Javascripts/INDEX.md) | JS/CSS package registry and asset utilities. PHP classes: `TJavaScript`, `TJavaScriptAsset`, `TJavaScriptLiteral`, `TJavaScriptString`, `TStyleSheetHelper` (style nonce and SRI). Package manifests: `packages.php` (JS) and `css-packages.php` (CSS) consumed by `TClientScriptManager`. Source packages include: prado core, ajax/callbacks, validator, datepicker, colorpicker, ratings, accordion, tabpanel, slider, keyboard, htmlarea (v3/v4 and v5+), activefileupload. External packages: jQuery, jQuery UI, TinyMCE, HighlightJS, Clipboard. Always register packages via `TClientScriptManager::registerPackage()` — never reference JS files directly. Use `TJavaScriptLiteral` for raw JS expressions and `TJavaScript::quoteJsLiteral()` for safe PHP→JS encoding. |
+| [Javascripts/](Javascripts/INDEX.md) | JS/CSS package registry and asset utilities. PHP classes: `TJavaScript`, `TJavaScriptAsset`, `TJavaScriptLiteral`, `TJavaScriptString`, `TStyleSheetHelper` (style nonce and SRI), `TStyleSheetInliner`. Package manifests: `packages.php` (JS) and `css-packages.php` (CSS) consumed by `TClientScriptManager`. Source packages include: prado core, ajax/callbacks, validator, datepicker, colorpicker, ratings, accordion, tabpanel, slider, keyboard, htmlarea (v3/v4 and v5+), activefileupload. External packages: jQuery, jQuery UI, TinyMCE, HighlightJS, Clipboard. Always register packages via `TClientScriptManager::registerPackage()` — never reference JS files directly. Use `TJavaScriptLiteral` for raw JS expressions and `TJavaScript::quoteJsLiteral()` for safe PHP→JS encoding. |
 | HttpHeaders/ | Typed response headers (`THttpHeadersManager`, `THttpHeaderCsp`, `THttpHeaderHsts`, `THttpHeaderRange`, ...) and [`TCorsModule`](HttpHeaders/TCorsModule.md), the application-wide CORS module: `AllowOrigin` (`*` or an allow-list echoed with `Vary: Origin`), `AllowCredentials` (rejected with `*`), `ExposeHeaders`, `PathPrefix`, preflight answered with `204` from `onBeginRequest` |
 | [Services/](Services/INDEX.md) | `TPageService`, `TJsonService`, `TSoapService`, `TFeedService`, `TCspReportingService`, and [`Rest/`](Services/Rest/INDEX.md) (`TRestService` JSON API) |
-| [UI/](UI/INDEX.md) | All UI controls: `TControl`, `TPage`, `TTemplateControl`, `TTemplate`, theming/skins, client scripts |
+| [UI/](UI/INDEX.md) | All UI controls: `TControl`, `TPage`, `TTemplateControl`, `TTemplate`, `TDocumentPage`, theming/skins, client scripts |
 
 ## Top-Level Classes
 
@@ -30,6 +30,8 @@ HTTP layer, URL routing, asset management, session handling, and all web UI comp
 - **[TUrlManager](TUrlManager.md)** — Base URL manager. Constructs URLs in `Get`, `Path`, and `HiddenPath` formats. Parses incoming URLs into GET variables.
 
 - **[TUrlMapping](TUrlMapping.md)** — Advanced SEF (Search Engine Friendly) URL routing. Defines regex-based patterns (`TUrlMappingPattern`) with named parameter extraction and optional secure-connection enforcement. Patterns match the PATH_INFO, and, through `UrlMatchMode` or `query` constraints, the query string.
+
+- **[THtmlToText](THtmlToText.md)** — Converts HTML to readable plain text (`convert()`): line breaks, list items, link targets, and image alternate text; hidden and non-text elements are dropped. @since 4.4.0
 
 - **[TUri](TUri.md)** — URI parsing and construction (scheme, host, port, path, query string).
 

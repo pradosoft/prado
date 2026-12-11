@@ -26,7 +26,9 @@ Core UI component system for the Prado framework: the control hierarchy, templat
   - `TClientScriptManager` for JS/CSS
   - `TForm` requirement (controls must be inside a form for postback)
 
-- **[`TTemplateControl`](TTemplateControl.md)** — Base for controls using `.tpl` template files. Caches parsed templates per class. Supports master pages (template inheritance via `MasterClass` property) and `TContentPlaceHolder` / `TContent` pairs.
+- **[`TTemplateControl`](TTemplateControl.md)** — Base for controls using `.tpl` template files. Caches parsed templates per class. Supports master pages (template inheritance via `MasterClass` property) and `TContentPlaceHolder` / `TContent` pairs. Loads templates through the service's template manager, else the application's.
+
+- **[`TDocumentPage`](TDocumentPage.md)** — A `TPage` that renders an HTML document from a template without a page service (web request, cron task, shell): `renderDocument()` returns the HTML. No view state, JavaScript, postback, or callback. `PublishStyle` ([`TDocumentPublishStyle`](TDocumentPublishStyle.md): `Url` under `AbsoluteUrl`, or `Embed` as `data:` URIs) applies to every control's published files; `InlineStyles` copies `<style>` rules into style attributes; theme CSS is embedded in the head. @since 4.4.0
 
 - **[`TTemplate`](TTemplate.md)** — Parses `.page` / `.tpl` syntax:
   - `<com:ClassName>` — control instantiation
@@ -83,6 +85,7 @@ Core UI component system for the Prado framework: the control hierarchy, templat
 | [`TPageStateCompressionConfig`](TPageStateCompressionConfig.md) | Page state compression settings, held by each built-in persister as `Compression`, or kept by `TPage` for a persister without them (4.4.0) |
 | [`TCachePageStatePersister`](TCachePageStatePersister.md) | Cache-based persister: stores view-state in a cache module, lifetime set by `CacheTimeoutMode` |
 | [`TCachePageStatePersisterTimeoutMode`](TCachePageStatePersisterTimeoutMode.md) | Where a cached page state's lifetime comes from: `Fixed`, `Session`, `Auth`, `Auto` (4.4.0) |
+| [`TDocumentPublishStyle`](TDocumentPublishStyle.md) | How a `TDocumentPage` references published files: `Url`, `Embed` (4.4.0) |
 
 ## Control Lifecycle (Page Request)
 
@@ -98,4 +101,5 @@ Core UI component system for the Prado framework: the control hierarchy, templat
 - **`INamingContainer`** — Child control client IDs are prefixed: `parentId_childId`. This affects jQuery selectors — use `$('#<%=$control->ClientID%>')` in templates.
 - **Viewstate size** — Viewstate is serialized into the page. Disable it (`EnableViewState=false`) on controls that don't need it to reduce page weight.
 - **Page state security** — Page state is HMAC-signed by `TSecurityManager`. Tampering causes an exception. Encryption is optional but recommended.
+- **Publishing goes through the page** — `TControl::publishFilePath()` delegates to the page (4.4.0). A `TPage` subclass that overrides it changes every control's `<%~ %>` and `publishAsset()` URLs.
 - **`TTemplateControl` caching** — Templates are parsed once and cached per class. Changes to `.tpl` files require cache clearing in production.

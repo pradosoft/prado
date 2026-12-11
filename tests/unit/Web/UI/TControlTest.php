@@ -2142,6 +2142,52 @@ class TControlTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame(1, $control->created);
 		$this->assertTrue(PradoUnit::invoke($control, 'getChildControlsCreated'));
 	}
+
+	// -----------------------------------------------------------------------
+	// publishFilePath() through the page
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Runs the test with an asset manager that prefixes the published path with "asset:".
+	 */
+	private function withRecordingAssetManager(callable $test): void
+	{
+		$app = Prado::getApplication();
+		$snapshot = PradoUnit::snapshot($app, ['_assetManager']);
+		try {
+			$app->setAssetManager(new class () extends \Prado\Web\TAssetManager {
+				public function publishFilePath($path, $checkTimestamp = false)
+				{
+					return 'asset:' . $path;
+				}
+			});
+			$test();
+		} finally {
+			PradoUnit::restore($app, $snapshot);
+		}
+	}
+
+	public function testPublishFilePathDelegatesToThePage(): void
+	{
+		$page = new TControlTestPublishingPage();
+		$control = new TControl();
+		$page->getControls()->add($control);
+		$this->assertSame('page:/x/logo.png', $control->publishFilePath('/x/logo.png'));
+		$this->assertSame(['/x/logo.png'], $page->published);
+		$this->assertStringStartsWith('page:' . dirname(PradoUnit::reflectionClass(TControl::class)->getFileName()), $control->publishAsset('logo.png'));
+	}
+
+	public function testPublishFilePathWithoutAPageAndOfThePageUsesTheAssetManager(): void
+	{
+		$this->withRecordingAssetManager(function () {
+			$this->assertSame('asset:/x/logo.png', (new TControl())->publishFilePath('/x/logo.png'));
+			$page = new TPage();
+			$control = new TControl();
+			$page->getControls()->add($control);
+			$this->assertSame('asset:/x/logo.png', $page->publishFilePath('/x/logo.png'));
+			$this->assertSame('asset:/x/logo.png', $control->publishFilePath('/x/logo.png'));
+		});
+	}
 }
 
 /**
@@ -2193,5 +2239,20 @@ class TControlTestPlainWriter implements \Prado\IO\ITextWriter
 	public function writeLine($str = '')
 	{
 		$this->_writer->writeLine($str);
+	}
+}
+
+/**
+ * Page that records the files its controls publish.
+ */
+class TControlTestPublishingPage extends TPage
+{
+	/** @var string[] the published paths */
+	public array $published = [];
+
+	public function publishFilePath($fullPath, $checkTimestamp = false)
+	{
+		$this->published[] = $fullPath;
+		return 'page:' . $fullPath;
 	}
 }

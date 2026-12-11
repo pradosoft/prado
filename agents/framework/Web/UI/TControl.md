@@ -26,6 +26,8 @@ $control->findControl($id);        // find descendant by ID
 $control->ensureChildControls();   // createChildControls() once; a throw still marks the children created
 ```
 
+`publishFilePath($fullPath, $checkTimestamp)` (@since 4.4.0) publishes through the page: when `getPage()` is set and is not the control itself, the page's `publishFilePath()` answers; otherwise `TApplicationComponent::publishFilePath()` (the asset manager). `publishAsset()` and the `<%~ file %>` content tag call it, so a page that overrides it, such as [TDocumentPage](./TDocumentPage.md), decides how every control's files are published. A control not yet attached to a page publishes through the asset manager.
+
 ### IDs
 
 ```php

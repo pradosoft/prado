@@ -123,8 +123,23 @@ class TTemplateControl extends TCompositeControl
 	protected function loadTemplate()
 	{
 		Prado::trace("Loading template " . $this::class, TTemplateControl::class);
-		$template = $this->getService()->getTemplateManager()->getTemplateByClassName($this::class);
-		return $template;
+		return $this->resolveTemplateManager()->getTemplateByClassName($this::class);
+	}
+
+	/**
+	 * Returns the template manager that loads the templates of this control.  The
+	 * service's template manager applies when the service has one; otherwise the
+	 * application's applies, so a template control loads without a page service.
+	 * @return TTemplateManager the template manager.
+	 * @since 4.4.0
+	 */
+	protected function resolveTemplateManager()
+	{
+		$service = $this->getService();
+		if ($service !== null && method_exists($service, 'getTemplateManager')) {
+			return $service->getTemplateManager();
+		}
+		return $this->getApplication()->getTemplateManager();
 	}
 
 	/**

@@ -21,6 +21,8 @@ Client-side JavaScript/CSS package registry and asset utilities for the Prado we
 
 - **[IMinifier](IMinifier.md)** — The minifier seam, `minify(string): string`. **[TJavaScriptMinifier](TJavaScriptMinifier.md)** wraps JSMin; **[TStyleSheetMinifier](TStyleSheetMinifier.md)** is the dependency-free CSS minifier. @since 4.4.0
 
+- **[TStyleSheetInliner](TStyleSheetInliner.md)** — Copies the rules of a document's `<style>` elements into the style attributes of the matching elements, in cascade order, for readers that drop `<style>`. `TDocumentPage.InlineStyles` uses it. @since 4.4.0
+
 - **[TJavaScriptAsset](TJavaScriptAsset.md)** — A script URL with `Async` and `Integrity`; renders its own `<script>` tag. [TClientScriptManager](../UI/TClientScriptManager.md) passes these to `TJavaScript::renderScriptFile()`.
 
 - **[TJavaScriptLiteral](TJavaScriptLiteral.md)** — Wraps a raw JavaScript expression that should **not** be quoted when embedded in a JS context (e.g., a callback function reference). Distinguishes literal code from string values in `quoteJsLiteral()`.

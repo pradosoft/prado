@@ -292,15 +292,16 @@ class TTemplateControlInheritableTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
-	 * Runs the test with a page service and a template manager in the application.
+	 * Runs the test with a service and a template manager in the application.
+	 * @param ?object $service the service of the application; null for none.
 	 */
-	private function withTemplateManager(callable $test): void
+	private function withTemplateManager(callable $test, ?object $service = new TPageService()): void
 	{
 		$app = Prado::getApplication();
 		$snapshot = PradoUnit::snapshot($app, ['_service', '_templateManager']);
 		$templates = PradoUnit::snapshotStatic(TTemplateControl::class, ['_template']);
 		try {
-			$app->setService(new TPageService());
+			$app->setService($service);
 			$app->setTemplateManager($manager = new TTemplateControlInheritableTestTemplateManager());
 			$test($manager);
 		} finally {
@@ -335,6 +336,18 @@ class TTemplateControlInheritableTest extends \PHPUnit\Framework\TestCase
 			$this->assertSame('base', $control->title);
 			$this->assertTrue($control->isObjectRegistered('baseLabel'));
 		});
+	}
+
+	public function testParentClassTemplatesLoadWithoutAPageService(): void
+	{
+		$this->withTemplateManager(function ($manager) {
+			$manager->templates[TTemplateControlInheritableTestBase::class] = new TTemplate('<%@ Title="base" %><com:TLabel ID="baseLabel" />', sys_get_temp_dir(), null, 0, true);
+			$this->assertTrue((new TTemplateControlInheritableTestChild())->getIsSourceTemplateControl());
+			$control = new TTemplateControlInheritableTestChild();
+			$control->createChildControls();
+			$this->assertSame('base', $control->title);
+			$this->assertTrue($control->isObjectRegistered('baseLabel'));
+		}, null);
 	}
 
 	public function testDoTemplateForClassThrowsOnNonStringDirectiveValue(): void

@@ -1937,4 +1937,64 @@ class TTemplateInstantiateInTest extends \PHPUnit\Framework\TestCase
 			PradoUnit::restore($app, $snapshot);
 		}
 	}
+
+	public function testInstantiateInPublishesAnAssetPropertyThroughThePage()
+	{
+		$tpl = new TTemplateInstantiateInPublishingTemplate('<com:TImage ImageUrl=<%~ logo.png %> />', '/ctx');
+		$page = new TTemplateInstantiateInPublishingPage();
+		$parent = new TControl();
+		$page->getControls()->add($parent);
+		$tpl->instantiateIn($parent);
+		$this->assertSame('page:/ctx' . DIRECTORY_SEPARATOR . 'logo.png', $parent->getControls()[0]->getImageUrl());
+		$this->assertSame(0, $tpl->published, 'a TTemplate override does not see attribute assets');
+	}
+
+	public function testInstantiateInWithoutAPagePublishesThroughTheCurrentDocument()
+	{
+		$tpl = $this->newTemplate('<com:TImage ImageUrl=<%~ logo.png %> />', '/ctx');
+		$document = new TTemplateInstantiateInDocument();
+		$parent = new TControl();
+		$document->attachEventHandler('OnLoad', function () use ($tpl, $parent) {
+			$tpl->instantiateIn($parent);
+		});
+		$document->renderDocument();
+		$this->assertNull($parent->getPage());
+		$this->assertSame('doc:/ctx' . DIRECTORY_SEPARATOR . 'logo.png', $parent->getControls()[0]->getImageUrl());
+	}
+}
+
+/**
+ * Page that publishes a file as "page:" and its path.
+ */
+class TTemplateInstantiateInPublishingPage extends TPage
+{
+	public function publishFilePath($fullPath, $checkTimestamp = false)
+	{
+		return 'page:' . $fullPath;
+	}
+}
+
+/**
+ * Document that publishes a file as "doc:" and its path.
+ */
+class TTemplateInstantiateInDocument extends \Prado\Web\UI\TDocumentPage
+{
+	public function publishFilePath($fullPath, $checkTimestamp = false)
+	{
+		return 'doc:' . $fullPath;
+	}
+}
+
+/**
+ * Template that counts the files published through its own publishFilePath().
+ */
+class TTemplateInstantiateInPublishingTemplate extends TTemplate
+{
+	public int $published = 0;
+
+	public function publishFilePath($fullPath, $checkTimestamp = false)
+	{
+		$this->published++;
+		return 'template:' . $fullPath;
+	}
 }

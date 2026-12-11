@@ -16,6 +16,8 @@ HTTP layer, URL routing, asset management, session handling, and all web UI comp
 
 - **`TUrlMapping`** — Advanced SEF URL routing with regex-based patterns (`TUrlMappingPattern`), named parameter extraction, and query string matching.
 
+- **`THtmlToText`** — Converts HTML to readable plain text with `convert()`.
+
 - **`TUri`** — URI parsing and construction (scheme, host, port, path, query string).
 
 - **`THttpCookie`** / **`THttpCookieCollection`** — Cookie objects with `Domain`, `Path`, `ExpireTime`, `HttpOnly`, `SameSite` attributes.
