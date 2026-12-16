@@ -73,12 +73,7 @@ class TFirebugLogRoute extends TBrowserLogRoute
 			$blocks[] = $this->renderMessageCallback($logs[$i]);
 		}
 
-		try {
-			$blocks = TJavaScript::jsonEncode($blocks);
-		} catch (\Exception $e) {
-			// strip everythin not 7bit ascii
-			$blocks = preg_replace('/[^(\x20-\x7F)]*/', '', serialize($blocks));
-		}
+		$blocks = TJavaScript::jsonEncode($blocks, JSON_INVALID_UTF8_SUBSTITUTE);
 
 		// the response has already been flushed
 		$response = $this->getApplication()->getResponse();

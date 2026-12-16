@@ -127,4 +127,15 @@ class TFirebugLogRouteTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('', $this->render($route, [TLogEntryFactory::entry()], null, null));
 		$this->assertSame('', $this->render($route, [TLogEntryFactory::entry()], null, $this->service(null)));
 	}
+
+	public function testProcessLogsEncodesInvalidUtf8AsJson()
+	{
+		$response = new THttpResponse();
+		$response->setAdapter(new TCallbackResponseAdapter($response));
+		$output = $this->render(new TAppFirebugLogRoute(), [TLogEntryFactory::entry("bad \xB1 utf8")], $this->app($response), $this->service(true));
+
+		$boundary = TActivePageAdapter::CALLBACK_DEBUG_HEADER;
+		$this->assertStringStartsWith('<!--' . $boundary . '-->[["info"', $output);
+		$this->assertStringContainsString('[Info] [Test\\\\Category] bad \\ufffd utf8', $output);
+	}
 }
