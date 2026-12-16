@@ -16,6 +16,7 @@ use Prado\Security\Permissions\TUserOwnerRule;
 use Prado\Data\TDataSourceConfig;
 use Prado\Data\TDbConnection;
 use Prado\Data\TDbDriver;
+use Prado\Data\TDbDriverCapabilities;
 use Prado\Data\TDbPropertiesTrait;
 use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TInvalidDataValueException;
@@ -221,7 +222,7 @@ class TDbCronManager extends TCronModule implements IDbModule
 		if (isset($this->_taskRows[$name])) {
 			$task->setLastExecTime($this->_taskRows[$name]['lastexectime']);
 			$task->setProcessCount((int) $this->_taskRows[$name]['processcount']);
-			if (serialize($task) !== $this->_taskRows[$name]['options']) {
+			if ($this->serializeTask($task) !== $this->_taskRows[$name]['options']) {
 				$this->updateTaskInternal($task);
 				return false;
 			}
@@ -274,12 +275,50 @@ class TDbCronManager extends TCronModule implements IDbModule
 	 */
 	protected function unserializeTask(?string $options, ?string $name = null): ?TCronTask
 	{
-		$task = @unserialize((string) $options);
+		$task = @unserialize((string) $this->decodeTaskOptions($options));
 		if (!($task instanceof TCronTask)) {
 			Prado::log('Cron task (' . $name . ') row holds no task and is skipped', TLogger::WARNING, TDbCronManager::class);
 			return null;
 		}
 		return $task;
+	}
+
+	/**
+	 * Serializes a task for the `options` column.  A serialized object holds NUL bytes, and PostgreSQL
+	 * `TEXT` ends a value at its first NUL byte, so the value is base64 encoded on PostgreSQL
+	 * ({@see getEncodesTaskOptions}).
+	 * @param mixed $task the task
+	 * @return string the column value
+	 * @since 4.3.3
+	 */
+	protected function serializeTask(mixed $task): string
+	{
+		$serial = serialize($task);
+		return $this->getEncodesTaskOptions() ? base64_encode($serial) : $serial;
+	}
+
+	/**
+	 * Returns the serialized task of an `options` column value, decoding it on PostgreSQL ({@see serializeTask}).
+	 * @param ?string $options the column value
+	 * @return ?string the serialized task, or the value itself when it is not base64
+	 * @since 4.3.3
+	 */
+	protected function decodeTaskOptions(?string $options): ?string
+	{
+		if ($options === null || !$this->getEncodesTaskOptions()) {
+			return $options;
+		}
+		$decoded = base64_decode($options, true);
+		return $decoded === false ? $options : $decoded;
+	}
+
+	/**
+	 * @return bool whether the `options` column holds base64 encoded tasks: true on PostgreSQL
+	 * @since 4.3.3
+	 */
+	protected function getEncodesTaskOptions(): bool
+	{
+		return TDbDriverCapabilities::normalizeDriver($this->getDbConnection()->getDriverName()) === TDbDriver::DRIVER_PGSQL;
 	}
 
 	/**
@@ -321,43 +360,62 @@ class TDbCronManager extends TCronModule implements IDbModule
 
 
 	/**
-	 * creates the module table
+	 * Creates the cron table and its indexes, one statement per command.  The column types follow the driver:
+	 *
+	 * | Driver | `tabuid` | `options` | `active` |
+	 * |---|---|---|---|
+	 * | MySQL | `INTEGER PRIMARY KEY AUTO_INCREMENT` | `MEDIUMTEXT` | `BOOLEAN` |
+	 * | SQLite | `INTEGER PRIMARY KEY AUTOINCREMENT` | `MEDIUMTEXT` | `BOOLEAN` |
+	 * | PostgreSQL | `SERIAL PRIMARY KEY` | `TEXT` | `SMALLINT` |
+	 * | Others | `INTEGER PRIMARY KEY` | `MEDIUMTEXT` | `BOOLEAN` |
+	 *
+	 * PostgreSQL has no `MEDIUMTEXT`, and its `BOOLEAN` does not compare with the integers the queries use.
 	 */
 	protected function createDbTable()
 	{
 		$db = $this->getDbConnection();
-		$driver = $db->getDriverName();
-		$autotype = 'INTEGER';
-		$autoidAttributes = '';
+		$driver = TDbDriverCapabilities::normalizeDriver($db->getDriverName());
+		$table = $this->_tableName;
+		$idColumn = 'INTEGER PRIMARY KEY';
+		$textType = 'MEDIUMTEXT';
+		$activeType = 'BOOLEAN';
 		if ($driver === TDbDriver::DRIVER_MYSQL) {
-			$autoidAttributes = ' AUTO_INCREMENT';
+			$idColumn .= ' AUTO_INCREMENT';
 		} elseif ($driver === TDbDriver::DRIVER_SQLITE) {
-			$autoidAttributes = ' AUTOINCREMENT';
+			$idColumn .= ' AUTOINCREMENT';
 		} elseif ($driver === TDbDriver::DRIVER_PGSQL) {
-			$autotype = 'SERIAL';
+			$idColumn = 'SERIAL PRIMARY KEY';
+			$textType = 'TEXT';
+			$activeType = 'SMALLINT';
 		}
-		$postIndices = '; CREATE INDEX tname ON ' . $this->_tableName . '(`name`);' .
-			'CREATE INDEX tclass ON ' . $this->_tableName . '(`task`);' .
-			'CREATE INDEX tactive ON ' . $this->_tableName . '(`active`);';
 
-		$sql = 'CREATE TABLE IF NOT EXISTS ' . $this->_tableName . ' (
-			`tabuid` ' . $autotype . ' PRIMARY KEY' . $autoidAttributes . ',
-			`name` VARCHAR (127) NOT NULL,
-			`schedule` VARCHAR (127) NOT NULL,
-			`task` VARCHAR (256) NOT NULL,
-			`moduleid` VARCHAR (127) NULL,
-			`username` VARCHAR (127) NULL,
-			`options` MEDIUMTEXT NULL,
-			`processcount` INT NOT NULL DEFAULT 0,
-			`lastexectime` VARCHAR (20) NULL DEFAULT `0`,
-			`active` BOOLEAN NULL
-			)' . $postIndices;
+		$db->createCommand('CREATE TABLE IF NOT EXISTS ' . $table . ' (
+			tabuid ' . $idColumn . ',
+			name VARCHAR (127) NOT NULL,
+			schedule VARCHAR (127) NOT NULL,
+			task VARCHAR (256) NOT NULL,
+			moduleid VARCHAR (127) NULL,
+			username VARCHAR (127) NULL,
+			options ' . $textType . ' NULL,
+			processcount INT NOT NULL DEFAULT 0,
+			lastexectime VARCHAR (20) NULL DEFAULT NULL,
+			active ' . $activeType . ' NULL
+			)')->execute();
+		foreach (['tname' => 'name', 'tclass' => 'task', 'tactive' => 'active'] as $suffix => $column) {
+			$db->createCommand('CREATE INDEX ' . $this->getIndexName($suffix) . ' ON ' . $table . ' (' . $column . ')')->execute();
+		}
+	}
 
-		//`lastexectime` DECIMAL(12,8) NULL DEFAULT 0,
-
-		$cmd = $this->getDbConnection()->createCommand($sql);
-
-		$cmd->execute();
+	/**
+	 * Names an index of the cron table after the table.  SQLite and PostgreSQL scope index
+	 * names to the schema, so two cron tables in one database need distinct index names.
+	 * @param string $suffix the index suffix, such as `tname`.
+	 * @return string the table name with each run of non-word characters as `_`, `_`, and the suffix.
+	 * @since 4.3.3
+	 */
+	protected function getIndexName(string $suffix): string
+	{
+		return preg_replace('/\W+/', '_', $this->_tableName) . '_' . $suffix;
 	}
 
 	/**
@@ -386,7 +444,7 @@ class TDbCronManager extends TCronModule implements IDbModule
 			$cmd->bindValue(":schedule", $task->getSchedule(), $connection::PARAM_STR);
 			$cmd->bindValue(":mid", $task->getModuleId(), $connection::PARAM_STR);
 			$cmd->bindValue(":username", $username, $connection::PARAM_STR);
-			$cmd->bindValue(":options", serialize($task), $connection::PARAM_STR);
+			$cmd->bindValue(":options", $this->serializeTask($task), $connection::PARAM_STR);
 			$cmd->bindValue(":count", $task->getProcessCount(), $connection::PARAM_INT);
 			$cmd->bindValue(":time", (int) microtime(true), $connection::PARAM_STR);
 			$cmd->execute();
@@ -409,7 +467,7 @@ class TDbCronManager extends TCronModule implements IDbModule
 		);
 		$cmd->bindValue(":count", $count, $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":time", $time, $cmd->getConnection()::PARAM_STR);
-		$cmd->bindValue(":task", serialize($task), $cmd->getConnection()::PARAM_STR);
+		$cmd->bindValue(":task", $this->serializeTask($task), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":name", $task->getName(), $cmd->getConnection()::PARAM_STR);
 		$cmd->execute();
 	}
@@ -619,7 +677,7 @@ class TDbCronManager extends TCronModule implements IDbModule
 		$cmd->bindValue(":task", $taskExec = $task->getTask(), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":mid", $mid = $task->getModuleId(), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":username", $username = $task->getUserName(), $cmd->getConnection()::PARAM_STR);
-		$cmd->bindValue(":options", $serial = serialize($task), $cmd->getConnection()::PARAM_STR);
+		$cmd->bindValue(":options", $serial = $this->serializeTask($task), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":time", $time = $task->getLastExecTime(), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":count", $count = $task->getProcessCount(), $cmd->getConnection()::PARAM_INT);
 		$cmd->bindValue(":active", $active = (isset($this->_configTasks[$name]) ? '0' : '1'), $cmd->getConnection()::PARAM_INT);
@@ -687,7 +745,7 @@ class TDbCronManager extends TCronModule implements IDbModule
 		$cmd->bindValue(":task", $taskExec = $task->getTask(), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":mid", $mid = $task->getModuleId(), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":username", $username = $task->getUserName(), $cmd->getConnection()::PARAM_STR);
-		$cmd->bindValue(":options", $serial = serialize($task), $cmd->getConnection()::PARAM_STR);
+		$cmd->bindValue(":options", $serial = $this->serializeTask($task), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":count", $count = $task->getProcessCount(), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":time", $time = $task->getLastExecTime(), $cmd->getConnection()::PARAM_STR);
 		$cmd->bindValue(":name", $name, $cmd->getConnection()::PARAM_STR);
@@ -888,8 +946,13 @@ class TDbCronManager extends TCronModule implements IDbModule
 		if (is_string($name)) {
 			$cmd->bindParameter(":name", $name, $cmd->getConnection()::PARAM_STR);
 		}
-		$results = $cmd->query();
-		return $results->readAll();
+		$rows = $cmd->query()->readAll();
+		if ($this->getEncodesTaskOptions()) {
+			foreach ($rows as &$row) {
+				$row['options'] = $this->decodeTaskOptions($row['options']);
+			}
+		}
+		return $rows;
 	}
 
 	/**
