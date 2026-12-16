@@ -236,4 +236,17 @@ class TTarFileExtractorFailureTest extends TestCase
 		$this->assertSame('a.txt', readlink($this->dest . '/lnk'));
 		$this->assertSame(['a.txt', 'lnk'], $this->listDir($this->dest));
 	}
+
+	/**
+	 * @dataProvider modeProvider
+	 */
+	public function testFileThatReplacesADirectoryLeavesNoBackup(bool $atomic)
+	{
+		mkdir($this->dest . '/sub');
+		file_put_contents($this->dest . '/sub/old.txt', 'OLD');
+		$extractor = $this->extractor([TarTestHelper::entry('sub', 'now a file')], $atomic);
+		$this->assertTrue($extractor->extract($this->dest));
+		$this->assertSame('now a file', file_get_contents($this->dest . '/sub'));
+		$this->assertSame(['sub'], $this->listDir($this->dest));
+	}
 }
