@@ -3,6 +3,8 @@
 namespace Prado\Test\Unit\Web\UI\ActiveControls;
 
 use Prado\Prado;
+use Prado\Test\Unit\Harness\Caching\TTestArrayCache;
+use Prado\Web\UI\ActiveControls\TInvalidCallbackException;
 use Prado\Test\Unit\PradoUnit;
 use Prado\Web\UI\ActiveControls\TActiveFileUpload;
 use Prado\Web\UI\ActiveControls\TActiveFileUploadCallbackParams;
@@ -73,7 +75,7 @@ class TActiveFileUploadTest extends TestCase
 		TActiveFileUploadTestWakeup::$wokeUp = false;
 		try {
 			PradoUnit::invoke($upload, 'popParamsByToken', $token);
-		} catch (\AssertionError $e) {
+		} catch (TInvalidCallbackException $e) {
 		}
 		$this->assertFalse(TActiveFileUploadTestWakeup::$wokeUp);
 	}
@@ -110,5 +112,75 @@ class TActiveFileUploadTest extends TestCase
 
 		$this->assertSame([$upload->getUniqueID()], $keys);
 		$this->assertSame('a.txt', $upload->getFileName());
+	}
+
+	protected function withCache(callable $test): void
+	{
+		$app = Prado::getApplication();
+		$cache = PradoUnit::getProp($app, '_cache');
+		PradoUnit::setProp($app, '_cache', $cache = new TTestArrayCache());
+		try {
+			$test($cache);
+		} finally {
+			PradoUnit::setProp($app, '_cache', null);
+		}
+	}
+
+	public static function invalidTokenProvider(): array
+	{
+		return [
+			'forged text' => ['forged'],
+			'empty' => [''],
+			'array' => [['a']],
+			'null' => [null],
+			'integer' => [5],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidTokenProvider
+	 */
+	public function testInvalidTokenIsRejectedWithTheSecurityManager(mixed $token)
+	{
+		$this->expectException(TInvalidCallbackException::class);
+		$this->expectExceptionMessageMatches('/token/i');
+		PradoUnit::invoke(new TActiveFileUpload(), 'popParamsByToken', $token);
+	}
+
+	/**
+	 * @dataProvider invalidTokenProvider
+	 */
+	public function testInvalidTokenIsRejectedWithTheCache(mixed $token)
+	{
+		$this->withCache(function () use ($token) {
+			$this->expectException(TInvalidCallbackException::class);
+			PradoUnit::invoke(new TActiveFileUpload(), 'popParamsByToken', $token);
+		});
+	}
+
+	public function testCacheTokenIsRandomAndUsedOnce()
+	{
+		$this->withCache(function ($cache) {
+			$upload = new TActiveFileUpload();
+			$upload->setID('Upload');
+			$params = new TActiveFileUploadCallbackParams();
+			$params->files[] = ['fileName' => 'a.txt'];
+			$first = PradoUnit::invoke($upload, 'pushParamsAndGetToken', $params);
+			$second = PradoUnit::invoke($upload, 'pushParamsAndGetToken', $params);
+
+			$this->assertNotSame($first, $second);
+			$this->assertSame($params->files, PradoUnit::invoke($upload, 'popParamsByToken', $first)->files);
+			$this->expectException(TInvalidCallbackException::class);
+			PradoUnit::invoke($upload, 'popParamsByToken', $first);
+		});
+	}
+
+	public function testCacheTokenOfAnotherValueIsRejected()
+	{
+		$this->withCache(function ($cache) {
+			$cache->values['stolen'] = serialize(new \stdClass());
+			$this->expectException(TInvalidCallbackException::class);
+			PradoUnit::invoke(new TActiveFileUpload(), 'popParamsByToken', 'stolen');
+		});
 	}
 }
