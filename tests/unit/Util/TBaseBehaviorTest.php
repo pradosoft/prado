@@ -493,4 +493,15 @@ class TBaseBehaviorTest extends \PHPUnit\Framework\TestCase
 		$owner->detachBehavior('b');
 		$this->assertFalse($behavior->getHasOwner());
 	}
+
+	public function testSerialize_zapsTheDefaultRetainDisabledHandlers()
+	{
+		$behavior = new TBehavior();
+		$this->assertStringNotContainsString('_retainDisabledHandlers', serialize($behavior));
+
+		$behavior->setRetainDisabledHandlers(true);
+		$serialized = serialize($behavior);
+		$this->assertStringContainsString('_retainDisabledHandlers', $serialized);
+		$this->assertTrue(unserialize($serialized)->getRetainDisabledHandlers());
+	}
 }

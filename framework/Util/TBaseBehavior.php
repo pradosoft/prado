@@ -505,7 +505,7 @@ abstract class TBaseBehavior extends TApplicationComponent implements IBaseBehav
 		if ($this->_enabled === true) {
 			$exprops[] = "\0" . __CLASS__ . "\0_enabled";
 		}
-		if ($this->_retainDisabledHandlers === null) {
+		if ($this->_retainDisabledHandlers === false) {
 			$exprops[] = "\0" . __CLASS__ . "\0_retainDisabledHandlers";
 		}
 		$exprops[] = "\0" . __CLASS__ . "\0_eventsLog";
