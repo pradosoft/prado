@@ -489,4 +489,27 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 		self::assertNull($handler->options[0][THttpClientOption::SINK], 'Each hop is read into its own stream');
 		self::assertSame('prefix-body', (string) $response->getBody());
 	}
+
+	public static function provideVerifyWords(): array
+	{
+		return [
+			['true', true], ['On', true], ['YES', true], ['1', true],
+			['false', false], ['off', false], ['No', false], ['0', false], ['', false],
+		];
+	}
+
+	/**
+	 * @dataProvider provideVerifyWords
+	 */
+	public function testSetVerifyWords(string $word, bool $expected): void
+	{
+		self::assertSame($expected, (new THttpClient())->setVerify($word)->getVerify());
+	}
+
+	public function testSetVerifyKeepsAPathAndABoolean(): void
+	{
+		$client = new THttpClient();
+		self::assertTrue($client->setVerify(true)->getVerify());
+		self::assertSame('/ca', $client->setVerify('/ca')->getVerify());
+	}
 }
