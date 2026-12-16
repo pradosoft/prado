@@ -30,6 +30,7 @@ class TApplicationTestAccessor extends TApplication
 	public function pubSetLazyModule(string $id, ?array $config): void { $this->setLazyModule($id, $config); }
 	public function pubSetLazyModuleDirect(string $id, ?array $config): void { $this->setLazyModuleDirect($id, $config); }
 	public function pubGetLazyModuleCount(): int { return $this->getLazyModuleCount(); }
+	public function pubInternalLoadModule(string $id, bool $force = false) { return $this->internalLoadModule($id, $force); }
 }
 
 /**
@@ -2102,6 +2103,36 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// Initialise _lazyModules to empty array (uninitialised without constructor).
 		PradoUnit::setProp($acc, '_lazyModules', []);
 		return $acc;
+	}
+
+	public function testInternalLoadModule_lazyFalseAttribute_loadsTheModuleAtOnce(): void
+	{
+		// An XML attribute is the string "false"; it must not defer the module.
+		$acc = $this->newLazyAccessor();
+		$acc->pubSetLazyModule('eager', [AppTestModule::class, ['lazy' => 'false'], null]);
+		$result = $acc->pubInternalLoadModule('eager');
+		$this->assertIsArray($result);
+		$this->assertInstanceOf(AppTestModule::class, $result[0]);
+		$this->assertSame($result[0], $acc->getModules()['eager']);
+	}
+
+	public function testInternalLoadModule_lazyFalseProperty_loadsTheModuleAtOnce(): void
+	{
+		$acc = $this->newLazyAccessor();
+		$acc->pubSetLazyModule('eager', [AppTestModule::class, ['lazy' => false], null]);
+		$result = $acc->pubInternalLoadModule('eager');
+		$this->assertIsArray($result);
+		$this->assertInstanceOf(AppTestModule::class, $result[0]);
+	}
+
+	public function testInternalLoadModule_lazyTrueAttribute_defersTheModule(): void
+	{
+		$acc = $this->newLazyAccessor();
+		$acc->pubSetLazyModule('deferred', [AppTestModule::class, ['lazy' => 'true'], null]);
+		$this->assertNull($acc->pubInternalLoadModule('deferred'));
+		$this->assertArrayHasKey('deferred', $acc->getModules());
+		$this->assertNull($acc->getModules()['deferred']);
+		$this->assertTrue($acc->pubHasLazyModule('deferred'));
 	}
 
 	public function testHasLazyModule_falseWhenNotRegistered(): void
