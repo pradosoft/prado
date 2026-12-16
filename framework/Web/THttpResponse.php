@@ -256,11 +256,11 @@ class THttpResponse extends \Prado\TModule implements \Prado\IO\ITextWriter
 	}
 
 	/**
-	 * @param bool|string $charset output charset.
+	 * @param bool|string $charset output charset; false or `'false'` sends no charset.
 	 */
 	public function setCharset($charset)
 	{
-		$this->_charset = (strToLower($charset) === 'false') ? false : (string) $charset;
+		$this->_charset = ($charset === false || strtolower((string) $charset) === 'false') ? false : (string) $charset;
 	}
 
 	/**
@@ -366,7 +366,9 @@ class THttpResponse extends \Prado\TModule implements \Prado\IO\ITextWriter
 	 * Make sure not to output anything else after calling this method.
 	 * @param string $fileName file name
 	 * @param null|string $content content to be set. If null, the content will be read from the server file pointed to by $fileName.
-	 * @param null|string $mimeType mime type of the content.
+	 * @param null|string $mimeType mime type of the content. Null detects it: `mime_content_type()`
+	 *   reads a server file when fileinfo is loaded; otherwise the extension of $fileName selects it,
+	 *   with `text/plain` for an unknown extension.
 	 * @param null|array $headers list of headers to be sent. Each array element represents a header string (e.g. 'Content-Type: text/plain').
 	 * @param null|bool $forceDownload force download of file, even if browser able to display inline. Defaults to 'true'.
 	 * @param null|string $clientFileName force a specific file name on client side. Defaults to 'null' means auto-detect.
@@ -389,14 +391,12 @@ class THttpResponse extends \Prado\TModule implements \Prado\IO\ITextWriter
 		];
 
 		if ($mimeType === null) {
-			$mimeType = 'text/plain';
-			if (function_exists('mime_content_type')) {
+			$mimeType = false;
+			if ($content === null && function_exists('mime_content_type') && is_file($fileName)) {
 				$mimeType = mime_content_type($fileName);
-			} elseif (($ext = strrchr($fileName, '.')) !== false) {
-				$ext = substr($ext, 1);
-				if (isset($defaultMimeTypes[$ext])) {
-					$mimeType = $defaultMimeTypes[$ext];
-				}
+			}
+			if ($mimeType === false) {
+				$mimeType = $defaultMimeTypes[strtolower(pathinfo($fileName, PATHINFO_EXTENSION))] ?? 'text/plain';
 			}
 		}
 
@@ -473,11 +473,7 @@ class THttpResponse extends \Prado\TModule implements \Prado\IO\ITextWriter
 		if ($this->_status >= 300 && $this->_status < 400) {
 			// The status code has been modified to a valid redirection status, send it
 			if ($isIIS) {
-				$this->appendHeader('HTTP/1.1 ' . $this->_status . ' ' . self::$HTTP_STATUS_CODES[
-					array_key_exists($this->_status, self::$HTTP_STATUS_CODES)
-						? $this->_status
-						: 302
-					]);
+				$this->appendHeader('HTTP/1.1 ' . $this->_status . ' ' . $this->_reason);
 			}
 			$this->appendHeader('Location: ' . str_replace('&amp;', '&', $url), true, $this->_status);
 		} else {
@@ -595,6 +591,7 @@ class THttpResponse extends \Prado\TModule implements \Prado\IO\ITextWriter
 		$charset = $this->getCharset();
 		if ($charset === false) {
 			$this->appendHeader('Content-Type: ' . $contentType);
+			$this->_contentTypeHeaderSent = true;
 			return;
 		}
 
