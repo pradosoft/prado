@@ -318,6 +318,12 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		$this->send('GET', '/stall?delay=1', [], null, [THttpClientOption::TIMEOUT => 0.3]);
 	}
 
+	public function testBodyShorterThanItsLengthThrowsNetworkException(): void
+	{
+		$this->expectException(THttpNetworkException::class);
+		$this->send('GET', '/short');
+	}
+
 	public function testConnectionRefusedThrowsNetworkException(): void
 	{
 		$this->expectException(THttpNetworkException::class);
