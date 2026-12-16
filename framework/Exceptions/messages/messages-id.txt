@@ -344,10 +344,9 @@ clientscript_invalid_package_path		= PackagePath ''{0}'' tidak benar untuk kontr
 tdatepicker_autopostback_unsupported	= ''{0}'' tidak mendukung AutoPostBack.
 globalization_cache_path_failed			= Tidak bisa membuat path cache pesan terjemahan ''{0}''. Pastikan direktori leluhur ada dan bisa ditulis oleh proses Web.
 globalization_source_path_failed		= Tidak bisa membuat path pesan terjemahan ''{0}''. Pastikan direktori leluhur ada dan bisa ditulis oleh proses Web.
-callback_not_support_no_priority_state_update	= Permintaan callback tidak mendukung pemutakhiran kondisi halam yang tidak diprioritaskan.
-callback_invalid_callback_options		= ''{1}'' bukan kontrol TCallbackOptions yang benar untuk kontrol Callback ''{0}''.
-callback_invalid_clientside_options		= Properti ClientSide Callback harus berupa string yakni ID dari kontrol TCallbackOptions atau turunan dari TCallbackClientSideOptions.=======
 callback_not_support_no_priority_state_update	= Permintaan callback tidak mendukung pemutakhiran kondisi halaman yang tidak diprioritaskan.
+callback_invalid_callback_options		= ''{1}'' bukan kontrol TCallbackOptions yang benar untuk kontrol Callback ''{0}''.
+callback_invalid_clientside_options		= Properti ClientSide Callback harus berupa string yakni ID dari kontrol TCallbackOptions atau turunan dari TCallbackClientSideOptions.
 callback_invalid_handler				= Pengendali callback tidak benar, kontrol {0} harus mengimplementasikan ICallbackEventHandler.
 callback_invalid_target					= Target callback tidak benar, tidak ada kontrol dengan ID {0}.
 
@@ -424,11 +423,6 @@ urlmapping_urlmappingpattern_required	= TUrlMapping can hanya berisi TUrlMapping
 urlmapping_global_required			= TUrlMapping harus dikonfigurasi sebagai modul global.
 urlmapping_configfile_inexistent		= TUrlMapping.ConfigFile ''{0}'' bukan sebuah file.
 urlmapping_configfile_invalid			= TUrlMapping.ConfigFile ''{0}'' harus menunjuk ke file XML dalam format namespace.
-
-urlmappingpattern_serviceparameter_required = TUrlMappingPattern.ServiceParameter diperlukan untuk pola ''{0}''.
-urlmapping_global_required			= TUrlMapping harus dikonfigurasi sebagai modul global.
-urlmapping_configfile_inexistent		= TUrlMapping.ConfigFile ''{0}'' bukan sebuah file.
-urlmapping_configfile_invalid			= TUrlMapping.ConfigFile ''{0}'' harus mengarah ke file XML file dalam format namespace.
 
 urlmappingpattern_serviceparameter_required = TUrlMappingPattern.ServiceParameter diperlukan untuk pola ''{0}''.
 

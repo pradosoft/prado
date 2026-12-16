@@ -313,6 +313,16 @@ class TExceptionMessageFilesTest extends \PHPUnit\Framework\TestCase
 	}
 
 	#[DataProvider('messageFileProvider')]
+	public function testMessageFileDefinesEachKeyOnceWithoutAMergeConflictMarker(string $file): void
+	{
+		[$entries, $duplicates] = self::parse($file);
+		$this->assertSame([], $duplicates, basename($file) . ' defines a key more than once');
+		foreach ($entries as $key => $value) {
+			$this->assertDoesNotMatchRegularExpression('/^(<{7}|={7}|>{7})|(<{7}|={7}|>{7})$/', $value, "'$key' of " . basename($file) . ' holds a merge conflict marker');
+		}
+	}
+
+	#[DataProvider('messageFileProvider')]
 	public function testMessageFileEntriesAreIcuPatternsThatRenderEveryArgument(string $file): void
 	{
 		[$entries] = self::parse($file);
