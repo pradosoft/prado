@@ -8,6 +8,7 @@ use Prado\Web\UI\ActiveControls\TActiveFileUpload;
 use Prado\Web\UI\ActiveControls\TActiveFileUploadCallbackParams;
 use Prado\Web\Services\TPageService;
 use Prado\Web\UI\TForm;
+use Prado\Web\UI\WebControls\TInlineFrame;
 use Prado\Web\UI\TPage;
 use PHPUnit\Framework\TestCase;
 
@@ -75,5 +76,39 @@ class TActiveFileUploadTest extends TestCase
 		} catch (\AssertionError $e) {
 		}
 		$this->assertFalse(TActiveFileUploadTestWakeup::$wokeUp);
+	}
+
+	public function testCallbackLoadsTheFilesUnderTheUniqueIdOfTheControl()
+	{
+		$upload = new TActiveFileUpload();
+		$upload->setID('Upload');
+		$target = new TInlineFrame();
+		$target->setID('Target');
+		PradoUnit::setProp($upload, '_target', $target);
+		$params = new TActiveFileUploadCallbackParams();
+		$params->files[] = ['fileName' => 'a.txt', 'fileSize' => 3, 'fileType' => 'text/plain', 'errorCode' => 0, 'localName' => '/tmp/a'];
+		$token = PradoUnit::invoke($upload, 'pushParamsAndGetToken', $params);
+		$callbackParameter = (object) ['targetID' => $target->getUniqueID(), 'callbackToken' => $token];
+		$param = new class($callbackParameter) {
+			public function __construct(private $_parameter)
+			{
+			}
+			public function getCallbackParameter()
+			{
+				return $this->_parameter;
+			}
+		};
+
+		$files = $_FILES;
+		try {
+			$_FILES = [];
+			$upload->raiseCallbackEvent($param);
+			$keys = array_keys($_FILES);
+		} finally {
+			$_FILES = $files;
+		}
+
+		$this->assertSame([$upload->getUniqueID()], $keys);
+		$this->assertSame('a.txt', $upload->getFileName());
 	}
 }
