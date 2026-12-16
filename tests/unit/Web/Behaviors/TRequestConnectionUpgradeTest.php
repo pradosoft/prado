@@ -83,6 +83,11 @@ class TRequestConnectionUpgradeTest extends \PHPUnit\Framework\TestCase
 				
 				return $result;
 			}	
+
+			public function getUserHostAddress()
+			{
+				return $_SERVER['REMOTE_ADDR'] ?? null;
+			}
 		};
 		
 		$upgrader = new TRequestConnectionUpgrade();
@@ -113,4 +118,49 @@ class TRequestConnectionUpgradeTest extends \PHPUnit\Framework\TestCase
 			
 	}
 	
+	public function testProcessHeadersMissingUpgradeWithoutRemoteAddress()
+	{
+		$request = new class() {
+			public function getHeaders($case)
+			{
+				return ['connection' => 'upgrade'];
+			}
+
+			public function getUserHostAddress()
+			{
+				return null;
+			}
+		};
+		$remote = $_SERVER['REMOTE_ADDR'];
+		unset($_SERVER['REMOTE_ADDR']);
+		try {
+			$upgrader = new TRequestConnectionUpgrade();
+			self::assertNull($upgrader->processHeaders($request, new THttpRequestParameter([], [])));
+		} finally {
+			$_SERVER['REMOTE_ADDR'] = $remote;
+		}
+	}
+
+	public function testProcessHeadersSkipsEmptyUpgradeEntries()
+	{
+		$upgrader = new TRequestConnectionUpgrade();
+		$request = new class() {
+			public function getHeaders($case)
+			{
+				return ['connection' => 'Upgrade', 'upgrade' => 'h2c, , websocket'];
+			}
+		};
+		$result = $upgrader->processHeaders($request, new THttpRequestParameter([], []));
+		self::assertSame(['h2c', 'websocket'], array_keys($result));
+
+		$request = new class() {
+			public function getHeaders($case)
+			{
+				return ['connection' => 'Upgrade', 'upgrade' => ['', ' ']];
+			}
+		};
+		$param = new THttpRequestParameter([], []);
+		self::assertNull($upgrader->processHeaders($request, $param));
+		self::assertSame([], $param->getParameter());
+	}
 }
