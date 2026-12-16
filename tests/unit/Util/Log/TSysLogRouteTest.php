@@ -112,5 +112,16 @@ class TSysLogRouteTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(TConfigurationException::class);
 		$route->setSysLogFlags(~LOG_USER);
 	}
-}
 
+	public function testSetFacilityUnknownNameThrows()
+	{
+		$route = new TTestSysLogRoute();
+		try {
+			$route->setFacility('LOG_BOGUS');
+			$this->fail('An unknown facility name is not valid.');
+		} catch (TConfigurationException $e) {
+			$this->assertSame('syslogroute_bad_facility', $e->getErrorCode());
+		}
+		$this->assertEquals(LOG_USER, $route->getFacility());
+	}
+}
