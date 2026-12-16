@@ -1064,6 +1064,21 @@ class TComponentBehaviorTest extends TComponentTestBase
 
 		$this->component->detachBehavior('fooUnknownB');
 	}
+
+	/**
+	 * detachBehavior(), enableBehavior(), and disableBehavior() with a null name find no
+	 * behavior and leave an anonymous behavior attached and enabled.
+	 */
+	public function testBehaviorMethods_nullName(): void
+	{
+		$this->component->attachBehavior(null, $behavior = new FooBehavior());
+
+		$this->assertNull($this->component->detachBehavior(null));
+		$this->assertFalse($this->component->disableBehavior(null));
+		$this->assertFalse($this->component->enableBehavior(null));
+		$this->assertSame([$behavior], $this->component->getBehaviors());
+		$this->assertTrue($behavior->getEnabled());
+	}
 }
 
 /**
