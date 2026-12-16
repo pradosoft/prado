@@ -1122,8 +1122,11 @@ class TApplication extends TComponent implements ISingleton
 		}
 		$originalClass = $class;
 		$class = Prado::usingClass($class);
-		if (!is_string($class) || !class_exists($class, true)) {
-			throw new TConfigurationException('application_service_class_not_found', $class ?? $originalClass);
+		if (!is_string($class)) {
+			throw new TConfigurationException('application_service_class_not_found', $originalClass);
+		}
+		if (!class_exists($class, true)) {
+			throw new TConfigurationException('application_service_class_not_found', $class);
 		}
 		if (!is_a($class, IService::class, true)) {
 			throw new TConfigurationException('application_service_class_not_service', $class);
