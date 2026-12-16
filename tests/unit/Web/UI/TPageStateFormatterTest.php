@@ -368,4 +368,56 @@ class TPageStateFormatterTest extends \PHPUnit\Framework\TestCase
 
 		$this->assertNull(TPageStateFormatter::unserialize($page, base64_encode($raw)));
 	}
+
+	// -----------------------------------------------------------------------
+	// MaxStateSize
+	// -----------------------------------------------------------------------
+
+	/**
+	 * A small posted state that expands to 64 MiB is rejected at MaxStateSize under the
+	 * default page settings, before its HMAC is checked.  Without the cap the whole state
+	 * is decompressed into memory.
+	 */
+	public function testUnserializeRejectsACompressionBombUnderDefaultSettings(): void
+	{
+		if (!function_exists('memory_reset_peak_usage')) {
+			$this->markTestSkipped('memory_reset_peak_usage() requires PHP 8.2.');
+		}
+		$page = new TPage();
+		$posted = base64_encode(gzcompress(str_repeat("\0", 64 * 1048576), 9));
+		$this->assertLessThan(1048576, strlen($posted), 'The posted state is small.');
+
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
+		$this->assertNull(TPageStateFormatter::unserialize($page, $posted));
+		$this->assertLessThan(16 * 1048576, memory_get_peak_usage() - $before, 'Decompression stops near MaxStateSize.');
+	}
+
+	public function testUnserializeRejectsACompressedStateLargerThanMaxStateSize(): void
+	{
+		$page = new TPage();
+		$data = ['large' => str_repeat('state ', 2000)];
+		$state = TPageStateFormatter::serialize($page, $data);
+		$size = strlen(gzuncompress(base64_decode($state)));
+
+		$page->setMaxStateSize($size);
+		$this->assertEquals($data, TPageStateFormatter::unserialize($page, $state), 'A state as large as MaxStateSize is restored.');
+		$page->setMaxStateSize($size - 1);
+		$this->assertNull(TPageStateFormatter::unserialize($page, $state), 'A larger state is rejected as corrupted.');
+		$page->setMaxStateSize(0);
+		$this->assertEquals($data, TPageStateFormatter::unserialize($page, $state), 'A MaxStateSize of 0 is no limit.');
+	}
+
+	public function testUnserializeRejectsAnUncompressedStateLargerThanMaxStateSize(): void
+	{
+		$page = $this->newPage();
+		$data = ['large' => str_repeat('state ', 2000)];
+		$state = TPageStateFormatter::serialize($page, $data);
+		$size = strlen(base64_decode($state));
+
+		$page->setMaxStateSize($size);
+		$this->assertEquals($data, TPageStateFormatter::unserialize($page, $state), 'A state as large as MaxStateSize is restored.');
+		$page->setMaxStateSize($size - 1);
+		$this->assertNull(TPageStateFormatter::unserialize($page, $state), 'A larger state is rejected as corrupted.');
+	}
 }

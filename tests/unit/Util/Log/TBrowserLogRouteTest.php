@@ -22,7 +22,7 @@ class TBrowserLogRouteTest extends \PHPUnit\Framework\TestCase
 
 		$route->setAddPrefix(true);
 		$output = $this->renderMessage($route, TLogEntryFactory::entry(['key' => 'value']));
-		$this->assertStringContainsString("array\n(\n    'key' =&gt; 'value'\n)</td>", $output);
+		$this->assertStringContainsString("array\n    (\n        'key' =&gt; 'value'\n    )</td>", $output, 'formatLogMessage() indents the continuation lines.');
 	}
 
 	public function testRenderMessageEncodesTheCategory()

@@ -440,6 +440,16 @@ class TTarFileExtractor
 	public const DEFAULT_EXCEPTION_CLASS = '\Exception';
 
 	/**
+	 * The longest GNU long name or long link target, in bytes, the extractor reads.  A
+	 * longer one throws before its data is read, since the data is held in memory.  It is
+	 * many times any platform's `PATH_MAX`.
+	 *
+	 * @var int
+	 * @since 4.3.3
+	 */
+	public const MAX_LONG_NAME_LENGTH = 65536;
+
+	/**
 	 * The most symbolic links {@see _resolvePhysicalPath()} follows for one path, as
 	 * Linux's `MAXSYMLINKS`; a longer chain is treated as a loop.
 	 *
@@ -2177,9 +2187,12 @@ class TTarFileExtractor
 					$v_header['linksafe'] = $this->_isRelativePathSafe($v_header['tarlink_norm']);
 				}
 
+				// A symlink target is relative to the link's directory; a hard link names
+				// another archive member, relative to the archive root.
 				$v_linkpath = trim($v_header['linkpath'] ?? '');
-				$v_linkTarget = $this->_isAbsolutePath($v_linkpath) ? $v_linkpath : dirname($extractedPath) . DIRECTORY_SEPARATOR . $v_linkpath;
-				if (!$this->_validateLinkTarget($v_linkpath, dirname($extractedPath), $p_destPath)
+				$v_linkBase = $isSymLink ? dirname($extractedPath) : (string) $p_destPath;
+				$v_linkTarget = $this->_isAbsolutePath($v_linkpath) ? $v_linkpath : $v_linkBase . DIRECTORY_SEPARATOR . $v_linkpath;
+				if (!$this->_validateLinkTarget($v_linkpath, $v_linkBase, $p_destPath)
 					|| !$this->_isPhysicallyInside($v_linkTarget, $v_realDest)) {
 					$message = "$linkType target outside extraction directory: $v_linkpath";
 					if ($this->getStrict()) {
@@ -2194,16 +2207,8 @@ class TTarFileExtractor
 				// Symlinks are created with the path stored in the archive (relative or absolute)
 				// so that a relative symlink can be safely moved to the final destination
 				// during atomic merge without pointing into the staging directory.
-				// Hard links require a resolvable absolute path so that link() can locate
-				// the target inode.
-				if ($isSymLink) {
-					$v_resolvedLinkpath = $v_linkpath;
-				} else {
-					$v_resolvedLinkpath = $v_linkpath;
-					if (!str_starts_with($v_resolvedLinkpath, '/') && !str_starts_with($v_resolvedLinkpath, DIRECTORY_SEPARATOR)) {
-						$v_resolvedLinkpath = dirname($extractedPath) . DIRECTORY_SEPARATOR . $v_resolvedLinkpath;
-					}
-				}
+				// Hard links require a resolvable path so that link() can locate the target inode.
+				$v_resolvedLinkpath = $isSymLink ? $v_linkpath : $v_linkTarget;
 
 				// Remove existing link/file at destination before creating new one.
 				if ($v_preexisted && (file_exists($extractedPath) || is_link($extractedPath))) {
@@ -3117,6 +3122,8 @@ class TTarFileExtractor
 	 *
 	 * If `$isTemporary` is true the compressed source file (e.g. a URL download temp)
 	 * is deleted after successful decompression.
+	 * A command that exits with a non-zero code, or writes no output, fails, and its
+	 * partial output is deleted.
 	 *
 	 * This is the shared decompression backend used for LZMA (always) and for gzip /
 	 * bzip2 when the corresponding PHP extension is unavailable.
@@ -3185,10 +3192,13 @@ class TTarFileExtractor
 		$returnVar = -1;
 		exec($cmd, $output, $returnVar);
 
-		if (!file_exists($tempFile)) {
+		// A failed command, or one that wrote nothing, leaves no tar to extract; its
+		// partial output is not read as an archive.
+		if ($returnVar !== 0 || !@filesize($tempFile)) {
+			@unlink($tempFile);
 			return $returnVar !== 0
 				? "Unable to decompress archive via CLI: command failed (exit $returnVar)"
-				: "Unable to decompress archive via CLI: temp file not created '$tempFile'";
+				: "Unable to decompress archive via CLI: no output written to '$tempFile'";
 		}
 
 		if ($isTemporary) {
@@ -3504,10 +3514,14 @@ class TTarFileExtractor
 	 * $v_header and returns it without its trailing NUL bytes.
 	 *
 	 * @param array $v_header Parsed long header.
+	 * @throws \Exception When the declared size exceeds {@see MAX_LONG_NAME_LENGTH}.
 	 * @return string The long name or long link target.
 	 */
 	private function _readLongData(array $v_header): string
 	{
+		if ($v_header['size'] > self::MAX_LONG_NAME_LENGTH) {
+			$this->_error('GNU long name of ' . $v_header['size'] . ' bytes exceeds the limit of ' . self::MAX_LONG_NAME_LENGTH . ' bytes');
+		}
 		$v_data = '';
 		$n = (int) ceil($v_header['size'] / 512);
 		for ($i = 0; $i < $n; $i++) {

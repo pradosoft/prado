@@ -77,6 +77,34 @@ Upgrading from v4.3.2
   - A `TEventTriggeredCallback` `EventName` with an `On` prefix in any letter case, such as `OnClick`, listens to
     `click`; only a lowercase `on` prefix was stripped.
   - `TCachedHttpClient` stores a body of at most `MaxBodySize` bytes, 4 MiB by default; `0` stores any size.
+- The reviewed behavior changes back-ported from 4.4 (#1497):
+  - A specific `TWizard` button style overrides the generic `NavigationButtonStyle` for a property both set.
+  - A `TDataGrid` or `TDataList` selected, edit, or alternating item style's alignment and wrap override the
+    item style's.
+  - A new managed `TPagedList` is on page 0, and `OnPageIndexChanged` receives a
+    `TPagedListPageChangedEventParameter` with the old page; it received null.
+  - A posted page state that decompresses to more than `TPage::MaxStateSize`, 4 MiB by default, is corrupted
+    and fails with HTTP 400. A page with a larger state sets `MaxStateSize` in its page directive or `<pages>`
+    configuration; 0 is no limit.
+  - A jQuery UI callback raises only an event of the control's `getValidEvents()`, so a callback no longer
+    raises `TJuiDroppable.OnCallback`. Handle a droppable event, such as `OnDrop`, or raise a `TCallback`.
+  - A `TTableGateway` or `TActiveRecord` dynamic finder whose name has text that is not a column throws
+    `dbtablegateway_mismatch_column_name`; rename it to the columns it means.
+  - The log routes indent the continuation lines of a multi-line message, such as an exception trace or a
+    `TVarDumper` dump, by four spaces and write the other control characters as `\xNN`. A parser that needs the
+    raw message lines sets `EscapeControlCharacters="false"` on its route.
+  - A `TMemCache` expiration time over 30 days lasts that long. Pass seconds, not a timestamp; a future
+    timestamp still works in 4.3.
+  - `TDbCache` keys its table state by connection; the first request after the upgrade checks the table and
+    flushes expired items once more.
+  - A `Date` `TDataTypeValidator` without a `DateFormat` accepts a date before 1970.
+  - Setting `TTabPanel::ActiveViewIndex` clears `ActiveViewID`; set `ActiveViewID` alone to select by ID.
+  - Under the command line, `THttpRequest::getApplicationUrl()` and `constructUrl()` for a relative or Windows
+    `SCRIPT_NAME` start with `/`.
+  - `update()` of the PHP and XLIFF message sources returns false when no message matches.
+    `MessageSource_XLIFF::catalogues()` lists `.xlf` files.
+  - `TTarFileExtractor` throws for a GNU long name over `MAX_LONG_NAME_LENGTH`, 64 KiB, and for a failed
+    command-line decompression, and resolves a hard link name from the archive root.
 - A ValidationKey or EncryptionKey that `TSecurityManager` generates is 64 hexadecimal characters, 256 bits;
   it was 32 characters. A key already in the application global state is kept, so existing signed and
   encrypted data stays valid. To move an existing application to 256 bit keys, configure new ValidationKey

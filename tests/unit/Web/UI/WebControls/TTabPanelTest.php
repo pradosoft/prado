@@ -97,4 +97,19 @@ class TTabPanelTest extends TestCase
 		$this->render($panel);
 		$this->assertSame(['tp_1' => 0], $this->clientScript($panel)->hiddenFields);
 	}
+
+	/**
+	 * The panel records both the ID and the index of the active view, so an index set
+	 * later from code must clear the ID to take effect, as in TAccordion.
+	 */
+	public function testSetActiveViewIndexClearsActiveViewID()
+	{
+		$panel = $this->createPanel();
+		$panel->setActiveViewID('b');
+		$this->assertSame('b', $panel->getActiveView()->getID(false));
+
+		$panel->setActiveViewIndex(2);
+		$this->assertSame('', $panel->getActiveViewID());
+		$this->assertSame('c', $panel->getActiveView()->getID(false));
+	}
 }

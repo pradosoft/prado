@@ -97,4 +97,24 @@ class MessageSource_PHPTest extends TestCase
 		$this->assertSame([['source' => '10', 'target' => 'ten']], $this->readUnits('messages.php'));
 		$this->assertTrue($source->delete('10'));
 	}
+
+	public function testUpdateOfAMissingMessageIsFalseAndKeepsTheFile()
+	{
+		$path = $this->writeCatalogue('messages.php', [['source' => 'A', 'target' => 'a']]);
+		file_put_contents($path, file_get_contents($path) . "\n// kept");
+		$source = $this->createSource('');
+		$this->assertFalse($source->update('Missing', 'x', ''));
+		$this->assertStringEndsWith("\n// kept", file_get_contents($path), 'The file is not rewritten.');
+		$this->assertTrue($source->update('A', 'b', ''));
+		$this->assertSame([['source' => 'A', 'target' => 'b']], $this->readUnits('messages.php'));
+	}
+
+	public function testSaveClearsTheUntranslatedList()
+	{
+		$source = $this->createSource('');
+		$source->append('Hello');
+		$this->assertTrue($source->save());
+		$this->assertFalse($source->save(), 'Nothing is left to save.');
+		$this->assertSame([['source' => 'Hello', 'target' => '']], $this->readUnits('messages.php'));
+	}
 }

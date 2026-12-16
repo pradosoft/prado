@@ -186,7 +186,7 @@ class MessageSource_XLIFF extends MessageSource
 
 	/**
 	 * Returns a list of catalogue and its culture ID. This takes care
-	 * of directory structures.
+	 * of directory structures. Both `.xml` and `.xlf` files are catalogues.
 	 * E.g. array('messages','en_AU')
 	 * @param null|mixed $dir
 	 * @param null|mixed $variant
@@ -206,8 +206,9 @@ class MessageSource_XLIFF extends MessageSource
 				);
 			}
 
-			if (strlen($file) > strlen($this->dataExt) && str_ends_with($file, $this->dataExt)) {
-				$name = substr($file, 0, -strlen($this->dataExt));
+			$ext = str_ends_with($file, '.xlf') ? '.xlf' : $this->dataExt;
+			if (strlen($file) > strlen($ext) && str_ends_with($file, $ext)) {
+				$name = substr($file, 0, -strlen($ext));
 				$dot = strrpos($name, $this->dataSeparator);
 				$culture = $variant;
 				$cat = $name;
@@ -320,6 +321,7 @@ class MessageSource_XLIFF extends MessageSource
 
 		//save it and clear the cache for this variant
 		$dom->save($filename);
+		$this->untranslated = [];
 		if (!empty($this->cache)) {
 			$this->cache->clean($variant, $this->culture);
 		}
@@ -333,7 +335,8 @@ class MessageSource_XLIFF extends MessageSource
 	 * @param string $target the new translation string.
 	 * @param string $comments comments
 	 * @param string $catalogue the catalogue to save to.
-	 * @return bool true if translation was updated, false otherwise.
+	 * @return bool true if translation was updated, false if no message matches the source
+	 *   string, which leaves the file unchanged.
 	 */
 	public function update($text, $target, $comments, $catalogue = 'messages')
 	{
@@ -358,8 +361,8 @@ class MessageSource_XLIFF extends MessageSource
 		$units = $xpath->query('//trans-unit');
 
 		//for each of the existin units
+		$found = false;
 		foreach ($units as $unit) {
-			$found = false;
 			$targetted = false;
 			$commented = false;
 
@@ -401,6 +404,10 @@ class MessageSource_XLIFF extends MessageSource
 			if ($found) {
 				break;
 			}
+		}
+
+		if (!$found) {
+			return false;
 		}
 
 		$fileNode = $xpath->query('//file')->item(0);

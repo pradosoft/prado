@@ -295,7 +295,10 @@ class MessageSource_PHP extends MessageSource
 			];
 		}
 
-		return $this->internalSaveFile($php, $filename, $variant);
+		if ($saved = $this->internalSaveFile($php, $filename, $variant)) {
+			$this->untranslated = [];
+		}
+		return $saved;
 	}
 
 	/**
@@ -304,7 +307,8 @@ class MessageSource_PHP extends MessageSource
 	 * @param string $target the new translation string.
 	 * @param string $comments comments
 	 * @param string $catalogue the catalogue to save to.
-	 * @return bool true if translation was updated, false otherwise.
+	 * @return bool true if translation was updated, false if no message matches the source
+	 *   string, which leaves the file unchanged.
 	 */
 	public function update($text, $target, $comments, $catalogue = 'messages')
 	{
@@ -331,11 +335,11 @@ class MessageSource_PHP extends MessageSource
 					$php['trans-unit'][$k]['note'] = $comments;
 				}
 
-				break;
+				return $this->internalSaveFile($php, $filename, $variant);
 			}
 		}
 
-		return $this->internalSaveFile($php, $filename, $variant);
+		return false;
 	}
 
 	/**

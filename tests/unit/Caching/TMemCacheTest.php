@@ -106,4 +106,59 @@ class TMemCacheTest extends \PHPUnit\Framework\TestCase
 		$cache2->init(null);
 		self::assertEquals('persistentvalue', $cache2->get('persistentkey'));
 	}
+
+	/**
+	 * Memcached reads an expiration time over 30 days as a Unix timestamp, so a TTL that
+	 * long is passed as the timestamp it ends at.  A value that is already a future
+	 * timestamp is passed as is.
+	 * @dataProvider expireProvider
+	 */
+	public function testExpiryIsInSecondsBeyondThirtyDays(string $method, int $expire, ?int $passed): void
+	{
+		$recorder = new class () {
+			public array $calls = [];
+
+			public function set($key, $value, $expire)
+			{
+				$this->calls[] = ['set', $expire];
+				return true;
+			}
+
+			public function add($key, $value, $expire)
+			{
+				$this->calls[] = ['add', $expire];
+				return true;
+			}
+		};
+		$cache = new TMemCache();
+		$property = new \ReflectionProperty(TMemCache::class, '_cache');
+		$property->setAccessible(true);
+		$property->setValue($cache, $recorder);
+		$call = new \ReflectionMethod($cache, $method . 'Value');
+		$call->setAccessible(true);
+
+		$before = time();
+		$this->assertTrue($call->invoke($cache, 'k', 'v', $expire));
+		[$name, $sent] = $recorder->calls[0];
+		$this->assertSame($method, $name);
+		if ($passed === null) {
+			$this->assertGreaterThanOrEqual($before + $expire, $sent);
+			$this->assertLessThanOrEqual(time() + $expire, $sent);
+		} else {
+			$this->assertSame($passed, $sent);
+		}
+	}
+
+	public static function expireProvider(): array
+	{
+		$days31 = 31 * 86400;
+		$timestamp = time() + 3600;
+		return [
+			'never' => ['set', 0, 0],
+			'thirty days' => ['set', 30 * 86400, 30 * 86400],
+			'31 days, set' => ['set', $days31, null],
+			'one year, add' => ['add', 365 * 86400, null],
+			'a future timestamp' => ['set', $timestamp, $timestamp],
+		];
+	}
 }

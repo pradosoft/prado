@@ -4,6 +4,8 @@ namespace Prado\Test\Unit\Web\UI\JuiControls;
 
 use PHPUnit\Framework\TestCase;
 use Prado\Web\UI\JuiControls\TJuiControlOptions;
+use Prado\Web\UI\JuiControls\TJuiDraggable;
+use Prado\Web\UI\JuiControls\TJuiDroppable;
 use Prado\Web\UI\JuiControls\TJuiSortable;
 
 /**
@@ -57,5 +59,39 @@ class TJuiControlOptionsTest extends TestCase
 		$options->axis = $text;
 
 		$this->assertSame($expected, $options->toArray()['axis']);
+	}
+
+	/**
+	 * The client names the event, so an event the widget does not list, such as a
+	 * control life-cycle event with a handler, is not raised.
+	 */
+	public function testRaiseCallbackEventIgnoresAnEventNotValid(): void
+	{
+		$control = new TJuiDraggable();
+		$received = [];
+		foreach (['OnLoad', 'OnDataBinding', 'OnStop'] as $event) {
+			$control->attachEventHandler($event, function () use (&$received, $event) {
+				$received[] = $event;
+			});
+		}
+		$options = new TJuiControlOptions($control);
+		foreach (['load', 'dataBinding', 'Stop', ['stop'], 5] as $event) {
+			$options->raiseCallbackEvent((object) ['CallbackParameter' => (object) ['event' => $event]]);
+		}
+		$this->assertSame([], $received);
+	}
+
+	/**
+	 * `callback` is not a droppable event, so a callback naming it does not raise OnCallback.
+	 */
+	public function testCallbackEventIsNotADroppableEvent(): void
+	{
+		$control = new TJuiDroppable();
+		$received = [];
+		$control->attachEventHandler('OnCallback', function () use (&$received) {
+			$received[] = 'callback';
+		});
+		$control->raiseCallbackEvent((object) ['CallbackParameter' => (object) ['event' => 'callback']]);
+		$this->assertSame([], $received);
 	}
 }

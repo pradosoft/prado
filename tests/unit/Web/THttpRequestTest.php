@@ -744,4 +744,72 @@ class THttpRequestTest extends \PHPUnit\Framework\TestCase
 			self::$app->setCache($previousCache);
 		}
 	}
+
+	/**
+	 * Initializes a request on the server variables of setUp() changed by $server; a null value unsets the variable.
+	 */
+	private function initScriptRequest(array $server, ?string $urlFormat = null): THttpRequest
+	{
+		foreach ($server as $name => $value) {
+			if ($value === null) {
+				unset($_SERVER[$name]);
+			} else {
+				$_SERVER[$name] = $value;
+			}
+		}
+		$request = new THttpRequest();
+		if ($urlFormat !== null) {
+			$request->setUrlFormat($urlFormat);
+		}
+		$request->init(null);
+		return $request;
+	}
+
+	/**
+	 * @return array<string, array{string, string, string}> the `SCRIPT_NAME`, its URL path, and the HiddenPath path info.
+	 */
+	public static function scriptNameProvider(): array
+	{
+		return [
+			'Windows drive path' => ['D:\\a\\prado\\index.php', '/D:/a/prado/index.php', '/index.php'],
+			'Windows rooted path' => ['\\prado\\index.php', '/prado/index.php', '/index.php'],
+			'Windows UNC path' => ['\\\\server\\share\\index.php', '/server/share/index.php', '/index.php'],
+			'relative path' => ['vendor/bin/phpunit', '/vendor/bin/phpunit', '/phpunit'],
+			'relative path from the current directory' => ['./index.php', '/./index.php', '/index.php'],
+			'posix absolute path' => ['/var/www/prado/index.php', '/var/www/prado/index.php', '/index.php'],
+		];
+	}
+
+	/**
+	 * Without `REQUEST_URI`, as under the command line, the request URI, the request URL and
+	 * the application URL are the `SCRIPT_NAME` file path as a URL path.
+	 * @dataProvider scriptNameProvider
+	 */
+	public function testInitRequestUriFromScriptFilePath(string $scriptName, string $scriptUrl, string $hiddenPath)
+	{
+		$server = ['REQUEST_URI' => null, 'PATH_INFO' => null, 'SCRIPT_NAME' => $scriptName, 'PHP_SELF' => $scriptName, 'HTTP_HOST' => '', 'QUERY_STRING' => ''];
+		$request = $this->initScriptRequest($server);
+		self::assertSame($scriptUrl, $request->getRequestUri());
+		self::assertSame('localhost', $request->getUrl()->getHost());
+		self::assertSame($scriptUrl, $request->getUrl()->getPath());
+		self::assertSame($scriptUrl, $request->getApplicationUrl());
+		self::assertSame('http://localhost' . $scriptUrl, $request->getAbsoluteApplicationUrl());
+		self::assertSame('', $request->getPathInfo());
+
+		$request = $this->initScriptRequest(['QUERY_STRING' => 'page=Home'] + $server);
+		self::assertSame($scriptUrl . '?page=Home', $request->getRequestUri());
+		self::assertSame('page=Home', $request->getUrl()->getQuery());
+	}
+
+	/**
+	 * The path info of the Path and HiddenPath URL formats is measured against the same
+	 * URL path as the request URI.
+	 * @dataProvider scriptNameProvider
+	 */
+	public function testInitPathInfoFromScriptFilePath(string $scriptName, string $scriptUrl, string $hiddenPath)
+	{
+		$server = ['REQUEST_URI' => null, 'PATH_INFO' => null, 'SCRIPT_NAME' => $scriptName, 'PHP_SELF' => $scriptName, 'QUERY_STRING' => ''];
+		self::assertSame('', $this->initScriptRequest($server, THttpRequestUrlFormat::Path)->getPathInfo());
+		self::assertSame($hiddenPath, $this->initScriptRequest($server, THttpRequestUrlFormat::HiddenPath)->getPathInfo());
+	}
 }

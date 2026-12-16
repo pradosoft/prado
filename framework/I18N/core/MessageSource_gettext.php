@@ -255,6 +255,7 @@ class MessageSource_gettext extends MessageSource
 			$po->fromArray($result);
 			$mo = $po->toMO();
 			if ($po->save() && $mo->save($MOFile)) {
+				$this->untranslated = [];
 				if (!empty($this->cache)) {
 					$this->cache->clean($variant, $this->culture);
 				}

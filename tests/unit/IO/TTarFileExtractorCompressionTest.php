@@ -361,4 +361,26 @@ class TTarFileExtractorCompressionTest extends TestCase
 		$this->assertFileDoesNotExist($temp, 'the destructor deletes the retained tar');
 		$this->assertFileExists(__DIR__ . '/data/test_xz.tar.xz');
 	}
+
+	/**
+	 * A command-line decompressor that fails is reported; its partial output is not extracted.
+	 */
+	public function testExtractCorruptLzmaReportsTheFailedDecompression()
+	{
+		if (trim((string) shell_exec('which xzdec')) === '' && trim((string) shell_exec('which xz')) === '') {
+			$this->markTestSkipped('The xz command is not available.');
+		}
+		$data = file_get_contents(__DIR__ . '/data/test_xz.tar.xz');
+		$tarFile = $this->testDir . '/corrupt.tar.xz';
+		file_put_contents($tarFile, substr($data, 0, (int) (strlen($data) / 2)));
+
+		$extractor = new TTarFileExtractor($tarFile);
+		try {
+			$extractor->extract($this->extractDir);
+			$this->fail('A failed decompression is reported.');
+		} catch (\Exception $e) {
+			$this->assertStringContainsString('Unable to decompress archive via CLI', $e->getMessage());
+		}
+		$this->assertSame(['.', '..'], scandir($this->extractDir));
+	}
 }

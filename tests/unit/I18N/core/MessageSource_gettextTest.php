@@ -122,4 +122,13 @@ class MessageSource_gettextTest extends TestCase
 		$this->assertSame(['messages.mo' => ['A' => ['a', 0, '']]], $source->read());
 	}
 
+	public function testSaveClearsTheUntranslatedList()
+	{
+		$this->writeCatalogue('messages.mo', ['A' => 'a']);
+		$source = $this->source('');
+		$source->append('New');
+		$this->assertTrue($source->save());
+		$this->assertSame([], PradoUnit::getProp($source, 'untranslated'));
+		$this->assertFalse($source->save(), 'Nothing is left to save.');
+	}
 }

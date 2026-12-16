@@ -133,4 +133,35 @@ class MessageSource_XLIFFTest extends TestCase
 		$this->assertFalse($source->delete('1e1'));
 		$this->assertSame([['1', '10', 'ten', null]], $this->readUnits('messages.xml'));
 	}
+
+	public function testUpdateOfAMissingMessageIsFalseAndKeepsTheFile()
+	{
+		$path = $this->writeXliff('messages.xml', [[1, 'A', 'a']]);
+		$before = file_get_contents($path);
+		$source = $this->createSource('');
+		$this->assertFalse($source->update('Missing', 'x', ''));
+		$this->assertSame($before, file_get_contents($path), 'The file is not rewritten.');
+		$this->assertTrue($source->update('A', 'b', ''));
+		$this->assertSame([['1', 'A', 'b', null]], $this->readUnits('messages.xml'));
+	}
+
+	public function testSaveClearsTheUntranslatedList()
+	{
+		$source = $this->createSource('');
+		$source->append('Hello');
+		$this->assertTrue($source->save());
+		$this->assertFalse($source->save(), 'Nothing is left to save.');
+		$this->assertCount(1, $this->readUnits('messages.xml'));
+	}
+
+	/**
+	 * The source reads `.xlf` catalogues, so catalogues() lists them as well.
+	 */
+	public function testCataloguesListsXlfFiles()
+	{
+		$this->writeXliff('messages.xml', []);
+		$this->writeXliff('tools.fr.xlf', []);
+		$this->writeXliff('de/app.xlf', []);
+		$this->assertSame([['app', 'de'], ['messages', null], ['tools', 'fr']], $this->createSource('')->catalogues());
+	}
 }

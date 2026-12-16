@@ -30,6 +30,11 @@ namespace Prado\Web\UI;
  * objects out of its state or uses a server-side persister such as
  * {@see \Prado\Web\UI\TSessionPageStatePersister}.
  *
+ * The state is decompressed before its HMAC is checked, so a client controls what is
+ * decompressed.  The page's {@see \Prado\Web\UI\TPage::getMaxStateSize() MaxStateSize}
+ * caps it: decompression stops once the state passes the size, and the state is rejected
+ * as corrupted.  An uncompressed state longer than the size is rejected the same way.
+ *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @since 3.1
  */
@@ -58,7 +63,9 @@ class TPageStateFormatter
 
 	/**
 	 * Restores the state data from the string produced by {@see self::serialize()}.
-	 * A missing or empty state is treated as a corrupted state.
+	 * A missing or empty state is treated as a corrupted state, as is a state that
+	 * fails to decrypt or to decompress, or that is larger than the page's
+	 * {@see \Prado\Web\UI\TPage::getMaxStateSize() MaxStateSize}.
 	 * @param TPage $page
 	 * @param ?string $data serialized data
 	 * @return mixed unserialized state data, null if the data is missing or corrupted
@@ -74,10 +81,12 @@ class TPageStateFormatter
 		}
 		$sm = $page->getApplication()->getSecurityManager();
 		if ($page->getEnableStateEncryption()) {
-			$str = $sm->decrypt($str);
+			if (($str = $sm->decrypt($str)) === false) {
+				return null;
+			}
 		}
-		if ($page->getEnableStateCompression() && extension_loaded('zlib')) {
-			$str = @gzuncompress($str);
+		if (($str = static::decompress($page, $str)) === false) {
+			return null;
 		}
 
 		if (!$page->getEnableStateValidation()) {
@@ -87,6 +96,30 @@ class TPageStateFormatter
 			return null;
 		}
 		return static::getUseIGBinary($page) ? igbinary_unserialize($str) : unserialize($str);
+	}
+
+	/**
+	 * Decompresses the state when the page compresses its state.  A state that is
+	 * corrupt, or larger than the page's {@see \Prado\Web\UI\TPage::getMaxStateSize() MaxStateSize},
+	 * fails to decode and is reported as corrupted.  Decompression stops once the state
+	 * passes the size.
+	 * @param TPage $page the page the state belongs to.
+	 * @param string $str the compressed state.
+	 * @return false|string the decompressed state, or false when it cannot be decoded.
+	 * @since 4.3.3
+	 */
+	protected static function decompress($page, string $str): false|string
+	{
+		$maxSize = $page->getMaxStateSize();
+		if (!$page->getEnableStateCompression() || !extension_loaded('zlib')) {
+			return ($maxSize > 0 && strlen($str) > $maxSize) ? false : $str;
+		}
+		$str = @gzuncompress($str, $maxSize);
+		// gzuncompress() stops near the maximum, not at it.
+		if ($str === false || ($maxSize > 0 && strlen($str) > $maxSize)) {
+			return false;
+		}
+		return $str;
 	}
 
 	/**
