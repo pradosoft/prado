@@ -1206,6 +1206,22 @@ class TXmlElementTest extends \PHPUnit\Framework\TestCase
 		self::assertSame('<tag>0</tag>', $element->toString());
 	}
 
+	public function testXPathRemovesTheInternalIdAttributesWhenTheQueryThrows()
+	{
+		$parent = new TXmlElement('parent');
+		$child = new TXmlElement('child');
+		$parent[] = $child;
+
+		try {
+			$parent->xpath('//[');
+			self::fail('An invalid XPath expression did not throw.');
+		} catch (TPhpErrorException $e) {
+			self::assertStringContainsString('DOMXPath::query()', $e->getMessage());
+		}
+
+		self::assertFalse($parent->getHasAttribute());
+		self::assertFalse($child->getHasAttribute());
+	}
 
 
 }
