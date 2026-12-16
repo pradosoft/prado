@@ -1364,6 +1364,58 @@ class TXmlElementTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($h->getHasAttribute());
 	}
 
+	public function testXPathResolvesAPrefixDeclaredOnADescendant()
+	{
+		$root = new TXmlElement('root');
+		$a = new TXmlElement('a');
+		$a->setAttribute('xmlns:q', 'urn:q');
+		$i = new TXmlElement('q:i');
+		$b = new TXmlElement('b');
+		$j = new TXmlElement('q:j');
+		$j->setAttribute('xmlns:q', 'urn:q');
+		$root[] = $a;
+		$a[] = $i;
+		$root[] = $b;
+		$b[] = $j;
+
+		self::assertSame([$i, $j], $root->xpath('//q:*')->toArray());
+		self::assertSame([$j], $b->xpath('//q:j')->toArray());
+		self::assertSame(['xmlns:q' => 'urn:q'], $a->getAttributes()->toArray());
+		self::assertFalse($root->getHasAttribute());
+	}
+
+	public function testXPathBindsAPrefixToItsFirstDeclaration()
+	{
+		$root = new TXmlElement('root');
+		$root->setAttribute('xmlns:p', 'urn:root');
+		$x = new TXmlElement('p:x');
+		$c = new TXmlElement('c');
+		$c->setAttribute('xmlns:p', 'urn:c');
+		$y = new TXmlElement('p:y');
+		$root[] = $x;
+		$root[] = $c;
+		$c[] = $y;
+
+		self::assertSame([$x], $root->xpath('//p:*')->toArray());
+		self::assertSame([$y], $c->xpath('//p:*')->toArray());
+	}
+
+	public function testXPathDoesNotRegisterTheDefaultNamespaceOrAnUndeclaredPrefix()
+	{
+		$root = new TXmlElement('root');
+		$d = new TXmlElement('d');
+		$d->setAttribute('xmlns', 'urn:d');
+		$e = new TXmlElement('e');
+		$root[] = $d;
+		$d[] = $e;
+
+		self::assertSame([], $root->xpath('//e')->toArray());
+		self::assertSame([$e], $root->xpath('//*[local-name()="e"]')->toArray());
+
+		$this->expectException(TPhpErrorException::class);
+		$root->xpath('//z:e');
+	}
+
 }
 
 
