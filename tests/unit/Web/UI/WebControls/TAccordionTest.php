@@ -4,6 +4,7 @@ namespace Prado\Test\Unit\Web\UI\WebControls;
 
 use PHPUnit\Framework\TestCase;
 use Prado\Collections\TMap;
+use Prado\Exceptions\TInvalidDataTypeException;
 use Prado\IO\TTextWriter;
 use Prado\Test\Unit\PradoUnit;
 use Prado\TEventParameter;
@@ -11,6 +12,7 @@ use Prado\Web\UI\THtmlWriter;
 use Prado\Web\UI\TPage;
 use Prado\Web\UI\WebControls\TAccordion;
 use Prado\Web\UI\WebControls\TAccordionView;
+use Prado\Web\UI\WebControls\TLiteral;
 
 class TAccordionTest extends TestCase
 {
@@ -96,5 +98,15 @@ class TAccordionTest extends TestCase
 		$accordion->onPreRender(new TEventParameter());
 		$this->render($accordion);
 		$this->assertSame(['acc_1' => 0], $this->clientScript($accordion)->hiddenFields);
+	}
+
+	public function testViewCollectionAcceptsOnlyAccordionViews()
+	{
+		$views = $this->createAccordion([])->getViews();
+		$views->add(new TAccordionView());
+		$this->assertCount(1, $views);
+		$this->expectException(TInvalidDataTypeException::class);
+		$this->expectExceptionMessage('TAccordion can only accept TAccordionView as child.');
+		$views->add(new TLiteral());
 	}
 }
