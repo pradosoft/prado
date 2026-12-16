@@ -423,12 +423,14 @@ class TErrorHandler extends \Prado\TModule
 
 		if ($exception instanceof TTemplateException) {
 			$fileName = $exception->getTemplateFile();
-			$lines = empty($fileName) ? explode("\n", $exception->getTemplateSource()) : @file($fileName);
-			$source = $this->getSourceCode($lines, $exception->getLineNumber());
-			if ($fileName === '') {
+			if (empty($fileName)) {
+				$lines = explode("\n", $exception->getTemplateSource());
 				$fileName = '---embedded template---';
+			} else {
+				$lines = @file($fileName);
 			}
 			$errorLine = $exception->getLineNumber();
+			$source = $this->getSourceCode($lines, $errorLine);
 		} else {
 			if (($trace = $this->getExactTrace($exception)) !== null) {
 				$fileName = $trace['file'];

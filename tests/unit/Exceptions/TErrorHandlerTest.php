@@ -16,6 +16,7 @@ use Prado\Exceptions\THttpException;
 use Prado\Exceptions\TInvalidOperationException;
 use Prado\Exceptions\TPhpErrorException;
 use Prado\Exceptions\TPhpFatalErrorException;
+use Prado\Exceptions\TTemplateException;
 use Prado\Prado;
 use Prado\TApplicationMode;
 
@@ -1299,6 +1300,25 @@ class TErrorHandlerTest extends \PHPUnit\Framework\TestCase
 	}
 
 	// ── displayException (web mode) ──────────────────────────────────────────────
+
+	public function testDisplayExceptionEmbeddedTemplateWithNullFileShowsTheTemplateSource(): void
+	{
+		// A template exception whose file is null is an embedded template, as one whose file is ''.
+		$this->handler->fakePhpSapiName = 'apache2handler';
+		$exception = new TTemplateException('template_format_invalid', 'bad tag');
+		$exception->setTemplateFile(null);
+		$exception->setTemplateSource("first\nsecond <b>\nthird");
+		$exception->setLineNumber(2);
+		ob_start();
+		try {
+			$this->handler->pubDisplayException($exception);
+		} finally {
+			$output = ob_get_clean();
+			$this->handler->fakePhpSapiName = null;
+		}
+		$this->assertStringContainsString('---embedded template--- (2)', $output);
+		$this->assertStringContainsString('second &lt;b&gt;', $output);
+	}
 
 	public function testDisplayExceptionWebModeOutputsExceptionTokens(): void
 	{
