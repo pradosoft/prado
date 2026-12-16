@@ -346,4 +346,14 @@ class TBehaviorParameterLoaderTest extends \PHPUnit\Framework\TestCase
 		$module->detachBehavior('priorityBehavior');
 		$module->unlisten();
 	}
+
+	public function testReset_anonymousClassBehavior()
+	{
+		$this->obj->BehaviorClass = TestModuleBehaviorLoader1::class;
+		$this->obj->AttachToClass = TestModuleLoaderBM2::class;
+
+		$this->obj->reset();
+
+		$this->assertNull($this->obj->getAttachToClass());
+	}
 }
