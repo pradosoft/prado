@@ -1213,8 +1213,9 @@ class TAssetManager extends \Prado\TModule
 			if (@file_exists($path)) {
 				return true;
 			}
-			if ($remove) {
-				@unlink($path);
+			if ($remove && !@unlink($path)) {
+				// Windows removes a link to a directory with rmdir(), which leaves the link's target.
+				@rmdir($path);
 			}
 			return false;
 		}
