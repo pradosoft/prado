@@ -2,7 +2,10 @@
 
 namespace Prado\Test\Unit\Web\UI\WebControls;
 
+use Prado\IO\TTextWriter;
 use Prado\Test\Unit\PradoUnit;
+use Prado\Web\UI\THtmlWriter;
+use Prado\Web\UI\TPage;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Web\UI\WebControls\TDatePicker;
 use Prado\Web\UI\WebControls\TDatePickerInputMode;
@@ -72,5 +75,27 @@ class TDatePickerTest extends \PHPUnit\Framework\TestCase
 		} finally {
 			TDatePicker::setIdSeparator(TDatePicker::DEFAULT_ID_SEPARATOR);
 		}
+	}
+
+	// ================================================================
+	// Drop down list rendering
+	// ================================================================
+
+	public function testDropDownListWithUnparsableTextSelectsToday()
+	{
+		$page = new TPage();
+		PradoUnit::setProp($page, '_inFormRender', true);
+		$picker = new TDatePicker();
+		$picker->setID('d');
+		$picker->setDateInputMode(TDatePickerInputMode::DropDownList);
+		$picker->setDateFormat('dd-MM-yyyy');
+		$picker->setEnableClientScript(false);
+		$page->getControls()->add($picker);
+		$picker->setText('not a date');
+		$tw = new TTextWriter();
+		PradoUnit::invoke($picker, 'renderDropDownListCalendar', new THtmlWriter($tw));
+		$output = $tw->flush();
+		$this->assertStringContainsString('<option value="' . (int) date('j') . '" selected="selected">', $output);
+		$this->assertStringContainsString('<option value="' . ((int) date('n') - 1) . '" selected="selected">', $output);
 	}
 }

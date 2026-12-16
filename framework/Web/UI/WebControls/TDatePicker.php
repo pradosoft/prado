@@ -647,7 +647,8 @@ class TDatePicker extends TTextBox
 
 	/**
 	 * Renders the drop down list date picker.
-	 * @param mixed $writer
+	 * The lists select the date of {@see getText Text}, or today when Text does not parse.
+	 * @param \Prado\Web\UI\THtmlWriter $writer the writer used for the rendering purpose
 	 */
 	protected function renderDropDownListCalendar($writer)
 	{
@@ -665,7 +666,9 @@ class TDatePicker extends TTextBox
 		$writer->renderBeginTag('span');
 
 		$date = new \DateTime();
-		$date->setTimeStamp($this->getTimeStampFromText());
+		if (($timestamp = $this->getTimeStampFromText()) !== null) {
+			$date->setTimestamp($timestamp);
+		}
 		$this->renderCalendarSelections($writer, $date);
 
 		//render a hidden input field
