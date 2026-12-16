@@ -281,6 +281,24 @@ class TRequiredFieldValidatorTest extends TestCase
 		$this->assertTrue($this->invokeEvaluateIsValid($validator));
 	}
 
+	public function testValidateListControlComparesTheInitialValueExactly()
+	{
+		$page = new \Prado\Web\UI\TPage();
+		$dropdown = new TDropDownList();
+		$dropdown->setID('dropdown1');
+		$dropdown->getItems()->add(new TListItem('One', '1'));
+		$dropdown->getItems()->add(new TListItem('Zero one', '01'));
+		$page->getControls()->add($dropdown);
+
+		$validator = $this->createValidator($page, $dropdown);
+		$validator->setInitialValue('1');
+
+		$dropdown->setSelectedIndex(1);
+		$this->assertTrue($this->invokeEvaluateIsValid($validator));
+		$dropdown->setSelectedIndex(0);
+		$this->assertFalse($this->invokeEvaluateIsValid($validator));
+	}
+
 	// ================================================================================
 	// Enabled State Tests
 	// =============================================================================
