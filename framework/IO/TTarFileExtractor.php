@@ -2913,7 +2913,7 @@ class TTarFileExtractor
 					$this->_error("Unable to open in write mode '{$v_temppath}'");
 					return false;
 				}
-				while ($v_data = @fread($v_file_from, 1024)) {
+				while (($v_data = @fread($v_file_from, 1024)) !== false && $v_data !== '') {
 					@fwrite($v_file_to, $v_data);
 				}
 				@fclose($v_file_from);
