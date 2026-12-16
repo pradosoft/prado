@@ -110,11 +110,15 @@ class TDirectoryCacheDependency extends TCacheDependency
 
 	/**
 	 * Performs the actual dependency checking.
-	 * This method returns true if the directory is changed.
+	 * This method returns true if the directory is changed or no longer exists.
 	 * @return bool whether the dependency is changed or not.
 	 */
 	public function getHasChanged()
 	{
+		clearstatcache(true, $this->_directory);
+		if (!is_dir($this->_directory)) {
+			return true;
+		}
 		return $this->generateTimestamps($this->_directory) != $this->_timestamps;
 	}
 
@@ -154,7 +158,7 @@ class TDirectoryCacheDependency extends TCacheDependency
 	 */
 	protected function generateTimestamps($directory, $level = 0)
 	{
-		if (($dir = opendir($directory)) === false) {
+		if (($dir = @opendir($directory)) === false) {
 			throw new TIOException('directorycachedependency_directory_invalid', $directory);
 		}
 		$timestamps = [];

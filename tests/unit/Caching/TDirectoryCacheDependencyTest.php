@@ -4,15 +4,20 @@ namespace Prado\Test\Unit\Caching;
 
 use Prado\Caching\TDirectoryCacheDependency;
 use Prado\Exceptions\TInvalidDataValueException;
+use Prado\Exceptions\TIOException;
+use Prado\Test\Unit\Harness\Traits\TTempDirectoryTrait;
 
 class TDirectoryCacheDependencyTest extends \PHPUnit\Framework\TestCase
 {
+	use TTempDirectoryTrait;
+
 	protected function setUp(): void
 	{
 	}
 
 	protected function tearDown(): void
 	{
+		$this->removeTempDirectories();
 	}
 
 	public function testDirectoryName()
@@ -76,4 +81,33 @@ class TDirectoryCacheDependencyTest extends \PHPUnit\Framework\TestCase
 
 		@unlink($tempFile);
 	}
+
+	public function testGetHasChangedTrueWhenDirectoryRemoved()
+	{
+		$dir = $this->makeTempDirectory('prado_dirdep_');
+		$dependency = new TDirectoryCacheDependency($dir);
+		$this->assertFalse($dependency->getHasChanged());
+
+		rmdir($dir);
+
+		$this->assertTrue($dependency->getHasChanged());
+	}
+
+	public function testGetHasChangedThrowsWhenDirectoryCannotBeOpened()
+	{
+		if (!function_exists('posix_getuid') || posix_getuid() === 0) {
+			$this->markTestSkipped('Test requires a non-root POSIX environment.');
+		}
+		$dir = $this->makeTempDirectory('prado_dirdep_');
+		$dependency = new TDirectoryCacheDependency($dir);
+
+		chmod($dir, 0o000);
+		try {
+			$this->expectException(TIOException::class);
+			$dependency->getHasChanged();
+		} finally {
+			chmod($dir, 0o777);
+		}
+	}
+
 }
