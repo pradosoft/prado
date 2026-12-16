@@ -34,6 +34,42 @@ class TApplicationTestAccessor extends TApplication
 }
 
 /**
+ * Module that implements IModule without extending TComponent, with one property.
+ */
+class TApplicationTestBareModule implements \Prado\IModule
+{
+	/** @var list<mixed> the configuration passed to each init() call. */
+	public array $inits = [];
+	private string $_id = '';
+	private int $_size = 0;
+
+	public function init($config)
+	{
+		$this->inits[] = $config;
+	}
+
+	public function getID()
+	{
+		return $this->_id;
+	}
+
+	public function setID($id)
+	{
+		$this->_id = (string) $id;
+	}
+
+	public function getSize(): int
+	{
+		return $this->_size;
+	}
+
+	public function setSize(int $value): void
+	{
+		$this->_size = $value;
+	}
+}
+
+/**
  * Subclass that overrides DEFAULT_APPLICATION_MODE.
  * Used to verify that TApplication's constructor honours late-static-binding on the constant.
  */
@@ -2133,6 +2169,42 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		$this->assertArrayHasKey('deferred', $acc->getModules());
 		$this->assertNull($acc->getModules()['deferred']);
 		$this->assertTrue($acc->pubHasLazyModule('deferred'));
+	}
+
+	public function testInternalLoadModule_bareIModule_loadsEagerAndLazy(): void
+	{
+		// A module that implements IModule without extending TComponent has its
+		// properties set through its setters and skips dyPreInit.
+		$acc = $this->newLazyAccessor();
+		$acc->pubSetLazyModule('bare', [TApplicationTestBareModule::class, ['id' => 'bare', 'Size' => '3'], 'cfg']);
+		$acc->pubSetLazyModule('lazybare', [TApplicationTestBareModule::class, ['id' => 'lazybare', 'size' => '4', 'lazy' => 'true'], 'lazycfg']);
+
+		[$bare, $config] = $acc->pubInternalLoadModule('bare');
+		$this->assertInstanceOf(TApplicationTestBareModule::class, $bare);
+		$this->assertSame('cfg', $config);
+		$this->assertSame('bare', $bare->getID());
+		$this->assertSame(3, $bare->getSize());
+
+		$this->assertNull($acc->pubInternalLoadModule('lazybare'));
+		[$lazy, $config] = $acc->pubInternalLoadModule('lazybare', true);
+		$this->assertInstanceOf(TApplicationTestBareModule::class, $lazy);
+		$this->assertSame('lazycfg', $config);
+		$this->assertSame('lazybare', $lazy->getID());
+		$this->assertSame(4, $lazy->getSize());
+	}
+
+	public function testInternalLoadModule_bareIModule_undefinedPropertyThrows(): void
+	{
+		// A property without a setter throws, as an undefined property of a TComponent module does.
+		$acc = $this->newLazyAccessor();
+		$acc->pubSetLazyModule('bare', [TApplicationTestBareModule::class, ['Color' => 'red'], null]);
+		try {
+			$acc->pubInternalLoadModule('bare');
+			$this->fail('Expected TInvalidOperationException');
+		} catch (\Prado\Exceptions\TInvalidOperationException $e) {
+			$this->assertSame('component_property_undefined', $e->getErrorCode());
+			$this->assertStringContainsString(TApplicationTestBareModule::class . '.Color', $e->getMessage());
+		}
 	}
 
 	public function testHasLazyModule_falseWhenNotRegistered(): void

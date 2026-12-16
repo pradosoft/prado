@@ -13,7 +13,7 @@ namespace Prado;
 use Prado\Caching\ICache;
 use Prado\Collections\TCollectionItemChangeParameter;
 use Prado\Collections\TMap;
-use Prado\Exceptions\{TConfigurationException, TException, TExitException, THttpException};
+use Prado\Exceptions\{TConfigurationException, TException, TExitException, THttpException, TInvalidOperationException};
 use Prado\Exceptions\TErrorHandler;
 use Prado\I18N\TGlobalization;
 use Prado\Security\IUser;
@@ -1923,8 +1923,9 @@ class TApplication extends TComponent implements ISingleton
 	 * If the module's `lazy` property is true, as read by {@see TPropertyValue::ensureBoolean()},
 	 * and `$force` is `false`, the module is registered as a null placeholder in `$_modules`
 	 * and this method returns `null`.
-	 * Otherwise the module is instantiated, its properties are applied, and it is stored
-	 * in `$_modules`. The lazy-module slot is nullified to prevent ID reuse.
+	 * Otherwise the module is instantiated, its properties are applied by
+	 * {@see applyModuleProperties()}, and it is stored in `$_modules`. The lazy-module
+	 * slot is nullified to prevent ID reuse.
 	 * The caller is responsible for calling `init()` on the returned module.
 	 *
 	 * @param string $id module ID registered with {@see setLazyModule()}.
@@ -1947,18 +1948,42 @@ class TApplication extends TComponent implements ISingleton
 
 		Prado::trace("Loading module $id ({$moduleClass})", TApplication::class);
 		$module = Prado::createComponent($moduleClass);
-		foreach ($initProperties as $name => $value) {
-			if ($name === 'lazy') {
-				continue;
-			}
-			$module->setSubProperty($name, $value);
-		}
+		$moduleProperties = $initProperties;
+		unset($moduleProperties['lazy']);
+		$this->applyModuleProperties($module, $moduleProperties);
 		$this->setModule($id, $module);
 		// keep the key to avoid reuse of the old module id
 		$this->setLazyModule($id, null);
-		$module->dyPreInit($configElement);
+		if ($module instanceof TComponent) {
+			$module->dyPreInit($configElement);
+		}
 
 		return [$module, $configElement];
+	}
+
+	/**
+	 * Sets the configured properties of a module.  A {@see TComponent} module receives
+	 * each through {@see TComponent::setSubProperty()}.  A module that does not extend
+	 * TComponent has each property set through its `set` method.
+	 * @param object $module the module.
+	 * @param array<string, mixed> $properties the property values, by property name.
+	 * @throws TInvalidOperationException `component_property_undefined` when a module that
+	 *   does not extend TComponent has no public setter for a property.
+	 * @since 4.3.3
+	 */
+	protected function applyModuleProperties(object $module, array $properties): void
+	{
+		foreach ($properties as $name => $value) {
+			if ($module instanceof TComponent) {
+				$module->setSubProperty($name, $value);
+				continue;
+			}
+			$setter = 'set' . $name;
+			if (!is_callable([$module, $setter])) {
+				throw new TInvalidOperationException('component_property_undefined', $module::class, $name);
+			}
+			$module->$setter($value);
+		}
 	}
 
 	/**
