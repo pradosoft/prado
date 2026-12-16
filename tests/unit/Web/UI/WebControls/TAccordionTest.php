@@ -58,4 +58,43 @@ class TAccordionTest extends TestCase
 		$accordion->setCssUrl('default');
 		$this->assertSame('default', $accordion->getCssUrl());
 	}
+
+	public function testLoadPostDataIgnoresAMissingOrOutOfRangeIndex()
+	{
+		$accordion = $this->createAccordion();
+		$key = $accordion->getClientID() . '_1';
+		$this->assertFalse($accordion->loadPostData($key, new TMap()));
+		$this->assertFalse($accordion->loadPostData($key, new TMap([$key => '3'])));
+		$this->assertFalse($accordion->loadPostData($key, new TMap([$key => '-1'])));
+		$this->assertFalse($accordion->loadPostData($key, new TMap([$key => 'x'])));
+		$this->assertSame(0, $accordion->getActiveViewIndex());
+		$this->assertFalse($accordion->getDataChanged());
+		$this->assertTrue($accordion->loadPostData($key, new TMap([$key => '2'])));
+		$this->assertSame(2, $accordion->getActiveViewIndex());
+	}
+
+	public function testActiveViewWithoutViewsIsNull()
+	{
+		$accordion = $this->createAccordion([]);
+		$this->assertNull($accordion->getActiveView());
+	}
+
+	public function testRenderWithoutViews()
+	{
+		$accordion = $this->createAccordion([]);
+		$accordion->setCssUrl('/my.css');
+		$accordion->onPreRender(new TEventParameter());
+		$this->render($accordion);
+		$this->assertSame(['acc_1' => 0], $this->clientScript($accordion)->hiddenFields);
+	}
+
+	public function testRenderWithoutAnActiveView()
+	{
+		$accordion = $this->createAccordion();
+		$accordion->setCssUrl('/my.css');
+		$accordion->setActiveViewIndex(-1);
+		$accordion->onPreRender(new TEventParameter());
+		$this->render($accordion);
+		$this->assertSame(['acc_1' => 0], $this->clientScript($accordion)->hiddenFields);
+	}
 }

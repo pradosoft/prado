@@ -58,4 +58,43 @@ class TTabPanelTest extends TestCase
 		$panel->setCssUrl('default');
 		$this->assertSame('default', $panel->getCssUrl());
 	}
+
+	public function testLoadPostDataIgnoresAMissingOrOutOfRangeIndex()
+	{
+		$panel = $this->createPanel();
+		$key = $panel->getClientID() . '_1';
+		$this->assertFalse($panel->loadPostData($key, new TMap()));
+		$this->assertFalse($panel->loadPostData($key, new TMap([$key => '3'])));
+		$this->assertFalse($panel->loadPostData($key, new TMap([$key => '-1'])));
+		$this->assertFalse($panel->loadPostData($key, new TMap([$key => 'x'])));
+		$this->assertSame(0, $panel->getActiveViewIndex());
+		$this->assertFalse($panel->getDataChanged());
+		$this->assertTrue($panel->loadPostData($key, new TMap([$key => '2'])));
+		$this->assertSame(2, $panel->getActiveViewIndex());
+	}
+
+	public function testActiveViewWithoutViewsIsNull()
+	{
+		$panel = $this->createPanel([]);
+		$this->assertNull($panel->getActiveView());
+	}
+
+	public function testRenderWithoutViews()
+	{
+		$panel = $this->createPanel([]);
+		$panel->setCssUrl('/my.css');
+		$panel->onPreRender(new TEventParameter());
+		$this->render($panel);
+		$this->assertSame(['tp_1' => 0], $this->clientScript($panel)->hiddenFields);
+	}
+
+	public function testRenderWithoutAnActiveView()
+	{
+		$panel = $this->createPanel();
+		$panel->setCssUrl('/my.css');
+		$panel->setActiveViewIndex(-1);
+		$panel->onPreRender(new TEventParameter());
+		$this->render($panel);
+		$this->assertSame(['tp_1' => 0], $this->clientScript($panel)->hiddenFields);
+	}
 }
