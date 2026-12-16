@@ -320,6 +320,7 @@ class MessageSource_XLIFF extends MessageSource
 
 		//save it and clear the cache for this variant
 		$dom->save($filename);
+		$this->untranslated = [];
 		if (!empty($this->cache)) {
 			$this->cache->clean($variant, $this->culture);
 		}
@@ -333,7 +334,8 @@ class MessageSource_XLIFF extends MessageSource
 	 * @param string $target the new translation string.
 	 * @param string $comments comments
 	 * @param string $catalogue the catalogue to save to.
-	 * @return bool true if translation was updated, false otherwise.
+	 * @return bool true if translation was updated, false if no message matches the source
+	 *   string, which leaves the file unchanged.
 	 */
 	public function update($text, $target, $comments, $catalogue = 'messages')
 	{
@@ -358,8 +360,8 @@ class MessageSource_XLIFF extends MessageSource
 		$units = $xpath->query('//trans-unit');
 
 		//for each of the existin units
+		$found = false;
 		foreach ($units as $unit) {
-			$found = false;
 			$targetted = false;
 			$commented = false;
 
@@ -401,6 +403,10 @@ class MessageSource_XLIFF extends MessageSource
 			if ($found) {
 				break;
 			}
+		}
+
+		if (!$found) {
+			return false;
 		}
 
 		$fileNode = $xpath->query('//file')->item(0);
