@@ -7,6 +7,7 @@ use Prado\Xml\TXmlElement;
 
 use Prado\Exceptions\TInvalidDataTypeException;
 use Prado\Exceptions\TInvalidDataValueException;
+use Prado\Exceptions\TPhpErrorException;
 
 class TXmlElementTest extends \PHPUnit\Framework\TestCase
 {
@@ -1191,5 +1192,32 @@ class TXmlElementTest extends \PHPUnit\Framework\TestCase
 
 		self::assertNull($orphan->getPreviousElementSibling());
 		self::assertNull($orphan->getNextElementSibling());
+	}
+
+	public function testOffsetExistsNullForAZeroValue()
+	{
+		$element = new TXmlElement('tag');
+		self::assertFalse(isset($element[null]));
+		$element->setValue('');
+		self::assertFalse(isset($element[null]));
+		$element->setValue('0');
+		self::assertTrue(isset($element[null]));
+		self::assertSame('0', $element[null]);
+		self::assertSame('<tag>0</tag>', $element->toString());
+	}
+
+
+
+}
+
+
+/**
+ * Reports a fixed tag name through getTagName().
+ */
+class TXmlElementTestAliasElement extends TXmlElement
+{
+	public function getTagName()
+	{
+		return 'alias';
 	}
 }
