@@ -18,6 +18,9 @@ namespace Prado\Caching;
  * The dependency is reported as unchanged if and only if the file's
  * last modification time remains unchanged.
  *
+ * Each read of the modification time clears PHP's stat cache for the file, so a
+ * long-lived process sees a change made by another process.
+ *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @since 3.1.0
  */
@@ -50,7 +53,20 @@ class TFileCacheDependency extends TCacheDependency
 	public function setFileName($value)
 	{
 		$this->_fileName = $value;
-		$this->_timestamp = @filemtime($value);
+		$this->_timestamp = $this->readFileTime($value);
+	}
+
+	/**
+	 * Reads a file's modification time from the file system. PHP's stat cache is cleared
+	 * for the file first, so the read reflects a change made by another process.
+	 * @param string $fileName path of the file.
+	 * @return false|int the modification time, or `false` when the file cannot be read.
+	 * @since 4.3.3
+	 */
+	protected function readFileTime(string $fileName): false|int
+	{
+		clearstatcache(true, $fileName);
+		return @filemtime($fileName);
 	}
 
 	/**
@@ -68,6 +84,6 @@ class TFileCacheDependency extends TCacheDependency
 	 */
 	public function getHasChanged()
 	{
-		return @filemtime($this->_fileName) !== $this->_timestamp;
+		return $this->readFileTime($this->_fileName) !== $this->_timestamp;
 	}
 }
