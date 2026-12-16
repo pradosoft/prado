@@ -3122,6 +3122,8 @@ class TTarFileExtractor
 	 *
 	 * If `$isTemporary` is true the compressed source file (e.g. a URL download temp)
 	 * is deleted after successful decompression.
+	 * A command that exits with a non-zero code, or writes no output, fails, and its
+	 * partial output is deleted.
 	 *
 	 * This is the shared decompression backend used for LZMA (always) and for gzip /
 	 * bzip2 when the corresponding PHP extension is unavailable.
@@ -3190,10 +3192,13 @@ class TTarFileExtractor
 		$returnVar = -1;
 		exec($cmd, $output, $returnVar);
 
-		if (!file_exists($tempFile)) {
+		// A failed command, or one that wrote nothing, leaves no tar to extract; its
+		// partial output is not read as an archive.
+		if ($returnVar !== 0 || !@filesize($tempFile)) {
+			@unlink($tempFile);
 			return $returnVar !== 0
 				? "Unable to decompress archive via CLI: command failed (exit $returnVar)"
-				: "Unable to decompress archive via CLI: temp file not created '$tempFile'";
+				: "Unable to decompress archive via CLI: no output written to '$tempFile'";
 		}
 
 		if ($isTemporary) {
