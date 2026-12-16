@@ -1223,6 +1223,16 @@ class TXmlElementTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($child->getHasAttribute());
 	}
 
+	public function testGetElementsByTagNameReadsTheTagNameGetterInEverySearchMode()
+	{
+		$parent = new TXmlElement('parent');
+		$parent[] = new TXmlElementTestAliasElement('real');
+
+		foreach ([TXmlElement::SEARCH_ELEMENT, TXmlElement::SEARCH_DEPTH_FIRST, TXmlElement::SEARCH_BREADTH_FIRST] as $mode) {
+			self::assertSame(1, $parent->getElementsByTagName('alias', $mode)->getCount(), "Search mode $mode");
+			self::assertSame(0, $parent->getElementsByTagName('real', $mode)->getCount(), "Search mode $mode");
+		}
+	}
 
 }
 
