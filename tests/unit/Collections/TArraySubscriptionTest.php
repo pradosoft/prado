@@ -291,6 +291,19 @@ class TArraySubscriptionTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($this->subscription->getIsAssociative());
 		$this->subscription->setIsAssociative(null);
 		self::assertNull($this->subscription->getIsAssociative());
+
+		// Changing IsAssociative while subscribed names the IsAssociative property.
+		$array = [];
+		$this->subscription = new $this->_baseClass($array, 'key', 5);
+		self::assertTrue($this->subscription->getIsSubscribed());
+		try {
+			$this->subscription->setIsAssociative(false);
+			self::fail('setIsAssociative did not throw while subscribed.');
+		} catch (TInvalidOperationException $e) {
+			self::assertEquals('arraysubscription_no_change', $e->getErrorCode());
+			self::assertStringContainsString('TArraySubscription.IsAssociative ', $e->getMessage());
+		}
+		self::assertTrue($this->subscription->getIsAssociative());
 	}
 	
 	public function testSubscribe()

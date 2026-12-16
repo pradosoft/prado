@@ -337,7 +337,7 @@ class TArraySubscription
 	public function setIsAssociative(null|bool|int $value = null): static
 	{
 		if ($this->_isSubscribed) {
-			throw new TInvalidOperationException('arraysubscription_no_change', 'Key');
+			throw new TInvalidOperationException('arraysubscription_no_change', 'IsAssociative');
 		}
 
 		$this->_isAssoc = $value;
