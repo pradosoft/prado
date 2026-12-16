@@ -190,11 +190,9 @@ class TActivePageAdapter extends TControlAdapter
 		}
 
 		//sends page state in header
-		if (($handler = $this->getCallbackEventTarget()) !== null) {
-			if ($handler->getActiveControl()->getClientSide()->getEnablePageStateUpdate()) {
-				$pagestate = $this->getPage()->getClientState();
-				$this->appendContentPart($response, self::CALLBACK_PAGESTATE_HEADER, $pagestate);
-			}
+		if ($this->getSendsPageState()) {
+			$pagestate = $this->getPage()->getClientState();
+			$this->appendContentPart($response, self::CALLBACK_PAGESTATE_HEADER, $pagestate);
 		}
 
 		//safari must receive at least 1 byte of data.
@@ -238,6 +236,24 @@ class TActivePageAdapter extends TControlAdapter
 		if (count($fields) > 0) {
 			$this->appendContentPart($response, self::CALLBACK_HIDDENFIELDLIST_HEADER, TJavaScript::jsonEncode($fields));
 		}
+	}
+
+	/**
+	 * Returns whether the callback response sends the page state. A callback control
+	 * target sends it when its {@see TCallbackClientSide::getEnablePageStateUpdate
+	 * EnablePageStateUpdate} is true; any other target always sends it.
+	 * @return bool whether the response sends the page state, false without a target
+	 * @since 4.3.3
+	 */
+	protected function getSendsPageState(): bool
+	{
+		if (($handler = $this->getCallbackEventTarget()) === null) {
+			return false;
+		}
+		if ($handler instanceof IActiveControl && ($active = $handler->getActiveControl()) instanceof TBaseActiveCallbackControl) {
+			return $active->getClientSide()->getEnablePageStateUpdate();
+		}
+		return true;
 	}
 
 	/**
