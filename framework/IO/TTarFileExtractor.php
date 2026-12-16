@@ -3420,7 +3420,8 @@ class TTarFileExtractor
 		}
 
 		$tarpath = trim($v_data['tarpath']);
-		$tarpath_norm = $this->_normalizePath($tarpath);
+		// A path that climbs above the root keeps its raw form, which is unsafe.
+		$tarpath_norm = $this->_normalizePath($tarpath) ?? $tarpath;
 		$filepath = $this->_toSystemSpecificPath($tarpath);
 		$filepath_norm = $this->_toSystemSpecificPath($tarpath_norm);
 
@@ -3430,14 +3431,14 @@ class TTarFileExtractor
 		}
 
 		$tarlink = trim($v_data['tarlink']);
-		$tarlink_norm = $this->_normalizePath($tarlink);
+		$tarlink_norm = $this->_normalizePath($tarlink) ?? $tarlink;
 		$linkpath = $this->_toSystemSpecificPath($tarlink);
 		$linkpath_norm = $this->_toSystemSpecificPath($tarlink_norm);
 
 		$v_header['typeflag'] = $typeFlag;
 		$v_header['tarpath'] = $tarpath;  // Raw POSIX path as stored in the tar header.
 		$v_header['tarpath_norm'] = strlen($tarpath) ? $tarpath_norm : '';
-		$v_header['filesafe'] = $this->_isRelativePathSafe((string) ($tarpath_norm ?? ''));
+		$v_header['filesafe'] = $this->_isRelativePathSafe($tarpath_norm);
 		$v_header['filepath'] = $filepath;  // OS-native path for filesystem ops.
 		$v_header['filepath_norm'] = strlen($filepath) ? $filepath_norm : '';
 		$v_header['filename'] = basename($filepath_norm);  // Entry basename.
@@ -3462,7 +3463,7 @@ class TTarFileExtractor
 				break;
 			case self::TYPE_SYMLINK:
 			case self::TYPE_HARDLINK:
-				$v_header['linksafe'] = $this->_isRelativePathSafe((string) ($tarlink_norm ?? ''));
+				$v_header['linksafe'] = $this->_isRelativePathSafe($tarlink_norm);
 				$v_header['linkpath'] = $linkpath;  // OS-native link target for filesystem ops.
 				$v_header['linkpath_norm'] = strlen($linkpath) ? $linkpath_norm : '';
 				;
