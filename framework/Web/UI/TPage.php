@@ -47,6 +47,11 @@ class TPage extends TTemplateControl
 	public const FIELD_PAGESTATE = 'PRADO_PAGESTATE';
 	public const FIELD_CALLBACK_TARGET = 'PRADO_CALLBACK_TARGET';
 	public const FIELD_CALLBACK_PARAMETER = 'PRADO_CALLBACK_PARAMETER';
+	/**
+	 * The largest page state, in bytes, restored when {@see setMaxStateSize MaxStateSize} is not set: 4 MiB.
+	 * @since 4.3.3
+	 */
+	public const DEFAULT_MAX_STATE_SIZE = 4194304;
 
 	/**
 	 * @var array system post fields
@@ -153,6 +158,11 @@ class TPage extends TTemplateControl
 	 * @since 4.1
 	 */
 	private $_enableStateIGBinary = true;
+	/**
+	 * @var int the largest page state, in bytes, that is restored; 0 for no limit
+	 * @since 4.3.3
+	 */
+	private int $_maxStateSize = self::DEFAULT_MAX_STATE_SIZE;
 	/**
 	 * @var string page state persister class name
 	 */
@@ -1198,6 +1208,30 @@ class TPage extends TTemplateControl
 	public function setEnableStateCompression($value)
 	{
 		$this->_enableStateCompression = TPropertyValue::ensureBoolean($value);
+	}
+
+	/**
+	 * Returns the largest page state that is restored.
+	 * @return int the largest page state, in bytes, that is restored; 0 for no limit.
+	 *   Defaults to {@see DEFAULT_MAX_STATE_SIZE}, 4 MiB.
+	 * @since 4.3.3
+	 */
+	public function getMaxStateSize(): int
+	{
+		return $this->_maxStateSize;
+	}
+
+	/**
+	 * Sets the largest page state that is restored, measured after decryption and
+	 * decompression and before the HMAC check.  Decompression stops once the state passes
+	 * it, and the state is rejected as corrupted.  A page whose state is larger fails on
+	 * its next postback, so a page with a large state raises the limit.
+	 * @param int|string $value the largest page state in bytes; 0 or less for no limit.
+	 * @since 4.3.3
+	 */
+	public function setMaxStateSize($value): void
+	{
+		$this->_maxStateSize = max(0, TPropertyValue::ensureInteger($value));
 	}
 
 	/**
