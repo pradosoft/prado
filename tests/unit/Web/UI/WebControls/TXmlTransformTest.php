@@ -88,6 +88,30 @@ class TXmlTransformTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals(str_replace('\\', '/', $expected), str_replace('\\', '/', (string) $transform->getTransformPath()));
 	}
 
+	public function testInvalidTransformPathNamesTheGivenPath()
+	{
+		$transform = new TXmlTransform();
+		try {
+			$transform->setTransformPath('Nowhere.missing');
+			$this->fail('Expected TInvalidDataValueException');
+		} catch (\Prado\Exceptions\TInvalidDataValueException $e) {
+			$this->assertSame('xmltransform_transformpath_invalid', $e->getErrorCode());
+			$this->assertStringContainsString('Nowhere.missing', $e->getMessage());
+		}
+	}
+
+	public function testInvalidDocumentPathNamesTheGivenPath()
+	{
+		$transform = new TXmlTransform();
+		try {
+			$transform->setDocumentPath('Nowhere.missing');
+			$this->fail('Expected TInvalidDataValueException');
+		} catch (\Prado\Exceptions\TInvalidDataValueException $e) {
+			$this->assertSame('xmltransform_documentpath_invalid', $e->getErrorCode());
+			$this->assertStringContainsString('Nowhere.missing', $e->getMessage());
+		}
+	}
+
 	public function testAddParameter()
 	{
 		$transform = new TXmlTransform();
