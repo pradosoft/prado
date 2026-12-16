@@ -146,10 +146,10 @@ class THead extends \Prado\Web\UI\TControl
 		$title = $this->getTitle();
 		$writer->write("<head>\n<title>" . THttpUtility::htmlEncode($title) . "</title>\n");
 		if (($baseUrl = $this->getBaseUrl()) !== '') {
-			$writer->write('<base href="' . $baseUrl . "\" />\n");
+			$writer->write('<base href="' . THttpUtility::htmlEncode($baseUrl) . "\" />\n");
 		}
 		if (($icon = $this->getShortcutIcon()) !== '') {
-			$writer->write('<link rel="shortcut icon" href="' . $icon . "\" />\n");
+			$writer->write('<link rel="shortcut icon" href="' . THttpUtility::htmlEncode($icon) . "\" />\n");
 		}
 
 		if (($metaTags = $this->getMetaTags()) !== null) {
