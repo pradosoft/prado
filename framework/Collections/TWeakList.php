@@ -107,15 +107,35 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	/**
 	 * This is a custom function for adding objects to the weak map.  Specifically,
 	 * if the object being added is a TEventHandler, we use the {@see \Prado\TEventHandler::getHandlerObject}
-	 * object instead of the TEventHandler itself.
+	 * object instead of the TEventHandler itself.  A TEventHandler without a handler
+	 * object is counted and not tracked; one whose handler object is already collected
+	 * marks the WeakMap changed so the next scrub removes it.  Traversable ArrayAccess
+	 * containers are stored as weakened copies, like arrays, and are not tracked.
+	 * An explicit WeakReference tracks its referent, whichever type it is.  A referent
+	 * already collected marks the WeakMap changed.
 	 * @param object $object The object to add to the managed weak map.
 	 * @since 4.3.0
 	 */
 	protected function weakCustomAdd(object $object)
 	{
-		if ($object instanceof TEventHandler) {
-			$object = $object->getHandlerObject();
+		if ($object instanceof WeakReference) {
+			$object = $object->get();
+			if ($object === null) {
+				$this->weakMarkChanged();
+				return 0;
+			}
+		} elseif ($object instanceof TEventHandler) {
 			$this->_eventHandlerCount++;
+			$handlerObject = $object->getHandlerObject();
+			if ($handlerObject === null) {
+				if (!$object->hasHandler()) {
+					$this->weakMarkChanged();
+				}
+				return 0;
+			}
+			$object = $handlerObject;
+		} elseif ($object instanceof Traversable && $object instanceof ArrayAccess) {
+			return 0;
 		}
 		return $this->weakAdd($object);
 	}
@@ -123,23 +143,56 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	/**
 	 * This is a custom function for removing objects to the weak map.  Specifically,
 	 * if the object being removed is a TEventHandler, we use the {@see \Prado\TEventHandler::getHandlerObject}
-	 * object instead of the TEventHandler itself.
-	 * @param object $object The object to remove to the managed weak map.
+	 * object instead of the TEventHandler itself.  This mirrors {@see weakCustomAdd}.
+	 * A stored WeakReference is resolved to its referent; a collected referent is
+	 * already gone from the WeakMap.
+	 * @param object $object The stored item to remove from the managed weak map.
 	 * @since 4.3.0
 	 */
 	protected function weakCustomRemove(object $object)
 	{
-		if ($object instanceof TEventHandler) {
-			$object = $object->getHandlerObject();
+		if ($object instanceof WeakReference) {
+			$object = $object->get();
+			if ($object === null) {
+				return 0;
+			}
+		} elseif ($object instanceof TEventHandler) {
 			$this->_eventHandlerCount--;
+			$handlerObject = $object->getHandlerObject();
+			if ($handlerObject === null) {
+				return 0;
+			}
+			$object = $handlerObject;
+		} elseif ($object instanceof Traversable && $object instanceof ArrayAccess) {
+			return 0;
 		}
 		return $this->weakRemove($object);
 	}
 
 	/**
+	 * Weakens and inserts an item, then tracks it.  A failed insert leaves the weak
+	 * map and the event handler count unchanged.
+	 * @param int $index the specified position.
+	 * @param mixed $item new item
+	 * @throws TInvalidDataValueException If the index specified exceeds the bound
+	 * @throws TInvalidOperationException if the list is read-only
+	 * @since 4.3.3
+	 */
+	protected function internalInsertAt($index, $item): void
+	{
+		$stored = $item;
+		$this->filterItemForInput($stored);
+		parent::insertAt($index, $stored);
+		if (is_object($item)) {
+			$this->weakCustomAdd($item);
+		}
+	}
+
+	/**
 	 * Converts the $item callable that has WeakReference rather than the actual object
-	 * back into a regular callable.
-	 * @param mixed &$item
+	 * back into a regular callable.  A Traversable ArrayAccess container is resolved
+	 * into a copy so the stored container keeps its WeakReference[s].
+	 * @param mixed &$item The stored item; receives the resolved item.
 	 */
 	public static function filterItemForOutput(&$item): void
 	{
@@ -148,6 +201,7 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 				static::filterItemForOutput($item[$key]);
 			}
 		} elseif ($item instanceof Traversable && $item instanceof ArrayAccess) {
+			$item = clone $item;
 			foreach ($item as $key => $element) {
 				static::filterItemForOutput($element);
 				$item[$key] = $element;
@@ -166,8 +220,10 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	 * for storage.  Closure[s] are not converted into WeakReference and so act like a
 	 * basic PHP type.  Closures are added to the the WeakMap cache but has no weak
 	 * effect because the TWeakList maintains references to Closure[s] preventing their
-	 * invalidation.
-	 * @param mixed &$item object to convert into a WeakReference where needed.
+	 * invalidation.  A Traversable ArrayAccess container is weakened as a copy so
+	 * the caller's container keeps its objects.
+	 * @param mixed &$item object to convert into a WeakReference where needed; receives
+	 *   the weakened item.
 	 */
 	public static function filterItemForInput(&$item): void
 	{
@@ -176,6 +232,7 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 				static::filterItemForInput($item[$key]);
 			}
 		} elseif ($item instanceof Traversable && $item instanceof ArrayAccess) {
+			$item = clone $item;
 			foreach ($item as $key => $element) {
 				static::filterItemForInput($element);
 				$item[$key] = $element;
@@ -278,8 +335,14 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 			for ($i = $this->_c - 1; $i >= 0; $i--) {
 				if (is_object($this->_d[$i])) {
 					$object = $this->_d[$i];
+					if ($object instanceof Traversable && $object instanceof ArrayAccess) {
+						continue;
+					}
 					if ($isEventHandler = ($object instanceof TEventHandler)) {
 						$object = $object->getHandlerObject(true);
+						if ($object === null) {
+							continue;
+						}
 					}
 					if ($object instanceof WeakReference) {
 						$object = $object->get();
@@ -354,11 +417,7 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	{
 		$this->collapseDiscardInvalid();
 		$this->scrubWeakReferences();
-		if (is_object($item)) {
-			$this->weakCustomAdd($item);
-		}
-		$this->filterItemForInput($item);
-		parent::insertAt($this->_c, $item);
+		$this->internalInsertAt($this->_c, $item);
 		return $this->_c - 1;
 	}
 
@@ -376,11 +435,7 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	{
 		$this->collapseDiscardInvalid();
 		$this->scrubWeakReferences();
-		if (is_object($item)) {
-			$this->weakCustomAdd($item);
-		}
-		$this->filterItemForInput($item);
-		parent::insertAt($index, $item);
+		$this->internalInsertAt($index, $item);
 	}
 
 	/**
@@ -397,10 +452,10 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	{
 		if (!$this->getReadOnly()) {
 			if (($index = $this->indexOf($item)) !== -1) {
-				if (is_object($item)) {
-					$this->weakCustomRemove($item);
+				$removed = parent::removeAt($index);
+				if (is_object($removed)) {
+					$this->weakCustomRemove($removed);
 				}
-				parent::removeAt($index);
 				return $index;
 			} else {
 				throw new TInvalidDataValueException('list_item_inexistent');
@@ -422,26 +477,30 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	{
 		$this->scrubWeakReferences();
 		$item = parent::removeAt($index);
-		$this->filterItemForOutput($item);
 		if (is_object($item)) {
 			$this->weakCustomRemove($item);
 		}
+		$this->filterItemForOutput($item);
 		return $item;
 	}
 
 	/**
-	 * Removes all items in the list and resets the Weak Cache.
+	 * Removes all items in the list and resets the Weak Cache and event handler count.
+	 * A destructor run by a removed item can remove or insert entries; the count is
+	 * read on each pass, so the list ends empty.  Invalid WeakReference[s] are optionally
+	 * removed first, so a read-only list holding only invalid entries clears without error.
 	 * @throws TInvalidOperationException if the list is read-only
 	 */
 	public function clear(): void
 	{
-		$c = $this->_c;
-		for ($i = $this->_c - 1; $i >= 0; --$i) {
-			parent::removeAt($i);
+		if (!$this->_c || !$this->getCount()) {
+			return;
 		}
-		if ($c) {
-			$this->weakRestart();
+		while ($this->_c > 0) {
+			parent::removeAt($this->_c - 1);
 		}
+		$this->_eventHandlerCount = 0;
+		$this->weakRestart();
 	}
 
 	/**
@@ -493,11 +552,7 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 			if (($index = $this->indexOf($baseitem)) === -1) {
 				throw new TInvalidDataValueException('list_item_inexistent');
 			}
-			if (is_object($item)) {
-				$this->weakCustomAdd($item);
-			}
-			$this->filterItemForInput($item);
-			parent::insertAt($index, $item);
+			$this->internalInsertAt($index, $item);
 			return $index;
 		} else {
 			throw new TInvalidOperationException('list_readonly', get_class($this));
@@ -519,11 +574,7 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 			if (($index = $this->indexOf($baseitem)) === -1) {
 				throw new TInvalidDataValueException('list_item_inexistent');
 			}
-			if (is_object($item)) {
-				$this->weakCustomAdd($item);
-			}
-			$this->filterItemForInput($item);
-			parent::insertAt($index + 1, $item);
+			$this->internalInsertAt($index + 1, $item);
 			return $index + 1;
 		} else {
 			throw new TInvalidOperationException('list_readonly', get_class($this));
@@ -555,11 +606,7 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 				$this->clear();
 			}
 			foreach ($data as $item) {
-				if (is_object($item)) {
-					$this->weakCustomAdd($item);
-				}
-				$this->filterItemForInput($item);
-				parent::insertAt($this->_c, $item);
+				$this->internalInsertAt($this->_c, $item);
 			}
 		} elseif ($data !== null) {
 			throw new TInvalidDataTypeException('list_data_not_iterable');
@@ -576,11 +623,7 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	{
 		if (is_array($data) || ($data instanceof Traversable)) {
 			foreach ($data as $item) {
-				if (is_object($item)) {
-					$this->weakCustomAdd($item);
-				}
-				$this->filterItemForInput($item);
-				parent::insertAt($this->_c, $item);
+				$this->internalInsertAt($this->_c, $item);
 			}
 		} elseif ($data !== null) {
 			throw new TInvalidDataTypeException('list_data_not_iterable');
@@ -610,22 +653,13 @@ class TWeakList extends TList implements IWeakCollection, ICollectionFilter
 	{
 		$this->scrubWeakReferences();
 		if ($offset === null || $offset === $this->_c) {
-			if (is_object($item)) {
-				$this->weakCustomAdd($item);
-			}
-			$this->filterItemForInput($item);
-			parent::insertAt($this->_c, $item);
+			$this->internalInsertAt($this->_c, $item);
 		} else {
 			$removed = parent::removeAt($offset);
-			$this->filterItemForOutput($removed);
 			if (is_object($removed)) {
 				$this->weakCustomRemove($removed);
 			}
-			if (is_object($item)) {
-				$this->weakCustomAdd($item);
-			}
-			$this->filterItemForInput($item);
-			parent::insertAt($offset, $item);
+			$this->internalInsertAt($offset, $item);
 		}
 	}
 

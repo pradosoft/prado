@@ -1263,4 +1263,41 @@ class TSimpleDateFormatterTest extends \PHPUnit\Framework\TestCase
 		$this->assertThat($result, $this->greaterThanOrEqual($before));
 		$this->assertThat($result, $this->lessThanOrEqual($after + 1));
 	}
+
+	public function test_parse_K_PM_adds_twelve_hours(): void
+	{
+		$formatter = new TSimpleDateFormatter('yyyy-MM-dd KK:mm a');
+		$time = mktime(13, 5, 0, 3, 4, 2024);
+		$this->assertSame('2024-03-04 01:05 PM', $formatter->format($time));
+		$this->assertSame($time, $formatter->parse('2024-03-04 01:05 PM', false));
+		$this->assertSame(mktime(1, 5, 0, 3, 4, 2024), $formatter->parse('2024-03-04 01:05 AM', false));
+	}
+
+	private function parseWith(string $pattern, string $value, string $charset = 'UTF-8'): ?int
+	{
+		return (new TSimpleDateFormatter($pattern, $charset))->parse($value, false);
+	}
+
+	public function test_parse_D_sets_the_month_and_day(): void
+	{
+		$this->assertSame(mktime(0, 0, 0, 4, 9, 2024), $this->parseWith('yyyy D', '2024 100'));
+		$this->assertSame(mktime(0, 0, 0, 12, 31, 2024), $this->parseWith('yyyy D', '2024 366'));
+		$this->assertSame(mktime(0, 0, 0, 12, 31, 2023), $this->parseWith('yyyy D', '2023 365'));
+		$this->assertNull($this->parseWith('yyyy D', '2023 366'));
+		$this->assertNull($this->parseWith('yyyy D', '2024 0'));
+		$this->assertNull($this->parseWith('yyyy D', '2024 x'));
+	}
+
+	public function test_parse_D_with_a_month_or_day_keeps_them(): void
+	{
+		$this->assertSame(mktime(0, 0, 0, 2, 3, 2024), $this->parseWith('yyyy-MM-dd D', '2024-02-03 100'));
+	}
+
+	public function test_format_fraction_is_zero_padded_and_does_not_carry(): void
+	{
+		$formatter = new TSimpleDateFormatter('ss.SSS');
+		$this->assertSame('05.005', $formatter->format(new \DateTime('2024-01-01 00:00:05.005000')));
+		$this->assertSame('05.999', $formatter->format(new \DateTime('2024-01-01 00:00:05.999900')));
+		$this->assertSame('05.01', (new TSimpleDateFormatter('ss.SS'))->format(new \DateTime('2024-01-01 00:00:05.014000')));
+	}
 }

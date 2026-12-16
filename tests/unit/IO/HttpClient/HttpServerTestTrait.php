@@ -21,16 +21,15 @@ namespace Prado\Test\Unit\IO\HttpClient;
  * console process group, which causes the CMD batch runner (`phpunit.bat`) to
  * print "Terminate batch job (Y/N)?" and hang indefinitely.
  *
- * Shutdown always terminates the child process before closing its pipes.
- * Windows `proc_open()` pipes do not support non-blocking mode
- * (`stream_set_blocking()` is a no-op), so draining a pipe before the child
- * exits blocks forever.
+ * The server writes its request log to the null device.  Windows `proc_open()`
+ * pipes do not support non-blocking mode (`stream_set_blocking()` is a no-op),
+ * so a log pipe that no one reads fills up and blocks the server on its next
+ * log line, after a few dozen requests.
  */
 trait HttpServerTestTrait
 {
 	/** @var resource|null */
 	private static $serverProc = null;
-	private static array $serverPipes = [];
 	private static int $serverPort = 0;
 	private static ?string $serverSkipReason = null;
 
@@ -47,10 +46,11 @@ trait HttpServerTestTrait
 			return;
 		}
 
+		$null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 		$descriptors = [
 			0 => ['pipe', 'r'],
-			1 => ['pipe', 'w'],
-			2 => ['pipe', 'w'],
+			1 => ['file', $null, 'w'],
+			2 => ['file', $null, 'w'],
 		];
 		if (PHP_OS_FAMILY === 'Windows') {
 			// On Windows, detach the child from the console so that proc_terminate()
@@ -69,13 +69,9 @@ trait HttpServerTestTrait
 			return;
 		}
 
-		// Close stdin and make stdout/stderr non-blocking so they don't fill up.
 		fclose($pipes[0]);
-		stream_set_blocking($pipes[1], false);
-		stream_set_blocking($pipes[2], false);
 
 		self::$serverProc = $proc;
-		self::$serverPipes = [$pipes[1], $pipes[2]];
 		self::$serverPort = $port;
 
 		// Poll until the port answers (up to ~3 seconds).
@@ -95,17 +91,6 @@ trait HttpServerTestTrait
 	protected static function stopHttpServer(): void
 	{
 		if (self::$serverProc !== null) {
-			// Terminate FIRST, then close pipes.
-			//
-			// The naive order (drain → terminate) deadlocks on Windows: PHP's
-			// stream_set_blocking() is a no-op for proc_open() pipes on that
-			// platform, so stream_get_contents() blocks until the child exits,
-			// but the child never exits because proc_terminate() hasn't been
-			// called yet.
-			//
-			// Terminating first ensures the child process is dead (or dying)
-			// before we touch the pipes, so their read ends reach EOF quickly
-			// and fclose() returns without spinning.
 			if (!empty(proc_get_status(self::$serverProc)['running'])) {
 				proc_terminate(self::$serverProc);   // SIGTERM
 				// Bounded wait, then SIGKILL: proc_close() blocks until the child exits, so a server
@@ -117,15 +102,9 @@ trait HttpServerTestTrait
 					proc_terminate(self::$serverProc, 9);   // SIGKILL
 				}
 			}
-			foreach (self::$serverPipes as $pipe) {
-				if (is_resource($pipe)) {
-					@fclose($pipe);
-				}
-			}
 			proc_close(self::$serverProc);
 		}
 		self::$serverProc = null;
-		self::$serverPipes = [];
 	}
 
 	/**

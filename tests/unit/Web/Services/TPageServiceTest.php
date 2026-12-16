@@ -48,4 +48,17 @@ class TPageServiceTest extends TestCase
 			$this->assertSame('$', TControl::getIdSeparator());
 		}
 	}
+
+	/**
+	 * The base page class may be named by its short name, an alias once resolved.
+	 */
+	public function testCreatePageAcceptsTheShortNameOfTheBasePageClass()
+	{
+		$service = new TPageService();
+		PradoUnit::setProp($service, '_basePath', realpath(__DIR__ . '/PageServiceApp/Pages'));
+		$service->setBasePageClass('TPage');
+		// the first resolution of a short name aliases it, and later ones return the alias
+		$this->assertSame(\Prado\Web\UI\TPage::class, PradoUnit::invoke($service, 'createPage', 'Home')::class);
+		$this->assertSame(\Prado\Web\UI\TPage::class, PradoUnit::invoke($service, 'createPage', 'Home')::class);
+	}
 }

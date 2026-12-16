@@ -78,7 +78,8 @@ class TDbParameterAction extends TShellAction
 	}
 
 	/**
-	 * display the database parameter key values.
+	 * Displays the parameter keys and values.  An object value shows as `(object)`, an
+	 * array as `(array)`, and any other value as its string.
 	 * @param array $args parameters
 	 * @return bool is the action handled
 	 */
@@ -91,7 +92,8 @@ class TDbParameterAction extends TShellAction
 		}
 
 		$params = Prado::getApplication()->getParameters();
-		$len = 0;
+		$heading = 'Parameter Key';
+		$len = strlen($heading);
 		foreach ($params as $key => $value) {
 			$_len = strlen($key);
 			if ($len < $_len) {
@@ -99,8 +101,8 @@ class TDbParameterAction extends TShellAction
 			}
 		}
 		$writer->writeLine();
-		$writer->write($writer->pad($writer->format('Parameter Key', TShellWriter::UNDERLINE), $len + 1));
-		$writer->writeLine('Parameter Key', TShellWriter::UNDERLINE);
+		$writer->write($writer->pad($writer->format($heading, TShellWriter::UNDERLINE), $len + 1));
+		$writer->writeLine('Value', TShellWriter::UNDERLINE);
 		foreach ($params as $key => $value) {
 			if (!$this->getAll() && !$module->exists($key)) {
 				continue;
@@ -108,9 +110,10 @@ class TDbParameterAction extends TShellAction
 			$writer->write($writer->pad($key, $len + 1));
 			if (is_object($value)) {
 				$value = '(object)';
-			}
-			if (is_array($value)) {
+			} elseif (is_array($value)) {
 				$value = '(array)';
+			} else {
+				$value = TPropertyValue::ensureString($value);
 			}
 			$writer->writeLine($writer->wrapText($value, $len + 1));
 		}
@@ -119,7 +122,7 @@ class TDbParameterAction extends TShellAction
 	}
 
 	/**
-	 * gets a parameter value
+	 * Displays the value of parameter `<param-key>`.  Any key but the empty string is a key, `0` included.
 	 * @param array $args parameters
 	 * @return bool is the action handled
 	 */
@@ -128,7 +131,7 @@ class TDbParameterAction extends TShellAction
 		$writer = $this->getWriter();
 		$writer->writeLine();
 
-		if (!($key = ($args[1] ?? null))) {
+		if (($key = ($args[1] ?? null)) === null || $key === '') {
 			$writer->writeError('Get Parameter needs a key');
 			return true;
 		}
@@ -143,7 +146,8 @@ class TDbParameterAction extends TShellAction
 	}
 
 	/**
-	 * Sets a parameter value
+	 * Sets parameter `<param-key>` to `<param-value>`.  Any key but the empty string is a key,
+	 * and any string is a value, `0` and the empty string included; a missing value is an error.
 	 * @param array $args parameters
 	 * @return bool is the action handled
 	 */
@@ -152,12 +156,12 @@ class TDbParameterAction extends TShellAction
 		$writer = $this->getWriter();
 		$writer->writeLine();
 
-		if (!($key = ($args[1] ?? null))) {
-			$this->getWriter()->writeError('Get Parameter needs a key');
+		if (($key = ($args[1] ?? null)) === null || $key === '') {
+			$writer->writeError('Set Parameter needs a key');
 			return true;
 		}
-		if (!($value = ($args[2] ?? null))) {
-			$this->getWriter()->writeError('Set Parameter needs a key and Value');
+		if (($value = ($args[2] ?? null)) === null) {
+			$writer->writeError('Set Parameter needs a key and Value');
 			return true;
 		}
 		$autoload = TPropertyValue::ensureBoolean($args[3] ?? true);

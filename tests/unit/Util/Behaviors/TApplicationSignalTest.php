@@ -19,6 +19,14 @@ class TTestApplicationSignals extends TApplicationSignals
 	
 }
 
+class TTestNoSignalsDispatcher extends TSignalsDispatcher
+{
+	public static function hasSignals(): bool
+	{
+		return false;
+	}
+}
+
 class TApplicationSignalTest extends \PHPUnit\Framework\TestCase
 {
 	public const BEHAVIOR_NAME = 'appSignals';
@@ -121,5 +129,13 @@ class TApplicationSignalTest extends \PHPUnit\Framework\TestCase
 		self::assertNull($this->behavior->getPriorHandlerPriority());
 		self::assertTrue($this->behavior->setPriorHandlerPriority($ogHandlerPriority));
 		self::assertEquals($ogHandlerPriority, $this->behavior->getPriorHandlerPriority());
+	}
+
+	public function testAsyncSignals_withoutSignals()
+	{
+		$this->behavior->setSignalsClass(TTestNoSignalsDispatcher::class);
+
+		self::assertNull($this->behavior->getAsyncSignals());
+		self::assertNull($this->behavior->setAsyncSignals(true));
 	}
 }

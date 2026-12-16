@@ -145,10 +145,6 @@ class TActivePager extends TPager implements IActiveControl, ICallbackEventHandl
 			}
 		}
 
-		if ($buttonType === TPagerButtonType::ImageButton) {
-			$button->setImageUrl($text);
-		}
-
 		$button->setText($text);
 		$button->setCommandName($commandName);
 		$button->setCommandParameter($commandParameter);

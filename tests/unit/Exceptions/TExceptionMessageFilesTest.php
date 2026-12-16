@@ -129,6 +129,14 @@ class TExceptionMessageFilesTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('no_such_prado_key', (new TException('no_such_prado_key', 'A'))->getMessage());
 	}
 
+	public function testZeroErrorCodeIsTheMessage(): void
+	{
+		// Issue #1497: the error code '0' is a message; it rendered as an empty message.
+		$e = new TException('0');
+		$this->assertSame('0', $e->getMessage());
+		$this->assertSame('0', $e->getErrorCode());
+	}
+
 	public function testEmptyErrorCodeIsAnEmptyMessage(): void
 	{
 		$this->assertSame('', (new TException(''))->getMessage());
@@ -174,6 +182,19 @@ class TExceptionMessageFilesTest extends \PHPUnit\Framework\TestCase
 	{
 		TException::addMessageFile($this->writeMessageFile('broken.txt', "broken_key = Broken {0} {1\n"));
 		$this->assertSame('Broken A {1', (new TException('broken_key', 'A', 'B'))->getMessage());
+	}
+
+	public function testUnparsablePatternReducesItsDoubledApostrophes(): void
+	{
+		// Issue #1691: the fallback undoes the ICU quoting of a file pattern.
+		TException::addMessageFile($this->writeMessageFile('broken.txt', "broken_key = Broken ''{0}'' isn''t {1\n"));
+		$this->assertSame("Broken 'A' isn't {1", (new TException('broken_key', 'A', 'B'))->getMessage());
+		$this->assertSame("Broken 'it''s' isn't {1", (new TException('broken_key', "it''s"))->getMessage(), 'The apostrophes of an argument stay.');
+	}
+
+	public function testUndefinedKeyKeepsItsDoubledApostrophes(): void
+	{
+		$this->assertSame("Not a file pattern ''A''.", (new TException("Not a file pattern ''{0}''.", 'A'))->getMessage());
 	}
 
 	public function testUnparsablePatternWithIntlExceptionsReplacesThePlaceholders(): void
@@ -310,6 +331,16 @@ class TExceptionMessageFilesTest extends \PHPUnit\Framework\TestCase
 		$numbers = array_map('intval', array_unique($matches[1]));
 		sort($numbers);
 		return $numbers;
+	}
+
+	#[DataProvider('messageFileProvider')]
+	public function testMessageFileDefinesEachKeyOnceWithoutAMergeConflictMarker(string $file): void
+	{
+		[$entries, $duplicates] = self::parse($file);
+		$this->assertSame([], $duplicates, basename($file) . ' defines a key more than once');
+		foreach ($entries as $key => $value) {
+			$this->assertDoesNotMatchRegularExpression('/^(<{7}|={7}|>{7})|(<{7}|={7}|>{7})$/', $value, "'$key' of " . basename($file) . ' holds a merge conflict marker');
+		}
 	}
 
 	#[DataProvider('messageFileProvider')]

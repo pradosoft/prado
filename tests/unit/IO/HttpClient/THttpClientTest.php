@@ -15,6 +15,7 @@ use Prado\IO\HttpClient\THttpRequestException;
 use Prado\IO\HttpClient\THttpResponseException;
 use Prado\IO\HttpClient\TStreamHttpHandler;
 use Prado\IO\TResourceUri;
+use Prado\IO\TStream;
 use Prado\Prado;
 use Prado\TComponent;
 use Prado\Test\Unit\Harness\IO\TTestPumpStream;
@@ -128,6 +129,7 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($client->getHttpErrors());
 		self::assertSame(['User-Agent' => 'Prado/' . Prado::getVersion()], $client->getHeaders());
 		self::assertNull($client->getBaseUri());
+		self::assertSame(['Authorization', 'Cookie', 'Proxy-Authorization'], $client->getCredentialHeaders());
 	}
 
 	public function testPropertySetters(): void
@@ -264,11 +266,12 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 	public function testCrossHostRedirectDropsCredentials(): void
 	{
 		[$client, $handler] = $this->client([$this->redirect(302, 'https://other.test/landing'), new TResponse(200)]);
-		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer s', 'Cookie' => 'c=1', 'X-Keep' => 'k']));
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer s', 'Cookie' => 'c=1', 'Proxy-Authorization' => 'Basic cDpw', 'X-Keep' => 'k']));
 		$next = $handler->requests[1];
 		self::assertSame('https://other.test/landing', (string) $next->getUri());
 		self::assertFalse($next->hasHeader('Authorization'));
 		self::assertFalse($next->hasHeader('Cookie'));
+		self::assertFalse($next->hasHeader('Proxy-Authorization'));
 		self::assertSame('k', $next->getHeaderLine('X-Keep'));
 		self::assertSame('other.test', $next->getHeaderLine('Host'));
 	}
@@ -276,8 +279,38 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 	public function testSameOriginRedirectKeepsCredentials(): void
 	{
 		[$client, $handler] = $this->client([$this->redirect(301, '/moved'), new TResponse(200)]);
-		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer s']));
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['Authorization' => 'Bearer s', 'Proxy-Authorization' => 'Basic cDpw']));
 		self::assertSame('Bearer s', $handler->requests[1]->getHeaderLine('Authorization'));
+		self::assertSame('Basic cDpw', $handler->requests[1]->getHeaderLine('Proxy-Authorization'));
+	}
+
+	public function testCrossHostRedirectDropsAddedCredentialHeaders(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(302, '/same'), $this->redirect(302, 'https://other.test/'), new TResponse(200)]);
+		$client->setCredentialHeaders([...THttpClient::DEFAULT_CREDENTIAL_HEADERS, 'X-Api-Key']);
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['X-Api-Key' => 'k1', 'Authorization' => 'Bearer s']));
+		self::assertSame('k1', $handler->requests[1]->getHeaderLine('X-Api-Key'));
+		self::assertFalse($handler->requests[2]->hasHeader('X-Api-Key'));
+		self::assertFalse($handler->requests[2]->hasHeader('Authorization'));
+	}
+
+	public function testCredentialHeadersReplaceTheDefault(): void
+	{
+		[$client, $handler] = $this->client([$this->redirect(302, 'https://other.test/'), new TResponse(200)]);
+		$client->setCredentialHeaders('x-api-key');
+		$client->sendRequest(new TRequest('GET', 'http://a.test/', ['X-Api-Key' => 'k1', 'Authorization' => 'Bearer s']));
+		self::assertFalse($handler->requests[1]->hasHeader('X-Api-Key'));
+		self::assertSame('Bearer s', $handler->requests[1]->getHeaderLine('Authorization'));
+	}
+
+	public function testSetCredentialHeadersForms(): void
+	{
+		$client = new THttpClient();
+		self::assertSame($client, $client->setCredentialHeaders(' Authorization , X-Api-Key,,'));
+		self::assertSame(['Authorization', 'X-Api-Key'], $client->getCredentialHeaders());
+		self::assertSame(['Cookie'], $client->setCredentialHeaders([' Cookie ', ''])->getCredentialHeaders());
+		self::assertSame([], $client->setCredentialHeaders('')->getCredentialHeaders());
+		self::assertSame([], $client->setCredentialHeaders([])->getCredentialHeaders());
 	}
 
 	public function testRedirectToUnsupportedSchemeIsNotFollowed(): void
@@ -440,5 +473,75 @@ class THttpClientTest extends \PHPUnit\Framework\TestCase
 			THttpClientOption::HEADERS => ['Authorization' => 'Bearer secret'],
 		])->getBody(), true);
 		self::assertArrayNotHasKey('Authorization', $echo['headers']);
+	}
+
+	public static function provideSinks(): array
+	{
+		return [
+			'stream' => [fn () => TStream::fromTemp()],
+			'resource' => [fn () => fopen('php://temp', 'w+b')],
+		];
+	}
+
+	/**
+	 * @dataProvider provideSinks
+	 */
+	public function testSinkReceivesOnlyTheFinalBodyOfARedirect(callable $factory): void
+	{
+		[$client] = $this->client();
+		$client->setHandler(new TStreamHttpHandler());
+		$this->requireRunningHttpServer();
+		$sink = $factory();
+		$response = $client->request('GET', self::url('/redirect?to=/&body=64'), [THttpClientOption::SINK => $sink]);
+		self::assertSame('hello', (string) $response->getBody());
+		if (is_resource($sink)) {
+			rewind($sink);
+			self::assertSame('hello', stream_get_contents($sink));
+			fclose($sink);
+		} else {
+			self::assertSame($sink, $response->getBody());
+		}
+	}
+
+	public function testSinkWithoutRedirectsReceivesTheBody(): void
+	{
+		[$client, $handler] = $this->client([new TResponse(302, ['Location' => '/x'], 'RRRR')]);
+		$sink = TStream::fromTemp();
+		$response = $client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::SINK => $sink, THttpClientOption::ALLOW_REDIRECTS => false]);
+		self::assertSame($sink, $handler->options[0][THttpClientOption::SINK], 'Without redirects the handler writes to the sink itself');
+		self::assertSame(302, $response->getStatusCode());
+	}
+
+	public function testSinkCopyKeepsTheSinkPosition(): void
+	{
+		[$client, $handler] = $this->client([new TResponse(200, [], 'body')]);
+		$sink = TStream::fromTemp();
+		$sink->write('prefix-');
+		$response = $client->send(new TRequest('GET', 'http://a.test/'), [THttpClientOption::SINK => $sink]);
+		self::assertNull($handler->options[0][THttpClientOption::SINK], 'Each hop is read into its own stream');
+		self::assertSame('prefix-body', (string) $response->getBody());
+	}
+
+	public static function provideVerifyWords(): array
+	{
+		return [
+			['true', true], ['On', true], ['YES', true], ['1', true],
+			['false', false], ['off', false], ['No', false], ['0', false], ['', false],
+		];
+	}
+
+	/**
+	 * @dataProvider provideVerifyWords
+	 */
+	public function testSetVerifyWords(string $word, bool $expected): void
+	{
+		self::assertSame($expected, (new THttpClient())->setVerify($word)->getVerify());
+	}
+
+	public function testSetVerifyKeepsAPathAndABoolean(): void
+	{
+		$client = new THttpClient();
+		self::assertTrue($client->setVerify(true)->getVerify());
+		self::assertSame('/ca', $client->setVerify('/ca')->getVerify());
 	}
 }

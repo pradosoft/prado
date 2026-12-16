@@ -7,8 +7,34 @@ use Prado\Test\Unit\PradoUnit;
 use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TTemplateException;
 use Prado\TComponent;
+use Prado\Util\TClassBehavior;
 use Prado\Web\UI\TCompositeLiteral;
+use Prado\Web\UI\TControl;
 use Prado\Web\UI\TTemplate;
+
+/**
+ * TControl without the property that a class behavior adds.
+ */
+class TTemplateTestBehaviorControl extends TControl
+{
+}
+
+/**
+ * Subclass of {@see TTemplateTestBehaviorControl}.
+ */
+class TTemplateTestBehaviorChildControl extends TTemplateTestBehaviorControl
+{
+}
+
+/**
+ * Class behavior adding the `Foo` property.
+ */
+class TTemplateTestFooClassBehavior extends TClassBehavior
+{
+	public function setFoo($owner, $value)
+	{
+	}
+}
 
 /**
  * Helper: TComponent subclass that has only a getter — no setter — to test readonly validation.
@@ -2002,5 +2028,67 @@ $this->assertArrayHasKey(TTemplate::TPL_PROPS, $item);
 		$tplProp = $component[TTemplate::TPL_PROPS]['falsetemplate'];
 		$this->assertEquals(TTemplate::CONFIG_TEMPLATE, $tplProp[TTemplate::PROP_TYPE]);
 		$this->assertInstanceOf(TTemplate::class, $tplProp[TTemplate::PROP_VALUE]);
+	}
+
+	// -----------------------------------------------------------------------
+	// isClassBehaviorMethod() and preprocess()
+	// -----------------------------------------------------------------------
+
+	private function withClassBehaviors(callable $test): void
+	{
+		$snapshot = PradoUnit::snapshotStatic(TComponent::class, ['_um']);
+		try {
+			$test();
+		} finally {
+			PradoUnit::restoreStatic(TComponent::class, $snapshot);
+		}
+	}
+
+	public function testClassBehaviorOnAParentClassAddsATemplateProperty()
+	{
+		$this->withClassBehaviors(function () {
+			TComponent::attachClassBehavior('tplTestFoo', new TTemplateTestFooClassBehavior(), TTemplateTestBehaviorControl::class);
+			$tpl = $this->newTemplate('<com:Prado\Test\Unit\Web\UI\TTemplateTestBehaviorChildControl Foo="1" />');
+			$this->assertNotNull($this->findComponent($tpl->getItems()));
+		});
+	}
+
+	public function testClassBehaviorOnTheControlClassItselfAddsATemplateProperty()
+	{
+		$this->withClassBehaviors(function () {
+			TTemplateTestBehaviorControl::attachClassBehavior('tplTestFoo', new TTemplateTestFooClassBehavior());
+			$tpl = $this->newTemplate('<com:Prado\Test\Unit\Web\UI\TTemplateTestBehaviorControl Foo="1" />');
+			$this->assertNotNull($this->findComponent($tpl->getItems()));
+		});
+	}
+
+	public function testClassBehaviorOnAnUnknownClassDoesNotBreakValidation()
+	{
+		$this->withClassBehaviors(function () {
+			TComponent::attachClassBehavior('tplTestFoo', new TTemplateTestFooClassBehavior(), 'Prado\Test\Unit\Web\UI\TTemplateTestNoSuchClass');
+			TComponent::attachClassBehavior('tplTestFoo', new TTemplateTestFooClassBehavior(), TTemplateTestBehaviorControl::class);
+			$tpl = $this->newTemplate('<com:Prado\Test\Unit\Web\UI\TTemplateTestBehaviorControl Foo="1" />');
+			$this->assertNotNull($this->findComponent($tpl->getItems()));
+		});
+	}
+
+	public function testIncludeOfAMissingTemplateAfterAnIncludedOneThrowsATemplateException()
+	{
+		$dir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'prado_tpl_inc_' . uniqid();
+		mkdir($dir);
+		file_put_contents($dir . DIRECTORY_SEPARATOR . 'A.tpl', "one\ntwo");
+		$aliases = PradoUnit::snapshotStatic(Prado::class, ['_aliases']);
+		try {
+			Prado::setPathOfAlias('TplTestInc', $dir);
+			$this->newTemplate("a\n<%include TplTestInc.A %>\nb\n<%include TplTestInc.NoSuchFile %>");
+			$this->fail('TTemplateException expected');
+		} catch (TTemplateException $e) {
+			$this->assertStringContainsString('TplTestInc.NoSuchFile', $e->getMessage());
+			$this->assertSame(4, $e->getLineNumber());
+		} finally {
+			PradoUnit::restoreStatic(Prado::class, $aliases);
+			unlink($dir . DIRECTORY_SEPARATOR . 'A.tpl');
+			rmdir($dir);
+		}
 	}
 }

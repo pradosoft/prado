@@ -3,6 +3,7 @@
 namespace Prado\Test\Unit\Util;
 
 use Prado\Data\TDbConnection;
+use Prado\Data\TDbDriver;
 use Prado\Prado;
 use Prado\Util\Behaviors\TMapLazyLoadBehavior;
 use Prado\Util\Behaviors\TMapRouteBehavior;
@@ -458,5 +459,126 @@ class TDbParameterModuleTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($this->obj->getCaptureParameterChanges());
 		$this->obj->setCaptureParameterChanges('true');
 		self::assertTrue($this->obj->getCaptureParameterChanges());
+	}
+
+	// === Driver tables ===
+
+	/** @var array<int, array{0: TDbConnection, 1: string}> tables to drop after the test. */
+	private array $_driverTables = [];
+
+	/** @var TDbParameterModule[] modules kept alive so their connections stay open. */
+	private array $_driverModules = [];
+
+	public static function driverProvider(): array
+	{
+		return [
+			'sqlite' => [TDbDriver::DRIVER_SQLITE],
+			'pgsql' => [TDbDriver::DRIVER_PGSQL],
+		];
+	}
+
+	private function driverConnection(string $driver): TDbConnection
+	{
+		$conn = match ($driver) {
+			TDbDriver::DRIVER_SQLITE => new TDbConnection('sqlite::memory:'),
+			TDbDriver::DRIVER_PGSQL => PradoUnit::setupPgsqlConnection('prado_unitest'),
+		};
+		if (is_array($conn)) {
+			PradoUnit::failFirstThenSkip($this, $conn[0], null, $conn[1]);
+		} elseif ($conn instanceof \Exception) {
+			throw $conn;
+		}
+		$conn->setActive(true);
+		return $conn;
+	}
+
+	private function driverModule(TDbConnection $conn, string $table, string $autoLoadField = 'autoload'): TDbParameterModule
+	{
+		$conn->createCommand('DROP TABLE IF EXISTS ' . $table)->execute();
+		$this->_driverTables[] = [$conn, $table];
+		$module = $this->_driverModules[] = new TDbParameterModule();
+		PradoUnit::setProp($module, '_conn', $conn);
+		$module->setTableName($table);
+		$module->setAutoLoadField($autoLoadField);
+		return $module;
+	}
+
+	private function dropDriverTables(): void
+	{
+		foreach ($this->_driverTables as [$conn, $table]) {
+			$conn->setActive(true);
+			$conn->createCommand('DROP TABLE IF EXISTS ' . $table)->execute();
+		}
+		$this->_driverTables = [];
+		$this->_driverModules = [];
+	}
+
+	/**
+	 * @dataProvider driverProvider
+	 */
+	public function testCreateDbTable_twoTablesInOneDatabase(string $driver)
+	{
+		$conn = $this->driverConnection($driver);
+		try {
+			$first = $this->driverModule($conn, 'dbparam_test_first');
+			$second = $this->driverModule($conn, 'dbparam_test_second');
+
+			$first->set('pkey', ['a' => 1], true, false);
+			$second->set('pkey', 'second', false, false);
+			self::assertSame(['a' => 1], $first->get('pkey', false, false));
+			self::assertSame('second', $second->get('pkey', false, false));
+			self::assertTrue($second->exists('pkey'));
+
+			$first->set('pkey', 'replaced', true, false);
+			self::assertSame('replaced', $first->get('pkey', false, false));
+			self::assertSame('replaced', $first->remove('pkey'));
+			self::assertFalse($first->exists('pkey'));
+		} finally {
+			$this->dropDriverTables();
+		}
+	}
+
+	/**
+	 * @dataProvider driverProvider
+	 */
+	public function testCreateDbTable_keyIsUnique(string $driver)
+	{
+		$conn = $this->driverConnection($driver);
+		try {
+			$module = $this->driverModule($conn, 'dbparam_test_unique', '');
+			$module->set('pkey', 'value', true, false);
+			$this->expectException(\Prado\Exceptions\TDbException::class);
+			$conn->createCommand("INSERT INTO dbparam_test_unique (param_key, param_value) VALUES ('pkey', 'other')")->execute();
+		} finally {
+			$this->dropDriverTables();
+		}
+	}
+
+	/**
+	 * @dataProvider driverProvider
+	 */
+	public function testInit_loadsAutoLoadParameters(string $driver)
+	{
+		$conn = $this->driverConnection($driver);
+		$app = Prado::getApplication();
+		$params = $app->getParameters();
+		try {
+			$module = $this->driverModule($conn, 'dbparam_test_autoload');
+			$module->set('dbpAuto', 'auto', true, false);
+			$module->set('dbpLazy', 'lazy', false, false);
+			$module->setCaptureParameterChanges(false);
+			$module->init(null);
+
+			self::assertSame('auto', $params->itemAt('dbpAuto'));
+			self::assertFalse($params->contains('dbpLazy'));
+		} finally {
+			if (isset($module) && $app->onAuthenticationComplete->contains([$module, 'registerShellAction'])) {
+				$app->onAuthenticationComplete->remove([$module, 'registerShellAction']);
+			}
+			$params->detachBehavior(TDbParameterModule::APP_PARAMETER_LAZY_BEHAVIOR);
+			$params->remove('dbpAuto');
+			$params->remove('dbpLazy');
+			$this->dropDriverTables();
+		}
 	}
 }

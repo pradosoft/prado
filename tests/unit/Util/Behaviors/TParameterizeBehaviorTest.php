@@ -298,4 +298,63 @@ class TParameterizeBehaviorTest extends \PHPUnit\Framework\TestCase
 		self::assertEquals('testRouteBehaviorName', $this->obj->getRouteBehaviorName());
 	}
 
+	public function testSetParameter_nullAfterAttachThrows()
+	{
+		$this->obj->setParameter('param_null');
+		$this->obj->setProperty('Field');
+		$this->obj->setRouteBehaviorName('nullParameterRoute');
+		$owner = new TParameterizeObject;
+		$owner->attachBehavior('parameterize', $this->obj);
+		try {
+			$this->obj->setParameter(null);
+			$this->fail('A null Parameter after attach should throw TInvalidOperationException.');
+		} catch (TInvalidOperationException $e) {
+		}
+		self::assertEquals('param_null', $this->obj->getParameter());
+		$owner->detachBehavior('parameterize');
+	}
+
+	public function testSetEnabled_withoutOwnerWaitsForAttach()
+	{
+		$params = Prado::getApplication()->getParameters();
+		$this->obj->setParameter('param_enabled');
+		$this->obj->setProperty('Field');
+		$this->obj->setRouteBehaviorName('enabledRoute');
+
+		$this->obj->setEnabled(true);
+		self::assertNull($params->asa('enabledRoute'));
+
+		$owner = new TParameterizeObject;
+		$owner->attachBehavior('parameterize', $this->obj);
+		$params['param_enabled'] = 'routed';
+		self::assertEquals('routed', $owner->getField());
+		$owner->detachBehavior('parameterize');
+		self::assertNull($params->asa('enabledRoute'));
+		unset($params['param_enabled']);
+	}
+
+	public function testDetach_releasesTheRoute()
+	{
+		$params = Prado::getApplication()->getParameters();
+		$this->obj->setParameter('param_detach');
+		$this->obj->setProperty('Field');
+		$this->obj->setRouteBehaviorName('detachRoute');
+		$owner = new TParameterizeObject;
+		$owner->attachBehavior('parameterize', $this->obj);
+		self::assertNotNull($params->asa('detachRoute'));
+
+		$owner->detachBehavior('parameterize');
+		self::assertNull($params->asa('detachRoute'));
+
+		// A later disable must not remove the route of another behavior.
+		$other = new TParameterizeBehavior();
+		$other->setParameter('param_detach');
+		$other->setProperty('Field');
+		$other->setRouteBehaviorName('detachRoute');
+		$otherOwner = new TParameterizeObject;
+		$otherOwner->attachBehavior('parameterize', $other);
+		$this->obj->setEnabled(false);
+		self::assertNotNull($params->asa('detachRoute'));
+		$otherOwner->detachBehavior('parameterize');
+	}
 }

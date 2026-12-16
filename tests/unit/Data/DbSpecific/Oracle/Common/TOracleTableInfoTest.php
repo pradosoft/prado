@@ -42,4 +42,10 @@ class TOracleTableInfoTest extends \PHPUnit\Framework\TestCase
 
 		$this->assertSame(['NUMERIC' => 'numeric', 'numeric' => 'numeric', 'NUMBER' => 'string', 'VARCHAR2' => 'string', 'DATE' => 'string'], $types);
 	}
+
+	public function test_full_name_without_a_schema_is_the_table_name()
+	{
+		$this->assertSame('table1', (new TOracleTableInfo(['TableName' => 'table1']))->getTableFullName());
+		$this->assertSame('table1', (new TOracleTableInfo(['SchemaName' => '', 'TableName' => 'table1']))->getTableFullName());
+	}
 }

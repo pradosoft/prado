@@ -31,4 +31,13 @@ class TActivePagerTest extends TestCase
 		$button = PradoUnit::invoke($pager, 'createPagerButton', TPagerButtonType::LinkButton, true, '<b>First</b>', TActivePager::CMD_PAGE_FIRST, '');
 		$this->assertSame('<b>First</b>', $button->getText());
 	}
+
+	public function testImageButtonKeepsThePageImageUrl()
+	{
+		$pager = new TActivePager();
+		$pager->setFirstPageImageUrl('/images/first.gif');
+		$button = PradoUnit::invoke($pager, 'createPagerButton', TPagerButtonType::ImageButton, true, '<<', TActivePager::CMD_PAGE_FIRST, '');
+
+		$this->assertSame('/images/first.gif', $button->getImageUrl());
+	}
 }

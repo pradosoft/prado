@@ -2,6 +2,7 @@
 
 namespace Prado\Test\Unit\Data\DataGateway;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Prado\Data\DataGateway\TSqlCriteria;
 
 class TSqlCriteriaTest extends \PHPUnit\Framework\TestCase
@@ -293,7 +294,54 @@ class TSqlCriteriaTest extends \PHPUnit\Framework\TestCase
 	public function testSetParametersRejectsScalar()
 	{
 		$c = new TSqlCriteria();
-		$this->expectException(\Prado\Exceptions\TException::class);
-		$c->setParameters('not an array');
+		try {
+			$c->setParameters('not an array');
+			$this->fail('Expected TInvalidDataTypeException for a scalar');
+		} catch (\Prado\Exceptions\TInvalidDataTypeException $e) {
+			$this->assertSame('sqlcriteria_parameters_invalid', $e->getErrorCode());
+			$this->assertStringContainsString('string', $e->getMessage());
+		}
 	}
+
+	public function testZeroConditionIsKept()
+	{
+		$this->assertSame('0', (new TSqlCriteria('0'))->getCondition());
+		$c = new TSqlCriteria('some condition');
+		$c->setCondition(0);
+		$this->assertSame('0', $c->getCondition());
+		$c->setCondition(null);
+		$this->assertNull($c->getCondition());
+	}
+
+	public static function nestedClauseProvider(): array
+	{
+		return [
+			'ORDER BY in a string' => ["note = 'see ORDER BY clause'", "note = 'see ORDER BY clause'", [], null, null],
+			'LIMIT in a string' => ["title = 'LIMIT 5'", "title = 'LIMIT 5'", [], null, null],
+			'OFFSET in a double-quoted name' => ['"OFFSET 2" = 1', '"OFFSET 2" = 1', [], null, null],
+			'doubled quote in a string' => ["a = 'it''s LIMIT 3' LIMIT 4", "a = 'it''s LIMIT 3'", [], 4, null],
+			'subquery clauses' => [
+				'id IN (SELECT id FROM t ORDER BY id LIMIT 3) AND a = 1',
+				'id IN (SELECT id FROM t ORDER BY id LIMIT 3) AND a = 1', [], null, null,
+			],
+			'subquery then outer clauses' => [
+				'id IN (SELECT id FROM t ORDER BY id LIMIT 3) ORDER BY name DESC LIMIT 2 OFFSET 4',
+				'id IN (SELECT id FROM t ORDER BY id LIMIT 3)', ['name' => 'DESC'], 2, 4,
+			],
+			'function in ORDER BY' => ['a = 1 ORDER BY LOWER(name) LIMIT 2', 'a = 1', ['LOWER(name)' => 'asc'], 2, null],
+			'word ending in a keyword' => ['nolimit = 5', 'nolimit = 5', [], null, null],
+			'unclosed quote' => ["a = 'x ORDER BY b", "a = 'x ORDER BY b", [], null, null],
+		];
+	}
+
+	#[DataProvider('nestedClauseProvider')]
+	public function testClausesInQuotedOrParenthesizedTextStayInTheCondition(string $value, string $condition, array $orders, ?int $limit, ?int $offset)
+	{
+		$c = new TSqlCriteria($value);
+		$this->assertSame($condition, $c->getCondition());
+		$this->assertSame($orders, $c->getOrdersBy()->toArray());
+		$this->assertSame($limit, $c->getLimit());
+		$this->assertSame($offset, $c->getOffset());
+	}
+
 }

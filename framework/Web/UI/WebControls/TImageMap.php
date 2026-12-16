@@ -83,37 +83,49 @@ class TImageMap extends TImage implements \Prado\Web\UI\IPostBackEventHandler
 			$writer->addAttribute('name', self::MAP_NAME_PREFIX . $clientID);
 			$writer->renderBeginTag('map');
 			$writer->writeLine();
-			if (($mode = $this->getHotSpotMode()) === THotSpotMode::NotSet) {
-				$mode = THotSpotMode::Navigate;
-			}
-			$target = $this->getTarget();
 			$i = 0;
 			$options['EventTarget'] = $this->getUniqueID();
 			$options['StopEvent'] = true;
 			$cs = $this->getPage()->getClientScript();
 			foreach ($hotspots as $hotspot) {
-				if ($hotspot->getHotSpotMode() === THotSpotMode::NotSet) {
-					$hotspot->setHotSpotMode($mode);
-				}
-				if ($target !== '' && $hotspot->getTarget() === '') {
-					$hotspot->setTarget($target);
-				}
-				if ($hotspot->getHotSpotMode() === THotSpotMode::PostBack) {
+				$area = $this->getRenderHotSpot($hotspot);
+				if ($area->getHotSpotMode() === THotSpotMode::PostBack) {
 					$id = $clientID . '_' . $i;
 					$writer->addAttribute('id', $id);
 					$writer->addAttribute('href', '#' . $id); //create unique no-op url references
 					$options['ID'] = $id;
 					$options['EventParameter'] = "$i";
-					$options['CausesValidation'] = $hotspot->getCausesValidation();
-					$options['ValidationGroup'] = $hotspot->getValidationGroup();
+					$options['CausesValidation'] = $area->getCausesValidation();
+					$options['ValidationGroup'] = $area->getValidationGroup();
 					$cs->registerPostBackControl($this->getClientClassName(), $options);
 				}
-				$hotspot->render($writer);
+				$area->render($writer);
 				$writer->writeLine();
 				$i++;
 			}
 			$writer->renderEndTag();
 		}
+	}
+
+	/**
+	 * Returns a copy of a hot spot with the mode and target it renders with.
+	 * A hot spot without a HotSpotMode takes the image map's, or Navigate when neither is set.
+	 * A hot spot without a Target takes the image map's. The hot spot itself is unchanged.
+	 * @param THotSpot $hotspot the hot spot
+	 * @return THotSpot the copy to render
+	 * @since 4.3.3
+	 */
+	protected function getRenderHotSpot(THotSpot $hotspot): THotSpot
+	{
+		$area = clone $hotspot;
+		if ($area->getHotSpotMode() === THotSpotMode::NotSet) {
+			$mode = $this->getHotSpotMode();
+			$area->setHotSpotMode($mode === THotSpotMode::NotSet ? THotSpotMode::Navigate : $mode);
+		}
+		if ($area->getTarget() === '') {
+			$area->setTarget($this->getTarget());
+		}
+		return $area;
 	}
 
 	/**

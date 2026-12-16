@@ -57,6 +57,9 @@ use Prado\Exceptions\TInvalidDataValueException;
  *		unset($element[<string>]); // removes the attribute
  * ```
  *
+ * A numeric string offset is a child index, and a \Stringable offset is its string.
+ * Any other offset type throws TInvalidDataTypeException.
+ *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @author Brad Anderson <belisoful@icloud.com> xpath, cloning, DOM-compatibility
  * @since 3.0
@@ -370,7 +373,7 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 				}
 				while (!empty($queue)) {
 					$element = array_shift($queue);
-					if ($element->_tagName === $tagName) {
+					if ($element->getTagName() === $tagName) {
 						$results->add($element);
 					}
 					if ($element->getHasElement()) {
@@ -543,8 +546,56 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 	}
 
 	/**
+	 * Adds the ancestors' namespace declarations that this element lacks, for XPath support.
+	 * The nearest ancestor's declaration of a name applies.
+	 * This method is used internally by the xpath() method, which removes the added attributes.
+	 * @return string[] The names of the added `xmlns` and `xmlns:<prefix>` attributes
+	 * @since 4.3.3
+	 */
+	protected function insertInheritedNamespaces(): array
+	{
+		$added = [];
+		for ($node = $this->getParent(); $node !== null; $node = $node->getParent()) {
+			foreach ($node->getAttributes() as $name => $value) {
+				if (($name === 'xmlns' || strncmp($name, 'xmlns:', 6) === 0) && !$this->hasAttribute($name)) {
+					$this->setAttribute($name, $value);
+					$added[] = $name;
+				}
+			}
+		}
+		return $added;
+	}
+
+	/**
+	 * Registers the namespace prefixes in scope anywhere in the queried document with its XPath object.
+	 * A prefix binds to its first declaration in document order, so this element's binding applies
+	 * before a descendant's redeclaration of the prefix.
+	 * The default namespace has no prefix in XPath 1.0 and is not registered.
+	 * This method is used internally by the xpath() method.
+	 * @param \DOMXPath $xpath The XPath object of the serialized element
+	 * @since 4.3.3
+	 */
+	protected function registerXPathNamespaces(\DOMXPath $xpath): void
+	{
+		$registered = [];
+		foreach ($xpath->query('//namespace::*') as $namespace) {
+			$prefix = $namespace->localName;
+			if ($prefix !== 'xml' && $prefix !== 'xmlns' && !isset($registered[$prefix])) {
+				$xpath->registerNamespace($prefix, $namespace->nodeValue);
+				$registered[$prefix] = true;
+			}
+		}
+	}
+
+	/**
 	 * Find elements matching an XPath expression.
 	 * This method allows you to use XPath expressions to query elements within the XML structure.
+	 * The namespace declarations of the ancestors apply, so a prefix declared on an ancestor resolves.
+	 * A prefix declared on a descendant resolves too; see {@see registerXPathNamespaces()}.
+	 * The query runs on this element and its descendants, with this element as the document element,
+	 * so `/tag`, `.`, and `//*` match this element as well.
+	 * The results are in document order.
+	 * The internal ID attributes are removed when the query throws.
 	 * @param string $xpath XPath expression
 	 * @return TList List of matching elements
 	 * @since 4.3.3
@@ -552,27 +603,38 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 	public function xpath(string $xpath): TList
 	{
 		$idAttrName = $this->insertPradoXmlId();
+		$namespaceAttrNames = $this->insertInheritedNamespaces();
 
-		$doc = new \DOMDocument();
-		$doc->loadXML($this->toString(0, false));
+		try {
+			$doc = new \DOMDocument();
+			$doc->loadXML($this->toString(0, false));
 
-		$xpathObj = new \DOMXPath($doc);
-		$nodes = $xpathObj->query($xpath);
+			$xpathObj = new \DOMXPath($doc);
+			$this->registerXPathNamespaces($xpathObj);
+			$nodes = $xpathObj->query($xpath);
 
-		$results = new TList();
-		foreach ($nodes as $node) {
-			if ($node instanceof \DOMElement) {
-				$xmlId = $node->getAttribute($idAttrName);
+			$results = new TList();
+			foreach ($nodes as $node) {
+				if ($node instanceof \DOMElement) {
+					$xmlId = $node->getAttribute($idAttrName);
 
-				// @todo This can be sped up with a private focused search function due to the known ordering of each node $xmlId.
-				$element = $this->getElementByAttribute($idAttrName, $xmlId, self::SEARCH_BREADTH_FIRST);
-				if ($element) {
-					$results->add($element);
+					if ($xmlId === $this->getAttribute($idAttrName)) {
+						$results->add($this);
+						continue;
+					}
+					// @todo This can be sped up with a private focused search function due to the known ordering of each node $xmlId.
+					$element = $this->getElementByAttribute($idAttrName, $xmlId, self::SEARCH_BREADTH_FIRST);
+					if ($element) {
+						$results->add($element);
+					}
 				}
 			}
+		} finally {
+			$this->removePradoXmlId($idAttrName);
+			foreach ($namespaceAttrNames as $name) {
+				$this->removeAttribute($name);
+			}
 		}
-
-		$this->removePradoXmlId($idAttrName);
 
 		return $results;
 	}
@@ -745,66 +807,101 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 	//	From \ArrayAccess
 
 	/**
+	 * Normalizes an \ArrayAccess offset to the value, a child index, or an attribute name.
+	 *
+	 * | Offset | Result |
+	 * |---|---|
+	 * | null | null, the value |
+	 * | int, or a string that validates as an int | int, a child index |
+	 * | any other string | string, an attribute name |
+	 * | \Stringable | its string, normalized as a string |
+	 *
+	 * @param mixed $offset The offset to normalize
+	 * @throws TInvalidDataTypeException if the offset is of any other type
+	 * @return null|int|string The normalized offset
+	 * @since 4.3.3
+	 */
+	protected function normalizeOffset(mixed $offset): int|string|null
+	{
+		if ($offset === null || is_int($offset)) {
+			return $offset;
+		}
+		if ($offset instanceof \Stringable) {
+			$offset = (string) $offset;
+		}
+		if (!is_string($offset)) {
+			throw new TInvalidDataTypeException('xmlelement_offset_invalid', get_debug_type($offset));
+		}
+		if (($index = filter_var($offset, FILTER_VALIDATE_INT)) !== false) {
+			return $index;
+		}
+		return $offset;
+	}
+
+	/**
 	 * This method is required by the \ArrayAccess interface.
+	 * A null offset exists when the value is neither null nor empty, as `toString()` renders it.
 	 * @param mixed $offset The offset to check on
+	 * @throws TInvalidDataTypeException if the offset is not null, an int, a string, or a \Stringable
 	 * @return bool Whether an item exists at the specified offset
 	 * @see https://www.php.net/manual/en/class.arrayaccess.php
 	 * @since 4.3.3
 	 */
 	public function offsetExists($offset): bool
 	{
+		$offset = $this->normalizeOffset($offset);
 		if ($offset === null) {
-			return !empty($this->_value);
-		} elseif (is_int($offset) || (is_string($offset) && filter_var($offset, FILTER_VALIDATE_INT) !== false)) {
-			$offset = (int) $offset;
-			return 0 <= $offset && $offset < $this->getElements()->getCount();
-		} elseif ($this->getHasAttribute()) {
-			return $this->hasAttribute($offset);
+			return ($value = $this->getValue()) !== null && $value !== '';
 		}
-		return false;
+		if (is_int($offset)) {
+			return 0 <= $offset && $offset < $this->getCount();
+		}
+		return $this->hasAttribute($offset);
 	}
 
 	/**
 	 * This method is required by the \ArrayAccess interface.
 	 * @param mixed $offset The offset to retrieve item.
-	 * @throws TInvalidDataValueException if the offset is invalid
+	 * @throws TInvalidDataTypeException if the offset is not null, an int, a string, or a \Stringable
+	 * @throws TInvalidDataValueException if the offset is an invalid child index
 	 * @return mixed The item at the offset
 	 * @see https://www.php.net/manual/en/class.arrayaccess.php
 	 * @since 4.3.3
 	 */
 	public function offsetGet($offset): mixed
 	{
+		$offset = $this->normalizeOffset($offset);
 		if ($offset === null) {
 			return $this->getValue();
-		} elseif (is_int($offset) || (is_string($offset) && filter_var($offset, FILTER_VALIDATE_INT) !== false)) {
-			if ($this->getHasElement()) {
-				return $this->getElements()->itemAt((int) $offset);
-			} else {
+		}
+		if (is_int($offset)) {
+			if (!$this->getHasElement()) {
 				throw new TInvalidDataValueException('list_index_invalid', $offset);
 			}
-		} elseif ($this->getHasAttribute()) {
-			return $this->getAttribute($offset);
+			return $this->getElements()->itemAt($offset);
 		}
-		return null;
+		return $this->getAttribute($offset);
 	}
 
 	/**
 	 * This method is required by the \ArrayAccess interface.
 	 * @param mixed $offset The offset to set item
 	 * @param mixed $item The item value
+	 * @throws TInvalidDataTypeException if the offset is not null, an int, a string, or a \Stringable
 	 * @see https://www.php.net/manual/en/class.arrayaccess.php
 	 * @since 4.3.3
 	 */
 	public function offsetSet($offset, $item): void
 	{
+		$offset = $this->normalizeOffset($offset);
 		if ($offset === null) {
 			if ($item instanceof TXmlElement) {
 				$this->getElements()->add($item);
 			} else {
 				$this->setValue($item);
 			}
-		} elseif (is_int($offset) || (is_string($offset) && filter_var($offset, FILTER_VALIDATE_INT) !== false)) {
-			$this->getElements()->offsetSet((int) $offset, $item);
+		} elseif (is_int($offset)) {
+			$this->getElements()->offsetSet($offset, $item);
 		} else {
 			$this->setAttribute($offset, $item);
 		}
@@ -813,15 +910,17 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 	/**
 	 * This method is required by the \ArrayAccess interface.
 	 * @param mixed $offset The offset to unset item
+	 * @throws TInvalidDataTypeException if the offset is not null, an int, a string, or a \Stringable
 	 * @see https://www.php.net/manual/en/class.arrayaccess.php
 	 * @since 4.3.3
 	 */
 	public function offsetUnset($offset): void
 	{
+		$offset = $this->normalizeOffset($offset);
 		if ($offset === null) {
 			$this->setValue(null);
-		} elseif (is_int($offset) || (is_string($offset) && filter_var($offset, FILTER_VALIDATE_INT) !== false)) {
-			$this->getElements()->offsetUnset((int) $offset);
+		} elseif (is_int($offset)) {
+			$this->getElements()->offsetUnset($offset);
 		} else {
 			$this->removeAttribute($offset);
 		}
@@ -1043,7 +1142,7 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 		}
 		$elements = $this->_parent->getElements();
 		$index = $elements->indexOf($this);
-		if ($index !== false && $index > 0) {
+		if ($index > 0) {
 			return $elements->itemAt($index - 1);
 		}
 		return null;
@@ -1063,7 +1162,7 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 		}
 		$elements = $this->_parent->getElements();
 		$index = $elements->indexOf($this);
-		if ($index !== false && $index < $elements->getCount() - 1) {
+		if ($index >= 0 && $index < $elements->getCount() - 1) {
 			return $elements->itemAt($index + 1);
 		}
 		return null;

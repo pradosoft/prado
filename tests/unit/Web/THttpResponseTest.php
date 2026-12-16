@@ -3,6 +3,7 @@
 namespace Prado\Test\Unit\Web;
 
 use Prado\Exceptions\TInvalidDataValueException;
+use Prado\Exceptions\TExitException;
 use Prado\Exceptions\TInvalidOperationException;
 use Prado\TApplication;
 use Prado\Web\THttpResponse;
@@ -296,5 +297,75 @@ class THttpResponseTest extends \PHPUnit\Framework\TestCase
 		$writer = $response->createHtmlWriter();
 		$this->assertInstanceOf(\Prado\Web\UI\THtmlWriter::class, $writer);
 		ob_end_clean();
+	}
+
+	/**
+	 * Writes a file of the given content and returns what was echoed.
+	 */
+	private function captureWriteFile(THttpResponse $response, string $fileName, ?string $content, ?string $mimeType = null): string
+	{
+		ob_start();
+		try {
+			$response->writeFile($fileName, $content, $mimeType);
+		} finally {
+			$output = ob_get_clean();
+		}
+		return $output;
+	}
+
+	public function testWriteFileDetectsMimeType()
+	{
+		$response = new TTestHttpResponse();
+		$this->assertSame('abc', $this->captureWriteFile($response, '/path/to/report.PDF', 'abc'));
+		$this->assertContains('Content-Type: application/pdf', $response->headers);
+
+		$response = new TTestHttpResponse();
+		$this->captureWriteFile($response, '/path/to/report.unknown', 'abc');
+		$this->assertContains('Content-Type: text/plain', $response->headers);
+
+		$response = new TTestHttpResponse();
+		$this->captureWriteFile($response, '/path/to/report', 'abc');
+		$this->assertContains('Content-Type: text/plain', $response->headers);
+	}
+
+	public function testContentTypeWithoutCharsetIsSentOnce()
+	{
+		foreach (['false', false] as $charset) {
+			$response = new TTestHttpResponse();
+			$response->setCharset($charset);
+			$this->assertFalse($response->getCharset());
+			$response->ensureHeadersSent();
+			$response->ensureHeadersSent();
+			$this->assertSame(['HTTP/1.1 200 OK', 'Content-Type: text/html'], $response->headers);
+			try {
+				$response->setContentType('text/css');
+				$this->fail('setContentType() must throw after the Content-Type header is sent.');
+			} catch (\Exception $e) {
+				$this->assertNull($response->getContentType());
+			}
+		}
+	}
+
+	public function testHttpRedirectUnderIisSendsTheCustomReason()
+	{
+		$software = $_SERVER['SERVER_SOFTWARE'] ?? null;
+		$_SERVER['SERVER_SOFTWARE'] = 'Microsoft-IIS/10.0';
+		$response = new TTestHttpResponse();
+		$response->init(null);
+		$response->setStatusCode(399, 'Custom Redirect');
+		try {
+			$response->httpRedirect('https://elsewhere.example/');
+			$this->fail('httpRedirect() must end the request.');
+		} catch (TExitException $e) {
+		} finally {
+			if ($software === null) {
+				unset($_SERVER['SERVER_SOFTWARE']);
+			} else {
+				$_SERVER['SERVER_SOFTWARE'] = $software;
+			}
+			ob_end_clean();
+		}
+		// the first two headers are the status line and content type of ensureHeadersSent()
+		$this->assertSame(['HTTP/1.1 399 Custom Redirect', 'Location: https://elsewhere.example/'], array_slice($response->headers, 2));
 	}
 }

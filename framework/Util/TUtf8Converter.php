@@ -34,19 +34,10 @@ class TUtf8Converter
 	public static function toUTF8($string, $from, $lang = null)
 	{
 		if ($from != 'UTF-8') {
-			$locale = null;
 			if ($lang === null) {
 				self::parseEncodingLanguage($from, $lang);
 			}
-			if ($lang !== null) {
-				$locale = setLocale(LC_CTYPE, '0');
-				setLocale(LC_CTYPE, $lang);
-			}
-			$s = iconv($from, 'UTF-8', $string); //to UTF-8
-			if ($lang !== null) {
-				setLocale(LC_CTYPE, $locale);
-			}
-			return $s !== false ? $s : $string; //it could return false
+			return self::convert((string) $string, $from, 'UTF-8', $lang);
 		}
 		return $string;
 	}
@@ -57,26 +48,17 @@ class TUtf8Converter
 	 * @param string $string the UTF-8 string for conversion
 	 * @param string $to destination encoding
 	 * @param ?string $lang Language of the encoding as accepted by PHP setLocale
-	 * @return string encoded string.
+	 * @return string encoded string, original string if iconv failed.
 	 * @see https://www.php.net/manual/en/function.setlocale.php
 	 *   The $lang locale information is maintained per process, not per thread.
 	 */
 	public static function fromUTF8($string, $to, $lang = null)
 	{
 		if ($to != 'UTF-8') {
-			$locale = null;
 			if ($lang === null) {
 				self::parseEncodingLanguage($to, $lang);
 			}
-			if ($lang !== null) {
-				$locale = setLocale(LC_CTYPE, '0');
-				setLocale(LC_CTYPE, $lang);
-			}
-			$s = iconv('UTF-8', $to, $string);
-			if ($lang !== null) {
-				setLocale(LC_CTYPE, $locale);
-			}
-			return $s !== false ? $s : $string;
+			return self::convert((string) $string, 'UTF-8', $to, $lang);
 		}
 		return $string;
 	}
@@ -97,5 +79,33 @@ class TUtf8Converter
 			$encoding = $parts[0];
 			$lang = $parts[1];
 		}
+	}
+
+	/**
+	 * Converts a string between encodings with iconv under the LC_CTYPE locale $lang,
+	 * which is restored afterward.  iconv warns for an unknown encoding or invalid
+	 * input and returns false; the warning is silenced and the string is returned.
+	 * @param string $string the string to convert.
+	 * @param string $from the source encoding.
+	 * @param string $to the destination encoding.
+	 * @param ?string $lang the LC_CTYPE locale of the conversion, null for the current one.
+	 * @return string the converted string, or $string when the conversion failed.
+	 * @since 4.3.3
+	 */
+	private static function convert(string $string, string $from, string $to, ?string $lang): string
+	{
+		$locale = null;
+		if ($lang !== null) {
+			$locale = setlocale(LC_CTYPE, '0');
+			setlocale(LC_CTYPE, $lang);
+		}
+		try {
+			$result = @iconv($from, $to, $string);
+		} finally {
+			if ($lang !== null) {
+				setlocale(LC_CTYPE, $locale);
+			}
+		}
+		return $result !== false ? $result : $string;
 	}
 }

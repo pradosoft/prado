@@ -3,6 +3,9 @@
 /**
  * TCache and cache dependency classes.
  *
+ * Each scan clears PHP's stat cache for every path it reads, so a long-lived
+ * process sees a change made by another process.
+ *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @link https://github.com/pradosoft/prado
  * @license https://github.com/pradosoft/prado/blob/master/LICENSE
@@ -62,6 +65,7 @@ class TDirectoryCacheDependency extends TCacheDependency
 	 */
 	public function setDirectory($directory)
 	{
+		clearstatcache(true, $directory);
 		if (($path = realpath($directory)) === false || !is_dir($path)) {
 			throw new TInvalidDataValueException('directorycachedependency_directory_invalid', $directory);
 		}
@@ -110,11 +114,15 @@ class TDirectoryCacheDependency extends TCacheDependency
 
 	/**
 	 * Performs the actual dependency checking.
-	 * This method returns true if the directory is changed.
+	 * This method returns true if the directory is changed or no longer exists.
 	 * @return bool whether the dependency is changed or not.
 	 */
 	public function getHasChanged()
 	{
+		clearstatcache(true, $this->_directory);
+		if (!is_dir($this->_directory)) {
+			return true;
+		}
 		return $this->generateTimestamps($this->_directory) != $this->_timestamps;
 	}
 
@@ -154,7 +162,7 @@ class TDirectoryCacheDependency extends TCacheDependency
 	 */
 	protected function generateTimestamps($directory, $level = 0)
 	{
-		if (($dir = opendir($directory)) === false) {
+		if (($dir = @opendir($directory)) === false) {
 			throw new TIOException('directorycachedependency_directory_invalid', $directory);
 		}
 		$timestamps = [];
@@ -162,7 +170,9 @@ class TDirectoryCacheDependency extends TCacheDependency
 			$path = $directory . DIRECTORY_SEPARATOR . $file;
 			if ($file === '.' || $file === '..') {
 				continue;
-			} elseif (is_dir($path)) {
+			}
+			clearstatcache(true, $path);
+			if (is_dir($path)) {
 				if (($this->_recursiveLevel < 0 || $level < $this->_recursiveLevel) && $this->validateDirectory($path)) {
 					$timestamps = array_merge($timestamps, $this->generateTimestamps($path, $level + 1));
 				}

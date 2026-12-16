@@ -387,4 +387,17 @@ class TCaptureForkLogTest extends \PHPUnit\Framework\TestCase
 		$behavior->collectLogsFromChildren(Prado::getLogger(), true);
 		self::assertEmpty(PradoUnit::getProp($behavior, '_parentConnections'));
 	}
+
+	public function testDyAttachBehaviorKeepsOneInstance()
+	{
+		$owner = new TComponent();
+		$first = new TCaptureForkLog();
+		$owner->attachBehavior('first', $first);
+		$owner->attachBehavior('second', new TCaptureForkLog());
+
+		self::assertCount(1, $owner->getBehaviors(TCaptureForkLog::class));
+		self::assertSame($first, $owner->asa('first'));
+		self::assertNull($owner->asa('second'));
+		$owner->detachBehavior('first');
+	}
 }

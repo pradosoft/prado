@@ -7,6 +7,7 @@ use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Prado;
 use Prado\Security\TSecurityManager;
 use Prado\TApplication;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Web\TAssetManager;
 use Prado\Web\THttpRequest;
 use Prado\Web\THttpRequestUrlFormat;
@@ -684,6 +685,63 @@ class THttpRequestTest extends \PHPUnit\Framework\TestCase
 			$this->assertSame('two', $second->getHeaders(CASE_LOWER)['x-prado-test']);
 		} finally {
 			$_SERVER = $saved;
+		}
+	}
+
+	public function testGetCookiesValidationDropsTamperedAndArrayCookies()
+	{
+		$security = self::$app->getSecurityManager();
+		$_COOKIE['phpsessid'] = $security->hashData('0123456789abcdef');
+		$_COOKIE['tampered'] = 'x' . $security->hashData('value');
+		$_COOKIE['list'] = ['a' => $security->hashData('value')];
+		try {
+			$request = new THttpRequest();
+			$request->init(null);
+			$request->setEnableCookieValidation(true);
+			$cookies = $request->getCookies();
+			self::assertEquals('0123456789abcdef', $cookies->itemAt('phpsessid')->getValue());
+			self::assertNull($cookies->itemAt('tampered'));
+			self::assertNull($cookies->itemAt('list'));
+		} finally {
+			unset($_COOKIE['tampered'], $_COOKIE['list']);
+			$_COOKIE['phpsessid'] = '0123456789abcdef';
+		}
+	}
+
+	public function testStripSlashesArray()
+	{
+		$request = new THttpRequest();
+		$data = ['a' => 'x\\y', 'b' => ['c\\d', 'e']];
+		self::assertSame(['a' => 'xy', 'b' => ['cd', 'e']], $request->stripSlashes($data));
+		$data = [];
+		self::assertSame([], $request->stripSlashes($data));
+	}
+
+	public function testUrlManagerCacheDependsOnTheUrlMappingConfigFile()
+	{
+		$cache = new \Prado\Test\Unit\Harness\Caching\TTestCache();
+		$cache->init(null);
+		$previousCache = self::$app->getCache();
+		self::$app->setCache($cache);
+		$request = new THttpRequest();
+		$request->init(null);
+		$request->setID('request');
+		$request->setEnableCache(true);
+		$configFile = tempnam(sys_get_temp_dir(), 'prado-urlmap');
+		file_put_contents($configFile, '<urls/>');
+		touch($configFile, time() - 100);
+		clearstatcache();
+		try {
+			$mapping = new \Prado\Web\TUrlMapping();
+			PradoUnit::setProp($mapping, '_configFile', $configFile);
+			self::assertTrue(PradoUnit::invoke($request, 'cacheUrlManager', $mapping));
+			self::assertInstanceOf(\Prado\Web\TUrlMapping::class, $cache->get('request'));
+			touch($configFile, time());
+			clearstatcache();
+			self::assertFalse($cache->get('request'));
+		} finally {
+			unlink($configFile);
+			self::$app->setCache($previousCache);
 		}
 	}
 }

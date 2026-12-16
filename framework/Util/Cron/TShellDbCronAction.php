@@ -51,7 +51,8 @@ class TShellDbCronAction extends TShellCronAction
 	}
 
 	/**
-	 * adds a task to the database with its name, task id, schedule, and other properties.
+	 * Adds a task to the database with its name, task id, schedule, and other properties.
+	 * Each property argument is `Name=value`, split at its first `=`; a property without a value is an error.
 	 * @param array $args command arguments
 	 */
 	public function actionAdd($args)
@@ -103,10 +104,14 @@ class TShellDbCronAction extends TShellCronAction
 		$task->setName($taskName);
 		$task->setSchedule($schedule);
 		for ($i = 4; $i < count($args); $i++) {
-			$parts = explode('=', $args[$i]);
+			$parts = explode('=', $args[$i], 2);
 			$parts[0] = trim($parts[0]);
 			$property = strtolower($parts[0]);
 			if ($task->canSetProperty($property)) {
+				if (!isset($parts[1])) {
+					$this->_outWriter->writeError("Task Property '{$parts[0]}' has no value");
+					return true;
+				}
 				$property = 'set' . $property;
 				$task->$property(trim($parts[1]));
 			} else {
@@ -121,7 +126,8 @@ class TShellDbCronAction extends TShellCronAction
 	}
 
 	/**
-	 * updates a task in the database by its name for its schedule, username, moduleid, and other properties.
+	 * Updates a task in the database by its name for its schedule, username, moduleid, and other properties.
+	 * Each property argument is `Name=value`, split at its first `=`; a property without a value is an error.
 	 * @param array $args command arguments
 	 */
 	public function actionUpdate($args)
@@ -142,10 +148,14 @@ class TShellDbCronAction extends TShellCronAction
 			return true;
 		}
 		for ($i = 2; $i < count($args); $i++) {
-			$parts = explode('=', $args[$i]);
+			$parts = explode('=', $args[$i], 2);
 			$parts[0] = trim($parts[0]);
 			$property = strtolower($parts[0]);
 			if ($task->canSetProperty($property)) {
+				if (!isset($parts[1])) {
+					$this->_outWriter->writeError("Task Property '{$parts[0]}' has no value");
+					return true;
+				}
 				if ($property === 'schedule') {
 					$s = new TTimeScheduler();
 					try {

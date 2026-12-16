@@ -611,6 +611,60 @@ class TSignalsDispatcherTest extends \PHPUnit\Framework\TestCase
 		TTestSignalsDispatcher::setPriorHandlerPriority(null);
 		self::assertNull(TTestSignalsDispatcher::getPriorHandlerPriority());
 	}
-	
-}
 
+	public function testDisarmWithoutADispatcher()
+	{
+		if (!TSignalsDispatcher::hasSignals()) {
+			$this->markTestSkipped('pcntl signals are not available on this platform.');
+		}
+		self::assertNull(TTestSignalsDispatcher::singleton(false));
+		self::assertNull(TTestSignalsDispatcher::disarm());
+		self::assertNull(TTestSignalsDispatcher::disarm(fn () => null));
+	}
+
+	public function testDelegateChildReapsAnEndedChild()
+	{
+		if (!TSignalsDispatcher::hasSignals() || !TProcessHelper::isForkable()) {
+			$this->markTestSkipped('pcntl signals or fork are not available on this platform.');
+		}
+		$this->dispatcher = new TTestSignalsDispatcher();
+		// Synchronous signals hold SIGCHLD, so delegateChild() reaps the child itself.
+		TTestSignalsDispatcher::setAsyncSignals(false);
+		foreach ([[7, 'exit', true], [SIGKILL, 'kill', true], [3, 'exit', false]] as [$expectedStatus, $end, $withParameter]) {
+			$pid = pcntl_fork();
+			if ($pid === 0) {
+				if ($end === 'kill') {
+					posix_kill(posix_getpid(), SIGKILL);
+				}
+				exit($expectedStatus);
+			}
+			self::assertGreaterThan(0, $pid);
+			$received = null;
+			$this->dispatcher->attachPidHandler($pid, function ($sender, $param) use (&$received) {
+				$received = $param->getParameter();
+			});
+
+			$deadline = microtime(true) + 10;
+			while ($received === null && microtime(true) < $deadline) {
+				$this->dispatcher->delegateChild($this->dispatcher, $withParameter ? new TSignalParameter(SIGCHLD) : null);
+				usleep(10000);
+			}
+			self::assertSame($pid, $received['pid'] ?? null);
+			self::assertSame($end === 'exit' ? 1 : 2, $received['code']);
+			self::assertSame($expectedStatus, $received['status']);
+			self::assertFalse($this->dispatcher->hasPidHandler($pid), 'The handlers of an ended child are cleared.');
+		}
+		TTestSignalsDispatcher::setAsyncSignals(true);
+	}
+
+	public function testDelegateChildClearsTheHandlersOfAChildThatDumpedCore()
+	{
+		if (!TSignalsDispatcher::hasSignals()) {
+			$this->markTestSkipped('pcntl signals are not available on this platform.');
+		}
+		$this->dispatcher = new TTestSignalsDispatcher();
+		$this->dispatcher->attachPidHandler($pid = 55, fn () => null);
+		$this->dispatcher->delegateChild($this->dispatcher, new TSignalParameter(SIGCHLD, false, 0, ['pid' => $pid, 'code' => 3]));
+		self::assertFalse($this->dispatcher->hasPidHandler($pid));
+	}
+}

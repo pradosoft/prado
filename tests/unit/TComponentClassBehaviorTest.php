@@ -235,4 +235,19 @@ class TComponentClassBehaviorTest extends TComponentTestBase
 		//tear down function variables
 		$anothercomponent->unlisten();
 	}
+
+	/**
+	 * detachClassBehavior(null) returns null and leaves an anonymous class behavior attached.
+	 */
+	public function testDetachClassBehavior_nullName(): void
+	{
+		$behavior = $this->component->attachClassBehavior(null, new FooClassBehavior());
+		$indexName = $this->anonymousClassIndex++;
+		$this->tearDownScripts[] = function () use ($indexName) {
+			NewComponent::detachClassBehavior($indexName);
+		};
+
+		$this->assertNull($this->component->detachClassBehavior(null));
+		$this->assertSame([$behavior], $this->component->getBehaviors());
+	}
 }

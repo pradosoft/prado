@@ -34,12 +34,17 @@ class TTestPumpStream implements StreamInterface
 	/** @var int The bytes read so far. */
 	private int $_position = 0;
 
+	/** @var ?int The size {@see getSize()} reports, or null when it is unknown. */
+	private ?int $_size;
+
 	/**
 	 * @param callable $source Returns the next chunk, or false, null, or '' at the end.
+	 * @param ?int $size The size {@see getSize()} reports, or null when it is unknown.
 	 */
-	public function __construct(callable $source)
+	public function __construct(callable $source, ?int $size = null)
 	{
 		$this->_source = \Closure::fromCallable($source);
+		$this->_size = $size;
 	}
 
 	/**
@@ -77,7 +82,7 @@ class TTestPumpStream implements StreamInterface
 
 	public function getSize(): ?int
 	{
-		return null;
+		return $this->_size;
 	}
 
 	public function tell(): int

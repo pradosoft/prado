@@ -10,6 +10,7 @@ use Prado\Exceptions\TInvalidDataTypeException;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Exceptions\TInvalidOperationException;
 use Prado\Exceptions\TPhpErrorException;
+use Prado\Test\Unit\PradoUnit;
 use Prado\TComponent;
 use Prado\TEventHandler;
 
@@ -707,7 +708,54 @@ class TWeakCallableCollectionTest extends TPriorityListTest
 		self::assertEquals(1, $list->getWeakCount());
 		self::assertEquals(1, $list->getWeakObjectCount($this->item1));
 	}
-	
+
+	public function testRemoveWithPriorityFindsWrappingEventHandler_TWCC()
+	{
+		$list = new $this->_baseClass();
+		$callable = [$this->item1, 'eventHandler'];
+		$list->add([$this->item2, 'eventHandler'], 10);
+		$list->add($handler = new TEventHandler($callable, 'data'), 10);
+		$list->add([$this->item3, 'eventHandler'], 5);
+
+		self::assertEquals(2, $list->indexOf($callable, 10));
+		self::assertEquals(2, $list->remove($callable, 10));
+		self::assertEquals(2, $list->getCount());
+		self::assertEquals(-1, $list->indexOf($callable));
+		self::assertEquals(0, $list->getWeakObjectCount($this->item1));
+
+		$list->add($handler, 10);
+		try {
+			$list->remove($callable, 5);
+			self::fail('A wrapping TEventHandler at another priority must not be removed.');
+		} catch (TInvalidDataValueException $e) {
+			self::assertEquals('list_item_inexistent', $e->getErrorCode());
+		}
+		self::assertEquals(3, $list->getCount());
+	}
+
+	public function testRemoveWithPriorityPrefersExactMatch_TWCC()
+	{
+		$list = new $this->_baseClass();
+		$callable = [$this->item1, 'eventHandler'];
+		$list->add(new TEventHandler($callable, 'data'), 10);
+		$list->add($callable, 10);
+
+		self::assertEquals(1, $list->remove($callable, 10));
+		self::assertEquals(1, $list->getCount());
+		self::assertInstanceOf(TEventHandler::class, $list[0]);
+	}
+
+	public function testDetachEventHandlerWithPriorityFindsWrappingEventHandler_TWCC()
+	{
+		$component = new TComponent();
+		$callable = [$this->item1, 'eventHandler'];
+		$component->attachEventHandler('fxRemovePriorityTest', new TEventHandler($callable, 'data'), 10);
+
+		self::assertFalse($component->detachEventHandler('fxRemovePriorityTest', $callable, 5));
+		self::assertTrue($component->detachEventHandler('fxRemovePriorityTest', $callable, 10));
+		self::assertCount(0, $component->getEventHandlers('fxRemovePriorityTest'));
+	}
+
 	public function testRemoveAt_TWCC()
 	{
 		$list = new $this->_baseClass();
@@ -1285,5 +1333,154 @@ class TWeakCallableCollectionTest extends TPriorityListTest
 		self::assertEquals(1, $list->getWeakObjectCount($this->item1));
 		self::assertEquals(0, $list->getWeakObjectCount($this->item4));
 	}
-	
+
+	public function testConstructorResolvesDiscardInvalid_TWCC()
+	{
+		$item = new CallableListItem();
+		$data = [[$item, 'eventHandler']];
+
+		self::assertTrue((new TWeakCallableCollection($data))->getDiscardInvalid());
+		self::assertTrue((new TWeakCallableCollection($data, false))->getDiscardInvalid());
+		self::assertFalse((new TWeakCallableCollection($data, true))->getDiscardInvalid());
+		self::assertFalse((new TWeakCallableCollection($data, 1))->getDiscardInvalid());
+		self::assertFalse((new TWeakCallableCollection($data, null, null, null, false))->getDiscardInvalid());
+		self::assertTrue((new TWeakCallableCollection($data, true, null, null, true))->getDiscardInvalid());
+		self::assertTrue((new TWeakCallableCollection())->getDiscardInvalid());
+
+		$list = new TWeakCallableCollection([[new CallableListItem(), 'eventHandler'], 'strlen']);
+		gc_collect_cycles();
+		self::assertSame(1, $list->getCount());
+		self::assertSame(['strlen'], $list->toArray());
+	}
+
+	public function testEventHandlerWithoutObject_TWCC()
+	{
+		$list = new TWeakCallableCollection();
+		$handler = new TEventHandler('strlen');
+		$list->add($handler);
+
+		self::assertSame(1, $list->getCount());
+		self::assertTrue($list->contains('strlen'));
+		self::assertSame(0, $list->indexOf('strlen'));
+		self::assertEquals(10, $list->priorityOf('strlen'));
+		self::assertSame(0, $list->remove('strlen'));
+		self::assertSame(0, $list->getCount());
+		self::assertFalse($list->contains('strlen'));
+	}
+
+	public function testEventHandlerWithCollectedObject_TWCC()
+	{
+		$item = new CallableListItem();
+		$handler = new TEventHandler([$item, 'eventHandler']);
+		$item = null;
+		self::assertFalse($handler->hasHandler());
+
+		$list = new TWeakCallableCollection();
+		$list->add($handler);
+		self::assertSame([], $list->toArray());
+		self::assertSame(0, $list->getCount(), 'A TEventHandler collected before it is added is scrubbed');
+
+		$list = new TWeakCallableCollection(null, null, null, null, false);
+		$list->add($handler);
+		self::assertSame(1, $list->getCount());
+		self::assertSame([null], $list->toArray());
+	}
+
+	public function testDiscardInvalidTransitionKeepsEventHandlerWithoutObject_TWCC()
+	{
+		$list = new TWeakCallableCollectionUnit(null, null, null, null, false);
+		$item = new CallableListItem();
+		$handler = new TEventHandler('strlen');
+		$list->add($handler);
+		$list->add($objectHandler = new TEventHandler([$item, 'eventHandler']));
+
+		$list->resetDiscardInvalid(true);
+
+		self::assertSame([$handler, $objectHandler], $list->toArray());
+		self::assertSame(1, $list->getWeakObjectCount($item));
+		self::assertSame(1, $list->indexOf([$item, 'eventHandler']));
+	}
+
+	public function testReadOnlyDiscardInvalidTransitionRemovesCollected_TWCC()
+	{
+		$list = new TWeakCallableCollectionUnit(null, null, null, null, false);
+		$dead = new CallableListItem();
+		$deadHandler = new CallableListItem();
+		$live = new CallableListItem();
+		$list->add([$dead, 'eventHandler'], 5);
+		$list->add(new TEventHandler([$deadHandler, 'eventHandler']), 10);
+		$list->add([$live, 'eventHandler'], 10);
+		$list->resetReadOnly(true);
+		$dead = $deadHandler = null;
+
+		$list->resetDiscardInvalid(true);
+
+		self::assertTrue($list->getReadOnly());
+		self::assertSame(1, $list->getCount());
+		self::assertSame([[$live, 'eventHandler']], $list->toArray());
+		self::assertEquals([10], $list->getPriorities(), 'A priority left empty is removed');
+		self::assertSame(0, PradoUnit::getProp($list, '_eventHandlerCount'));
+		self::assertSame(1, $list->getWeakObjectCount($live));
+	}
+
+	public function testRemoveCollectedEventHandlerUncounts_TWCC()
+	{
+		$list = new TWeakCallableCollectionUnit(null, null, null, null, false);
+		$item = new CallableListItem();
+		$list->add(new TEventHandler([$item, 'eventHandler']));
+		$item = null;
+
+		self::assertNull($list->removeAt(0));
+		self::assertSame(0, $list->getCount());
+		self::assertSame(0, PradoUnit::getProp($list, '_eventHandlerCount'));
+	}
+
+	public function testClearResetsBookkeeping_TWCC()
+	{
+		$list = new TWeakCallableCollectionUnit();
+		$item = new CallableListItem();
+		$list->add(new TEventHandler('strlen'));
+		$list->add([$item, 'eventHandler']);
+		$list->clear();
+
+		self::assertSame(0, PradoUnit::getProp($list, '_eventHandlerCount'));
+		self::assertSame(0, PradoUnit::getProp($list, '_weakCount'));
+		self::assertFalse($list->getWeakChanged());
+		self::assertNull($list->getWeakObjectCount($item));
+	}
+
+	public function testFailedInsertLeavesNoBookkeeping_TWCC()
+	{
+		$item = new CallableListItem();
+
+		$list = new TWeakCallableCollectionUnit();
+		try {
+			$list->add([$item, 'noSuchMethod']);
+			self::fail('A non-callable must not be added');
+		} catch (TInvalidDataValueException $e) {
+			self::assertSame('weakcallablecollection_callable_required', $e->getErrorCode());
+		}
+		self::assertSame(0, $list->getCount());
+		self::assertNull($list->getWeakObjectCount($item));
+		self::assertSame(0, PradoUnit::getProp($list, '_weakCount'));
+
+		try {
+			$list->insertAtIndexInPriority([$item, 'eventHandler'], 9, 5);
+			self::fail('An index past the priority must throw');
+		} catch (TInvalidDataValueException $e) {
+			self::assertSame('prioritylist_index_invalid', $e->getErrorCode());
+		}
+		self::assertSame(0, $list->getCount());
+		self::assertNull($list->getWeakObjectCount($item));
+
+		$list = new TWeakCallableCollectionUnit(null, true, null, null, true);
+		try {
+			$list->insertAtIndexInPriority(new TEventHandler([$item, 'eventHandler']));
+			self::fail('A read-only list must not insert');
+		} catch (TInvalidOperationException $e) {
+			self::assertSame('list_readonly', $e->getErrorCode());
+		}
+		self::assertSame(0, PradoUnit::getProp($list, '_eventHandlerCount'));
+		self::assertNull($list->getWeakObjectCount($item));
+	}
 }

@@ -84,4 +84,32 @@ class TResponseTest extends \PHPUnit\Framework\TestCase
 			}
 		}
 	}
+
+	public static function provideInvalidReasonPhrases(): array
+	{
+		return [["OK\r\nX-Inj: 1"], ["OK\n"], ["a\0b"], ["a\x7Fb"]];
+	}
+
+	/**
+	 * @dataProvider provideInvalidReasonPhrases
+	 */
+	public function testInvalidReasonPhraseInConstructorThrows(string $reason)
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		new TResponse(200, [], null, '1.1', $reason);
+	}
+
+	/**
+	 * @dataProvider provideInvalidReasonPhrases
+	 */
+	public function testInvalidReasonPhraseInWithStatusThrows(string $reason)
+	{
+		$this->expectException(\InvalidArgumentException::class);
+		(new TResponse())->withStatus(200, $reason);
+	}
+
+	public function testReasonPhraseAllowsSpacesTabsAndObsText()
+	{
+		self::assertSame("Fine \t d\xC3\xA9j\xC3\xA0", (new TResponse(200, [], null, '1.1', "Fine \t d\xC3\xA9j\xC3\xA0"))->getReasonPhrase());
+	}
 }

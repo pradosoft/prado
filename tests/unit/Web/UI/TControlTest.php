@@ -86,6 +86,22 @@ class TControlTestPluginControl extends TControl
 {
 }
 
+/**
+ * Throws a PHP Error while it creates its child controls the first time.
+ */
+class TControlTestErrorChildren extends TControl
+{
+	public int $attempts = 0;
+
+	public function createChildControls()
+	{
+		if (++$this->attempts === 1) {
+			throw new \Error('create failed');
+		}
+		$this->getControls()->add(new TControl());
+	}
+}
+
 class TControlTest extends \PHPUnit\Framework\TestCase
 {
 	public function testGetPluginModuleFindsModuleSharingClassPath()
@@ -1252,5 +1268,21 @@ class TControlTest extends \PHPUnit\Framework\TestCase
 			$this->assertSame('control_idseparator_invalid', $e->getErrorCode());
 		}
 		$this->assertSame('$', TControl::getIdSeparator());
+	}
+
+	public function testEnsureChildControlsRecoversFromAPhpErrorDuringCreation()
+	{
+		$control = new TControlTestErrorChildren();
+		try {
+			$control->ensureChildControls();
+			$this->fail('createChildControls() did not throw');
+		} catch (\Error $e) {
+			$this->assertSame('create failed', $e->getMessage());
+		}
+		$this->assertTrue(PradoUnit::invoke($control, 'getChildControlsCreated'));
+		PradoUnit::invoke($control, 'setChildControlsCreated', false);
+		$control->ensureChildControls();
+		$this->assertSame(2, $control->attempts);
+		$this->assertSame(1, $control->getControls()->getCount());
 	}
 }

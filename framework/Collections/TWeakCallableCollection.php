@@ -83,6 +83,9 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 		}
 		parent::__construct($data, $readOnly, $defaultPriority, $precision);
 		if (!$set) {
+			if ($discardInvalid === null && $this->_discardInvalid !== null) {
+				$discardInvalid = !$this->getReadOnly();
+			}
 			$this->setDiscardInvalid($discardInvalid);
 		}
 	}
@@ -124,18 +127,25 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 	/**
 	 * This is a custom function for adding objects to the weak map.  Specifically,
 	 * if the object being added is a TEventHandler, we use the {@see \Prado\TEventHandler::getHandlerObject}
-	 * object instead of the TEventHandler itself.
+	 * object instead of the TEventHandler itself.  A TEventHandler without a handler
+	 * object is counted, so a search by its callable finds it, and is not tracked.
+	 * One whose handler object is already collected marks the WeakMap changed so the
+	 * next scrub removes it.
 	 * @param object $object The object to add to the managed weak map.
 	 * @since 4.3.0
 	 */
 	protected function weakCustomAdd(object $object)
 	{
 		if ($object instanceof TEventHandler) {
-			$object = $object->getHandlerObject();
-			if (!$object) {
-				return;
-			}
 			$this->_eventHandlerCount++;
+			$handlerObject = $object->getHandlerObject();
+			if ($handlerObject === null) {
+				if (!$object->hasHandler()) {
+					$this->weakMarkChanged();
+				}
+				return 0;
+			}
+			$object = $handlerObject;
 		}
 		return $this->weakAdd($object);
 	}
@@ -143,18 +153,26 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 	/**
 	 * This is a custom function for removing objects to the weak map.  Specifically,
 	 * if the object being removed is a TEventHandler, we use the {@see \Prado\TEventHandler::getHandlerObject}
-	 * object instead of the TEventHandler itself.
-	 * @param object $object The object to remove to the managed weak map.
+	 * object instead of the TEventHandler itself.  This mirrors {@see weakCustomAdd}.
+	 * A stored WeakReference is resolved to its object; a collected object is already
+	 * gone from the WeakMap.
+	 * @param object $object The stored object to remove from the managed weak map.
 	 * @since 4.3.0
 	 */
 	protected function weakCustomRemove(object $object)
 	{
-		if ($object instanceof TEventHandler) {
-			$object = $object->getHandlerObject();
-			if (!$object) {
-				return;
+		if ($object instanceof WeakReference) {
+			$object = $object->get();
+			if ($object === null) {
+				return 0;
 			}
+		} elseif ($object instanceof TEventHandler) {
 			$this->_eventHandlerCount--;
+			$handlerObject = $object->getHandlerObject();
+			if ($handlerObject === null) {
+				return 0;
+			}
+			$object = $handlerObject;
 		}
 		return $this->weakRemove($object);
 	}
@@ -330,7 +348,7 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 
 	/**
 	 * All invalid WeakReference[s] are optionally removed from the list on $value
-	 *  being "true".
+	 *  being "true", including on a read-only list.
 	 * @param null|bool|string $value Sets the TWeakList scrubbing of invalid WeakReferences.
 	 * @since 4.3.0
 	 */
@@ -353,15 +371,24 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 						$isEventHandler = false;
 						if (!$a && ($isEventHandler = ($obj instanceof TEventHandler))) {
 							$obj = $obj->getHandlerObject(true);
+							if ($obj === null) {
+								continue;
+							}
 						}
 						if ($obj instanceof WeakReference) {
 							if ($obj = $obj->get()) {
 								$this->weakAdd($obj);
 							} else {
-								parent::removeAtIndexInPriority($i, $priority);
-							}
-							if ($isEventHandler) {
-								$this->_eventHandlerCount--;
+								// on read only, parent::removeAtIndexInPriority won't remove for scrub.
+								array_splice($this->_d[$priority], $i, 1);
+								if (!$this->_d[$priority]) {
+									unset($this->_d[$priority]);
+								}
+								$this->_c--;
+								$this->_fd = null;
+								if ($isEventHandler) {
+									$this->_eventHandlerCount--;
+								}
 							}
 						} else { // Closure
 							$this->weakAdd($obj);
@@ -545,6 +572,8 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 	 * Inserts an item at the specified index within a priority.  This does not scrub the
 	 * list of WeakReference.  This converts the item into a WeakReference if it is an object
 	 * or contains an object in its callable.  This does not convert Closure into WeakReference.
+	 * The object is tracked after the insert, so a failed insert leaves the weak map and the
+	 * event handler count unchanged.
 	 * @param mixed $items item or array of items to add within the list.
 	 * @param null|false|int $index index within the priority to add the item, defaults to null
 	 *    which appends the item at the priority
@@ -575,11 +604,12 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 			if (($item instanceof IPriorityCapture) && (!$isPriorityItem || $itemPriority !== $priority)) {
 				$item->setPriority($priority);
 			}
-			if (($isObj = is_object($item)) || is_array($item) && is_object($item[0])) {
-				$this->weakCustomAdd($isObj ? $item : $item[0]);
-			}
+			$object = is_object($item) ? $item : (is_array($item) && is_object($item[0]) ? $item[0] : null);
 			$this->filterItemForInput($item, true);
 			$result = parent::insertAtIndexInPriority($item, $index, $priority, $preserveCache);
+			if ($object !== null) {
+				$this->weakCustomAdd($object);
+			}
 			if ($return === null) {
 				$return = $result;
 			} elseif (!is_array($return)) {
@@ -597,7 +627,8 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 	/**
 	 * Removes an item from the priority list.
 	 * The list will search for the item.  The first matching item found will be removed from
-	 * the list.
+	 * the list.  A callable also matches a TEventHandler wrapping it, with or without
+	 * $priority, after an exact match is looked for.
 	 * All invalid WeakReference[s] are optionally removed from the list before indexing.
 	 * @param mixed $item item the item to be removed.
 	 * @param null|bool|float $priority priority of item to remove. without this parameter it
@@ -625,7 +656,15 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 					$absindex += count($this->_d[$p]);
 					continue;
 				} elseif ($p == $priority) {
-					if (($index = array_search($item, $this->_d[$p], true)) !== false) {
+					if (($index = array_search($item, $this->_d[$p], true)) === false && $this->_eventHandlerCount) {
+						foreach ($this->_d[$p] as $index => $pItem) {
+							if (($pItem instanceof TEventHandler) && $pItem->isSameHandler($item, true)) {
+								break;
+							}
+							$index = false;
+						}
+					}
+					if ($index !== false) {
 						$absindex += $index;
 						$this->internalRemoveAtIndexInPriority($index, $p);
 						return $absindex;
@@ -695,16 +734,19 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 	{
 		$priority = $this->ensurePriority($priority);
 		$item = parent::removeAtIndexInPriority($index, $priority);
-		$this->filterItemForOutput($item);
 		if (($isObj = is_object($item)) || is_array($item) && is_object($item[0])) {
-			$this->weakCustomRemove($obj = $isObj ? $item : $item[0]);
+			$this->weakCustomRemove($isObj ? $item : $item[0]);
 		}
+		$this->filterItemForOutput($item);
 		return $item;
 	}
 
 	/**
-	 * Removes all items in the priority list by calling removeAtIndexInPriority from the
-	 * last item to the first.
+	 * Removes all items in the priority list by calling removeAtIndexInPriority on the
+	 * last item of the first priority until no priority remains, then resets the Weak
+	 * Cache and event handler count.  A destructor run by a removed item can remove or
+	 * insert entries; the priorities are read on each pass, so the list ends empty.
+	 * @throws TInvalidOperationException if the list is read-only
 	 * @since 4.3.0
 	 */
 	public function clear(): void
@@ -714,13 +756,12 @@ class TWeakCallableCollection extends TPriorityList implements IWeakCollection, 
 		}
 
 		$c = $this->_c;
-		foreach (array_keys($this->_d) as $priority) {
-			for ($index = count($this->_d[$priority]) - 1; $index >= 0; $index--) {
-				parent::removeAtIndexInPriority($index, $priority);
-			}
+		while (($priority = array_key_first($this->_d)) !== null) {
+			parent::removeAtIndexInPriority(count($this->_d[$priority]) - 1, $priority);
 		}
 
 		if ($c) {
+			$this->_eventHandlerCount = 0;
 			$this->weakRestart();
 		}
 	}

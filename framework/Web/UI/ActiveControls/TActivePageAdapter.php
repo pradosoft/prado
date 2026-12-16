@@ -115,9 +115,11 @@ class TActivePageAdapter extends TControlAdapter
 	}
 
 	/**
-	 * Register a control for defered render() call.
+	 * Register a control for defered render() call. A control registers once; a later
+	 * call keeps the first writer.
 	 * @param \Prado\Web\UI\TControl $control control for defered rendering
 	 * @param \Prado\Web\UI\THtmlWriter $writer the renderer
+	 * @return \Prado\Web\UI\THtmlWriter the writer the control renders into
 	 */
 	public function registerControlToRender($control, $writer)
 	{
@@ -125,6 +127,7 @@ class TActivePageAdapter extends TControlAdapter
 		if (!isset($this->_controlsToRender[$id])) {
 			$this->_controlsToRender[$id] = [$control, $writer];
 		}
+		return $this->_controlsToRender[$id][1];
 	}
 
 	/**
@@ -187,11 +190,9 @@ class TActivePageAdapter extends TControlAdapter
 		}
 
 		//sends page state in header
-		if (($handler = $this->getCallbackEventTarget()) !== null) {
-			if ($handler->getActiveControl()->getClientSide()->getEnablePageStateUpdate()) {
-				$pagestate = $this->getPage()->getClientState();
-				$this->appendContentPart($response, self::CALLBACK_PAGESTATE_HEADER, $pagestate);
-			}
+		if ($this->getSendsPageState()) {
+			$pagestate = $this->getPage()->getClientState();
+			$this->appendContentPart($response, self::CALLBACK_PAGESTATE_HEADER, $pagestate);
 		}
 
 		//safari must receive at least 1 byte of data.
@@ -235,6 +236,24 @@ class TActivePageAdapter extends TControlAdapter
 		if (count($fields) > 0) {
 			$this->appendContentPart($response, self::CALLBACK_HIDDENFIELDLIST_HEADER, TJavaScript::jsonEncode($fields));
 		}
+	}
+
+	/**
+	 * Returns whether the callback response sends the page state. A callback control
+	 * target sends it when its {@see TCallbackClientSide::getEnablePageStateUpdate
+	 * EnablePageStateUpdate} is true; any other target always sends it.
+	 * @return bool whether the response sends the page state, false without a target
+	 * @since 4.3.3
+	 */
+	protected function getSendsPageState(): bool
+	{
+		if (($handler = $this->getCallbackEventTarget()) === null) {
+			return false;
+		}
+		if ($handler instanceof IActiveControl && ($active = $handler->getActiveControl()) instanceof TBaseActiveCallbackControl) {
+			return $active->getClientSide()->getEnablePageStateUpdate();
+		}
+		return true;
 	}
 
 	/**

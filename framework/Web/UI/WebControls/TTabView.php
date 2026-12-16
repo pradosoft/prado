@@ -12,6 +12,7 @@
 namespace Prado\Web\UI\WebControls;
 
 use Prado\TPropertyValue;
+use Prado\Web\THttpUtility;
 
 /**
  * TTabView class.
@@ -166,7 +167,7 @@ class TTabView extends \Prado\Web\UI\WebControls\TWebControl
 
 	/**
 	 * Renders the content in the tab.
-	 * By default, a hyperlink is displayed.
+	 * By default, a hyperlink is displayed. The URL is attribute-encoded.
 	 * @param \Prado\Web\UI\THtmlWriter $writer the HTML writer
 	 */
 	protected function renderTabContent($writer)
@@ -177,6 +178,6 @@ class TTabView extends \Prado\Web\UI\WebControls\TWebControl
 		if (($caption = $this->getCaption()) === '') {
 			$caption = '&nbsp;';
 		}
-		$writer->write("<a href=\"{$url}\">{$caption}</a>");
+		$writer->write('<a href="' . THttpUtility::htmlEncode($url) . "\">{$caption}</a>");
 	}
 }

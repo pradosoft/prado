@@ -239,7 +239,7 @@ class TRequest extends TMessage implements RequestInterface
 	 */
 	protected function filterMethod(string $method): string
 	{
-		if (preg_match('/^[a-zA-Z0-9\'`#$%&*+.^_|~!-]+$/', $method) !== 1) {
+		if (preg_match('/^[a-zA-Z0-9\'`#$%&*+.^_|~!-]+$/D', $method) !== 1) {
 			throw new \InvalidArgumentException("Invalid HTTP method: '{$method}'.");
 		}
 		return $method;

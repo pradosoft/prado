@@ -1091,15 +1091,18 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	protected function preprocess($input)
 	{
 		if ($n = preg_match_all('/<%include(.*?)%>/', $input, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+			$includedFiles = [];
 			for ($i = 0; $i < $n; ++$i) {
 				$filePath = Prado::getPathOfNamespace(trim($matches[$i][1][0]), TTemplateManager::TEMPLATE_FILE_EXT);
 				if ($filePath !== null && is_file($filePath)) {
-					$this->_includedFiles[] = $filePath;
+					$includedFiles[] = $filePath;
 				} else {
 					$errorLine = substr_count($input, "\n", 0, $matches[$i][0][1] + 1) + 1;
 					$this->handleException(new TConfigurationException('template_include_invalid', trim($matches[$i][1][0])), $errorLine, $input);
 				}
 			}
+			// The included files are recorded after all are found, since an error line is in the unexpanded input.
+			$this->_includedFiles = $includedFiles;
 			$base = 0;
 			for ($i = 0; $i < $n; ++$i) {
 				$ext = file_get_contents($this->_includedFiles[$i]);
@@ -1116,10 +1119,10 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	}
 
 	/**
-	 * Checks if the given method belongs to a previously attached class behavior.
-	 * @param \ReflectionClass $class
-	 * @param string $method
-	 * @return bool
+	 * Checks whether a class behavior attached to the class, a parent class, or an interface has the method.
+	 * @param \ReflectionClass $class the class of the component
+	 * @param string $method the method name
+	 * @return bool whether a class behavior of the class has the method
 	 */
 	protected function isClassBehaviorMethod(\ReflectionClass $class, $method)
 	{
@@ -1129,7 +1132,7 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 			return false;
 		}
 		foreach ($behaviors['_um'] as $name => $list) {
-			if (strtolower($class->getShortName()) !== $name && !$class->isSubclassOf($name)) {
+			if (!is_a($class->getName(), $name, true)) {
 				continue;
 			}
 			foreach ($list as $param) {

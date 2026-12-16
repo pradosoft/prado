@@ -57,6 +57,7 @@ class TCheckBox extends \Prado\Web\UI\WebControls\TWebControl implements \Prado\
 
 	/**
 	 * Loads user input data.
+	 * A posted value that is not a scalar, such as an array from a `name[]` field, changes nothing.
 	 * This method is primarly used by framework developers.
 	 * @param string $key the key that can be used to retrieve data from the input data collection
 	 * @param array $values the input data collection
@@ -64,6 +65,9 @@ class TCheckBox extends \Prado\Web\UI\WebControls\TWebControl implements \Prado\
 	 */
 	public function loadPostData($key, $values)
 	{
+		if (isset($values[$key]) && !is_scalar($values[$key])) {
+			return false;
+		}
 		$checked = $this->getChecked();
 		if ($newChecked = isset($values[$key])) {
 			$this->setValue($values[$key]);
@@ -323,16 +327,19 @@ class TCheckBox extends \Prado\Web\UI\WebControls\TWebControl implements \Prado\
 		}
 		if ($this->getHasAttributes()) {
 			$attributes = $this->getAttributes();
+			// value and onclick render on the input tag, not the surrounding span
 			$value = $attributes->remove('value');
-			// onclick js should only be added to input tag
-			if (($onclick = $attributes->remove('onclick')) === null) {
-				$onclick = '';
-			}
+			$onclick = $attributes->remove('onclick');
 			if ($attributes->getCount()) {
 				$writer->addAttributes($attributes);
 			}
 			if ($value !== null) {
 				$attributes->add('value', $value);
+			}
+			if ($onclick !== null) {
+				$attributes->add('onclick', $onclick);
+			} else {
+				$onclick = '';
 			}
 		} else {
 			$onclick = '';

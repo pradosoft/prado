@@ -97,18 +97,18 @@ class TGettext_MO extends TGettext
 	}
 
 	/**
-	 * _readInt
-	 *
-	 * @access  private
-	 * @param   bool $bigendian  $bigendian
-	 * @return  int
+	 * Reads a 32-bit unsigned integer from the MO file.
+	 * @param bool $bigendian whether the integer is big-endian.
+	 * @return int the integer, -1 when fewer than 4 bytes remain.
 	 * @phpstan-impure
 	 */
 	public function _readInt($bigendian = false)
 	{
-		//unpack returns a reference????
-		$unpacked = unpack($bigendian ? 'N' : 'V', $this->_read(4));
-		return array_shift($unpacked);
+		$bytes = (string) $this->_read(4);
+		if (strlen($bytes) < 4) {
+			return -1;
+		}
+		return unpack($bigendian ? 'N' : 'V', $bytes)[1];
 	}
 
 	/**
@@ -158,7 +158,31 @@ class TGettext_MO extends TGettext
 	public function _readStr($params)
 	{
 		fseek($this->_handle, $params['offset']);
-		return $this->_read($params['length']);
+		return $params['length'] > 0 ? $this->_read($params['length']) : '';
+	}
+
+	/**
+	 * Reads the string of a hash table entry that lies within the file.
+	 * @param array $entry the `length` and `offset` of the string.
+	 * @param int $size the size of the file.
+	 * @return ?string the string, null when the entry is truncated or outside the file.
+	 */
+	private function readTableString(array $entry, int $size): ?string
+	{
+		if ($entry['length'] < 0 || $entry['offset'] < 0 || $entry['offset'] + $entry['length'] > $size) {
+			return null;
+		}
+		return $this->_readStr($entry);
+	}
+
+	/**
+	 * Releases the lock of the open MO file and closes it.
+	 */
+	private function closeHandle(): void
+	{
+		@flock($this->_handle, LOCK_UN);
+		@fclose($this->_handle);
+		$this->_handle = null;
 	}
 
 	/**
@@ -186,9 +210,12 @@ class TGettext_MO extends TGettext
 
 		// read (part of) magic number from MO file header and define endianess
 
-		//unpack returns a reference????
-		$unpacked = unpack('c', $this->_read(4));
-		switch ($magic = array_shift($unpacked)) {
+		$magic = $this->_read(4);
+		if (strlen($magic) < 4) {
+			$this->closeHandle();
+			return false;
+		}
+		switch (unpack('c', $magic)[1]) {
 			case -34:
 				$be = false;
 				break;
@@ -198,11 +225,13 @@ class TGettext_MO extends TGettext
 				break;
 
 			default:
+				$this->closeHandle();
 				return false;
 		}
 
 		// check file format revision - we currently only support 0
 		if (0 !== ($_rev = $this->_readInt($be))) {
+			$this->closeHandle();
 			return false;
 		}
 
@@ -213,6 +242,11 @@ class TGettext_MO extends TGettext
 		$offset_original = $this->_readInt($be);
 		// offset of hashing table of the msgstrs
 		$offset_translat = $this->_readInt($be);
+
+		if ($count < 0 || $offset_original < 0 || $offset_translat < 0) {
+			$this->closeHandle();
+			return false;
+		}
 
 		// move to msgid hash table
 		fseek($this->_handle, $offset_original);
@@ -237,15 +271,23 @@ class TGettext_MO extends TGettext
 		}
 
 		// read all
+		$size = fstat($this->_handle)['size'];
+		$strings = [];
 		for ($i = 0; $i < $count; $i++) {
-			$this->strings[$this->_readStr($original[$i])] =
-				$this->_readStr($translat[$i]);
+			$msgid = $this->readTableString($original[$i], $size);
+			$msgstr = $this->readTableString($translat[$i], $size);
+			if ($msgid === null || $msgstr === null) {
+				$this->closeHandle();
+				return false;
+			}
+			$strings[$msgid] = $msgstr;
 		}
 
 		// done
-		@flock($this->_handle, LOCK_UN);
-		@fclose($this->_handle);
-		$this->_handle = null;
+		$this->closeHandle();
+		foreach ($strings as $msgid => $msgstr) {
+			$this->strings[$msgid] = $msgstr;
+		}
 
 		// check for meta info
 		if (isset($this->strings[''])) {

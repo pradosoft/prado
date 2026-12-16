@@ -49,7 +49,7 @@ class TTimeTriggeredCallback extends TCallback
 			throw new TConfigurationException('callback_interval_be_positive', $this->getID());
 		}
 
-		if ($this->getInterval() === $value) {
+		if ((float) $this->getInterval() === $interval) {
 			return;
 		}
 

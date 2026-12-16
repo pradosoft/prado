@@ -221,6 +221,21 @@ class TThemeManagerTest extends \PHPUnit\Framework\TestCase
 		$this->assertContains('ThemeBeta', $themes);
 	}
 
+	public function testGetAvailableThemesListsAThemeNamedZero(): void
+	{
+		$manager = new TThemeManager();
+		$basePath = $this->createTmpDir('prado_themes_zero_');
+		foreach (['0', 'Other'] as $name) {
+			mkdir($basePath . DIRECTORY_SEPARATOR . $name);
+			$this->_tmpDirs[] = $basePath . DIRECTORY_SEPARATOR . $name;
+		}
+		$this->setBasePath($manager, $basePath);
+
+		$themes = $manager->getAvailableThemes();
+		sort($themes);
+		$this->assertSame(['0', 'Other'], $themes);
+	}
+
 	public function testGetAvailableThemesReturnsEmptyArrayForEmptyDirectory(): void
 	{
 		$manager = new TThemeManager();

@@ -61,6 +61,22 @@ and upgrades without them. The 4.4 UPGRADE.md lists every change.
 
 Upgrading from v4.3.2
 ---------------------
+- The bug fixes back-ported from 4.4 (#1497) change these results; HISTORY.md lists every fix:
+  - A module's `lazy` attribute is read as a boolean: `lazy="false"`, or any value other than `true`, loads the
+    module at once. Any non-empty string deferred it.
+  - `TArraySubscription::subscribe()` throws for a list key outside 0 to `count()`, and `clear()` of a read-only
+    `TWeakMap` throws, as their read-only and bounds checks document; both changed the collection before.
+  - A condition of `'0'` in `TSqlCriteria` and `TDbCommandBuilder` is the clause `WHERE 0`; it was ignored, so
+    `deleteAll('0')` deleted every row.
+  - `TDbCache::set()` on SQLite with no cache table and `AutoCreateCacheTable` off returns false, as on the other drivers; it
+    threw `TDbException`.
+  - `TTheme` caches its CSS list for each culture. In Performance mode, flush the cache after the upgrade, since
+    the entries that 4.3.2 wrote hold the list of the first culture.
+  - A `TSoapService` ConfigFile that is not an XML document, or a PHP file that returns no array, throws
+    `soapservice_configfile_unreadable`; a PHP-configured application reads a PHP ConfigFile.
+  - A `TEventTriggeredCallback` `EventName` with an `On` prefix in any letter case, such as `OnClick`, listens to
+    `click`; only a lowercase `on` prefix was stripped.
+  - `TCachedHttpClient` stores a body of at most `MaxBodySize` bytes, 4 MiB by default; `0` stores any size.
 - A ValidationKey or EncryptionKey that `TSecurityManager` generates is 64 hexadecimal characters, 256 bits;
   it was 32 characters. A key already in the application global state is kept, so existing signed and
   encrypted data stays valid. To move an existing application to 256 bit keys, configure new ValidationKey

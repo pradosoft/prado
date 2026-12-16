@@ -3,7 +3,10 @@
 namespace Prado\Test\Unit\I18N;
 
 use PHPUnit\Framework\TestCase;
+use Prado\Collections\TMap;
+use Prado\Exceptions\TConfigurationException;
 use Prado\I18N\TGlobalization;
+use Prado\Test\Unit\PradoUnit;
 
 class TGlobalizationTest extends TestCase
 {
@@ -459,4 +462,43 @@ class TGlobalizationTest extends TestCase
 		$this->glob->setIsCultureRTL('0');
 		$this->assertFalse($this->glob->getIsCultureRTL());
 	}
+
+	/**
+	 * Calls the protected setTranslationConfiguration().
+	 */
+	private function configure(array|TMap $config): void
+	{
+		PradoUnit::invoke($this->glob, 'setTranslationConfiguration', $config);
+	}
+
+	/**
+	 * Asserts that a callable throws a TConfigurationException with an error code.
+	 */
+	private function assertConfigurationError(string $errorCode, callable $callable): void
+	{
+		try {
+			$callable();
+			$this->fail("Expected TConfigurationException '$errorCode'.");
+		} catch (TConfigurationException $e) {
+			$this->assertSame($errorCode, $e->getErrorCode());
+		}
+	}
+
+	public function testFileSourceIsRequired()
+	{
+		$this->assertConfigurationError('globalization_source_required', fn () => $this->configure(['type' => 'PHP']));
+		$this->assertConfigurationError('globalization_source_required', fn () => $this->configure(new TMap(['type' => 'gettext', 'source' => ''])));
+	}
+
+	public function testFileSourceMustBeANamespacePath()
+	{
+		$this->assertConfigurationError('globalization_source_invalid', fn () => $this->configure(['type' => 'XLIFF', 'source' => 'NoSuchI18NAlias.messages']));
+		$this->assertConfigurationError('globalization_source_invalid', fn () => $this->configure(['type' => 'XLIFF', 'source' => 'messages']));
+	}
+
+	public function testTranslationCatalogueIsNullWithoutAConfiguration()
+	{
+		$this->assertNull($this->glob->getTranslationCatalogue());
+	}
+
 }

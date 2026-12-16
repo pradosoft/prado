@@ -2,6 +2,8 @@
 
 namespace Prado\Test\Unit\Web\UI;
 
+use Prado\Prado;
+use Prado\Web\Services\TPageService;
 use Prado\Web\UI\TPage;
 use Prado\Web\UI\TPageStatePersister;
 use Prado\Web\UI\TSessionPageStatePersister;
@@ -670,6 +672,33 @@ class TPageTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals('PRADO_CALLBACK_PARAMETER', TPage::FIELD_CALLBACK_PARAMETER);
 	}
 
+	/**
+	 * Returns the client script manager of a new page whose service names the given class.
+	 * @param string $class the ClientScriptManagerClass of the page service
+	 */
+	private function clientScriptOfClass(string $class): TClientScriptManager
+	{
+		$app = Prado::getApplication();
+		$savedService = $app->getService();
+		$service = new TPageService();
+		$service->setClientScriptManagerClass($class);
+		$app->setService($service);
+		try {
+			$page = new TPage();
+			$manager = $page->getClientScript();
+			$this->assertSame($manager, $page->getClientScript());
+			return $manager;
+		} finally {
+			$app->setService($savedService);
+		}
+	}
+
+	public function testGetClientScriptAcceptsAnAliasedShortClassName(): void
+	{
+		$this->assertInstanceOf(TClientScriptManager::class, $this->clientScriptOfClass('TClientScriptManager'));
+		$this->assertInstanceOf(TClientScriptManager::class, $this->clientScriptOfClass('TClientScriptManager'));
+	}
+
 	// -----------------------------------------------------------------------
 	// endFormRender: focus registration
 	// -----------------------------------------------------------------------
@@ -711,6 +740,20 @@ class TPageTest extends \PHPUnit\Framework\TestCase
 		$page->endFormRender(null);
 
 		$this->assertSame([$control->getClientID()], $page->getClientScript()->focusTargets);
+	}
+
+	public function testEndFormRenderRegistersNoFocusForAnInvisibleControl(): void
+	{
+		$page = $this->createPageWithClientScript();
+		$control = new TControl();
+		$control->setID('myControl');
+		$control->setPage($page);
+		$control->setVisible(false);
+		$page->setFocus($control);
+		$page->endFormRender(null);
+
+		$this->assertSame([], $page->getClientScript()->focusTargets);
+		$this->assertFalse($page->getInFormRender());
 	}
 
 	public function testEndFormRenderIgnoresPostedLastFocus(): void

@@ -284,4 +284,39 @@ class TXmlDocumentTest extends \PHPUnit\Framework\TestCase
 		self::assertEquals('1.0', $document2->getVersion());
 		self::assertEquals('', $document2->getEncoding());
 	}
+
+	public function testSaveToFileThrowsTIOExceptionWhenTheFileCannotBeOpened()
+	{
+		$file = __DIR__ . '/data/missing-directory/tmp.xml';
+		$xmldoc = new TXmlDocument('1.0', 'utf-8');
+		$xmldoc->setTagName('root');
+
+		$this->expectException(TIOException::class);
+		$xmldoc->saveToFile($file);
+	}
+
+	public function testLoadFromStringWithAnUndeclaredNamespacePrefix()
+	{
+		$useInternalErrors = libxml_use_internal_errors(false);
+		try {
+			$xmldoc = new TXmlDocument();
+			self::assertTrue($xmldoc->loadFromString('<root><y:child/></root>'));
+			self::assertSame('y:child', $xmldoc->getElements()->itemAt(0)->getTagName());
+			self::assertFalse(libxml_use_internal_errors());
+			self::assertFalse(libxml_get_last_error());
+		} finally {
+			libxml_use_internal_errors($useInternalErrors);
+		}
+	}
+
+	public function testXPathMatchesTheDocumentElement()
+	{
+		$xmldoc = new TXmlDocument();
+		$xmldoc->loadFromString('<root><item id="1"/></root>');
+
+		self::assertSame([$xmldoc], $xmldoc->xpath('/root')->toArray());
+		self::assertSame([$xmldoc, $xmldoc[0]], $xmldoc->xpath('//*')->toArray());
+		self::assertSame([$xmldoc[0]], $xmldoc->xpath('/root/item')->toArray());
+	}
+
 }

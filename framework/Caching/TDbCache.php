@@ -41,13 +41,14 @@ use Prado\Util\Cron\TCronTaskInfo;
  * ```sql
  * CREATE TABLE pradocache (itemkey CHAR(128), value BLOB, expire INT)
  * CREATE INDEX IX_itemkey ON pradocache (itemkey)
- * CREATE INDEX IX_expire ON pradocache (expire)
+ * CREATE INDEX IX_pradocache_expire ON pradocache (expire)
  * ```
  *
  * Note, some DBMS might not support BLOB type. In this case, replace 'BLOB' with a suitable
  * binary data type (e.g. LONGBLOB in MySQL, BYTEA in PostgreSQL.)
  *
  * Important: Make sure that the indices are non-unique!
+ * The `expire` index of an automatically created table is named after the table.
  *
  * If you want to change the cache table name, or if you want to create the table by yourself,
  * you may set {@see \Prado\Caching\TDbCache::setCacheTableName() CacheTableName} and {@see \Prado\Caching\TDbCache::setAutoCreateCacheTable() AutoCreateCacheTableName} properties.
@@ -220,7 +221,7 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 				$sql = 'CREATE TABLE ' . $this->_cacheTable . " (itemkey CHAR(128) PRIMARY KEY, value $blob, expire INTEGER)";
 				$db->createCommand($sql)->execute();
 
-				$sql = 'CREATE INDEX IX_expire ON ' . $this->_cacheTable . ' (expire)';
+				$sql = 'CREATE INDEX ' . $this->getExpireIndexName() . ' ON ' . $this->_cacheTable . ' (expire)';
 				$db->createCommand($sql)->execute();
 
 				$this->_createCheck = true;
@@ -230,6 +231,17 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 			}
 		}
 		$this->_cacheInitialized = true;
+	}
+
+	/**
+	 * Returns the name of the index on the `expire` column, derived from the table name.
+	 * SQLite and PostgreSQL scope index names to the schema, so each cache table has its own.
+	 * @return string `IX_`, the table name with each run of non-word characters as `_`, and `_expire`.
+	 * @since 4.3.3
+	 */
+	protected function getExpireIndexName(): string
+	{
+		return 'IX_' . preg_replace('/\W+/', '_', $this->getCacheTableName()) . '_expire';
 	}
 
 	/**
@@ -399,7 +411,7 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 	 * ```sql
 	 * CREATE TABLE pradocache (itemkey CHAR(128), value BLOB, expire INT)
 	 * CREATE INDEX IX_itemkey ON pradocache (itemkey)
-	 * CREATE INDEX IX_expire ON pradocache (expire)
+	 * CREATE INDEX IX_pradocache_expire ON pradocache (expire)
 	 * ```
 	 *
 	 * Note, some DBMS might not support BLOB type. In this case, replace 'BLOB' with a suitable
@@ -447,14 +459,8 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 		}
 
 		$sql = 'SELECT value FROM ' . $this->_cacheTable . ' WHERE itemkey=:key AND (expire=0 OR expire>=' . time() . ') ORDER BY expire DESC';
-		$command = $this->getDbConnection()->createCommand($sql);
-		$command->bindValue(':key', $key, \PDO::PARAM_STR);
-		try {
-			return unserialize($command->queryScalar());
-		} catch (\Exception $e) {
-			$this->initializeCache(true);
-			return unserialize($command->queryScalar());
-		}
+		$db = $this->getDbConnection();
+		return unserialize($this->runCacheCommand($sql, [':key' => [$key, $db::PARAM_STR]], 'queryScalar'));
 	}
 
 	/**
@@ -478,7 +484,7 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 			if (in_array($driver, [TDbDriver::DRIVER_MYSQL, TDbDriver::EXTENSION_MYSQLI, TDbDriver::DRIVER_SQLITE])) {
 				$sql = "REPLACE INTO {$this->_cacheTable} (itemkey,value,expire) VALUES (:key,:value,$expire)";
 			} elseif ($driver === TDbDriver::DRIVER_PGSQL) {
-				$sql = "INSERT INTO {$this->_cacheTable} (itemkey, value, expire) VALUES (:key, :value, :expire) " .
+				$sql = "INSERT INTO {$this->_cacheTable} (itemkey, value, expire) VALUES (:key, :value, $expire) " .
 					"ON CONFLICT (itemkey) DO UPDATE SET value = EXCLUDED.value, expire = EXCLUDED.expire";
 			} else {
 				$sql = "MERGE INTO {$this->_cacheTable} AS c " .
@@ -490,21 +496,11 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 					"INSERT (itemkey, value, expire) " .
 					"VALUES (data.itemkey, data.value, data.expire)";
 			}
-			$command = $db->createCommand($sql);
-			$command->bindValue(':key', $key, $db::PARAM_STR);
-			$command->bindValue(':value', serialize($value), $db::PARAM_LOB);
-
 			try {
-				$command->execute();
+				$this->runCacheCommand($sql, [':key' => [$key, $db::PARAM_STR], ':value' => [serialize($value), $db::PARAM_LOB]]);
 				return true;
 			} catch (\Exception $e) {
-				try {
-					$this->initializeCache(true);
-					$command->execute();
-					return true;
-				} catch (\Exception $e) {
-					return false;
-				}
+				return false;
 			}
 		} else {
 			$isCurrentTransaction = $this->getDbConnection()->getCurrentTransaction();
@@ -538,21 +534,11 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 		$expire = ($expire <= 0) ? 0 : time() + $expire;
 		$sql = "INSERT INTO {$this->_cacheTable} (itemkey,value,expire) VALUES(:key,:value,$expire)";
 		$db = $this->getDbConnection();
-		$command = $db->createCommand($sql);
-		$command->bindValue(':key', $key, $db::PARAM_STR);
-		$command->bindValue(':value', serialize($value), $db::PARAM_LOB);
-
 		try {
-			$command->execute();
+			$this->runCacheCommand($sql, [':key' => [$key, $db::PARAM_STR], ':value' => [serialize($value), $db::PARAM_LOB]]);
 			return true;
 		} catch (\Exception $e) {
-			try {
-				$this->initializeCache(true);
-				$command->execute();
-				return true;
-			} catch (\Exception $e) {
-				return false;
-			}
+			return false;
 		}
 	}
 
@@ -569,16 +555,8 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 		}
 
 		$db = $this->getDbConnection();
-		$command = $db->createCommand("DELETE FROM {$this->_cacheTable} WHERE itemkey=:key");
-		$command->bindValue(':key', $key, $db::PARAM_STR);
-		try {
-			$command->execute();
-			return true;
-		} catch (\Exception $e) {
-			$this->initializeCache(true);
-			$command->execute();
-			return true;
-		}
+		$this->runCacheCommand("DELETE FROM {$this->_cacheTable} WHERE itemkey=:key", [':key' => [$key, $db::PARAM_STR]]);
+		return true;
 	}
 
 	/**
@@ -591,18 +569,40 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 		if (!$this->_cacheInitialized) {
 			$this->initializeCache();
 		}
-		$command = $this->getDbConnection()->createCommand("DELETE FROM {$this->_cacheTable}");
 		try {
-			$command->execute();
+			$this->runCacheCommand("DELETE FROM {$this->_cacheTable}");
 		} catch (\Exception $e) {
-			try {
-				$this->initializeCache(true);
-				$command->execute();
-				return true;
-			} catch (\Exception $e) {
-				return false;
-			}
+			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Runs a command on the cache table, and runs it once more after initializing the
+	 * table again when it fails. Each attempt creates and binds its own command, since a
+	 * driver that prepares a statement as it is bound, such as SQLite, fails there for a
+	 * missing table.
+	 * @param string $sql the SQL statement.
+	 * @param array<string, array{0: mixed, 1: int}> $params the value and PDO type of each parameter, by name.
+	 * @param string $method the {@see \Prado\Data\TDbCommand} method that runs the command: `execute` or `queryScalar`.
+	 * @throws \Exception if the second attempt fails.
+	 * @return mixed the result of $method.
+	 * @since 4.3.3
+	 */
+	protected function runCacheCommand(string $sql, array $params = [], string $method = 'execute'): mixed
+	{
+		$attempt = function () use ($sql, $params, $method): mixed {
+			$command = $this->getDbConnection()->createCommand($sql);
+			foreach ($params as $name => [$value, $type]) {
+				$command->bindValue($name, $value, $type);
+			}
+			return $command->$method();
+		};
+		try {
+			return $attempt();
+		} catch (\Exception $e) {
+			$this->initializeCache(true);
+			return $attempt();
+		}
 	}
 }

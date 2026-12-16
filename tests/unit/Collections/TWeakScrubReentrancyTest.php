@@ -67,6 +67,37 @@ class WeakScrubReentryInjector extends TWeakCallableCollection
 }
 
 /**
+ * Subclass that runs a callable once, right after turning DiscardInvalid on
+ * registers its first object.  The callable drops the last reference to an
+ * object whose destructor removes an entry that is not registered yet.
+ */
+class WeakMapTransitionInjector extends TWeakMap
+{
+	/** @var ?\Closure The closure to invoke after the first registration. */
+	public ?\Closure $afterFirstRegister = null;
+
+	public function enableDiscardInvalid(): void
+	{
+		$this->setDiscardInvalid(true);
+	}
+
+	public function getWeakObjectCount(object $object): ?int
+	{
+		return $this->weakObjectCount($object);
+	}
+
+	protected function weakAdd(object $object): int
+	{
+		$count = parent::weakAdd($object);
+		if (($callable = $this->afterFirstRegister) !== null) {
+			$this->afterFirstRegister = null;
+			$callable();
+		}
+		return $count;
+	}
+}
+
+/**
  * Regression tests for the snapshot/identify + identity-based-remove
  * scrubbing algorithm shared by {@see TWeakCallableCollection}, {@see TWeakList},
  * and {@see TWeakMap}. The earlier implementation guarded the scrub with a
@@ -250,5 +281,187 @@ class TWeakScrubReentrancyTest extends \PHPUnit\Framework\TestCase
 		iterator_to_array($map);
 
 		$this->assertSame(1, $map->getCount(), 'TWeakMap: entry with stale value must be removed');
+	}
+
+	public function testWeakMap_destructorRemovesUnregisteredEntryDuringDiscardInvalidTransition(): void
+	{
+		$map = new WeakMapTransitionInjector(null, null, false);
+		$keep = new WeakScrubReentryTarget();
+		$removed = new WeakScrubReentryTarget();
+		$map->add('keep', $keep);
+		$map->add('removed', $removed);
+
+		$fired = false;
+		$trap = new WeakScrubReentryTarget();
+		$trap->onDestruct = function () use ($map, &$fired): void {
+			$fired = true;
+			$map->remove('removed');
+		};
+		$map->afterFirstRegister = function () use (&$trap): void {
+			$trap = null;
+		};
+
+		$map->enableDiscardInvalid();
+
+		$this->assertTrue($fired, 'The destructor fired during the transition');
+		$this->assertTrue($map->getDiscardInvalid());
+		$this->assertSame(['keep' => $keep], $map->toArray());
+		$this->assertSame(1, $map->getWeakObjectCount($keep));
+
+		$keep = null;
+		$this->assertSame(0, $map->getCount(), 'The registered entry is scrubbed once its value is collected');
+	}
+
+	public function testWeakMap_destructorRemovesDuplicateValueDuringDiscardInvalidTransition(): void
+	{
+		$map = new WeakMapTransitionInjector(null, null, false);
+		$value = new WeakScrubReentryTarget();
+		$map->add('first', $value);
+		$map->add('second', $value);
+
+		$trap = new WeakScrubReentryTarget();
+		$trap->onDestruct = function () use ($map): void {
+			$map->remove('second');
+		};
+		$map->afterFirstRegister = function () use (&$trap): void {
+			$trap = null;
+		};
+
+		$map->enableDiscardInvalid();
+
+		$this->assertSame(['first' => $value], $map->toArray());
+		$this->assertSame(1, $map->getWeakObjectCount($value), 'The remaining entry keeps its value registered');
+
+		$value = null;
+		$this->assertSame(0, $map->getCount());
+	}
+
+	// -----------------------------------------------------------------------
+	// clear() with a destructor mutating the collection
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Returns a Closure that is the only holder of a target whose destructor runs
+	 * $onDestruct, so removing the Closure from a collection fires the destructor.
+	 */
+	private function closureHoldingTrap(\Closure $onDestruct, ?bool &$fired): \Closure
+	{
+		$fired = false;
+		$trap = new WeakScrubReentryTarget();
+		$trap->onDestruct = function () use ($onDestruct, &$fired): void {
+			$fired = true;
+			$onDestruct();
+		};
+		return function () use ($trap): void {
+		};
+	}
+
+	public function testWeakList_clearSurvivesDestructorRemovingAnEntry(): void
+	{
+		$list = new TWeakList();
+		$keep = new WeakScrubReentryTarget();
+		$list->add($keep);
+		$list->add($this->closureHoldingTrap(function () use ($list, $keep): void {
+			$list->remove($keep);
+		}, $fired));
+
+		$list->clear();
+
+		$this->assertTrue($fired);
+		$this->assertSame(0, $list->getCount());
+		$this->assertSame([], $list->toArray());
+		$this->assertSame(0, $list->add($keep), 'The list is usable after clear');
+	}
+
+	public function testWeakList_clearRemovesEntryInsertedByDestructor(): void
+	{
+		$list = new TWeakList();
+		$inject = new WeakScrubReentryTarget();
+		$list->add($this->closureHoldingTrap(function () use ($list, $inject): void {
+			$list->add($inject);
+		}, $fired));
+
+		$list->clear();
+
+		$this->assertTrue($fired);
+		$this->assertSame(0, $list->getCount());
+	}
+
+	public function testWeakMap_clearSurvivesDestructorRemovingAnEntry(): void
+	{
+		$map = new TWeakMap();
+		$map->add('a', $this->closureHoldingTrap(function () use ($map): void {
+			$map->remove('c');
+		}, $fired));
+		$map->add('b', 'x');
+		$map->add('c', 'y');
+
+		$map->clear();
+
+		$this->assertTrue($fired);
+		$this->assertSame(0, $map->getCount());
+		$this->assertSame([], $map->toArray());
+	}
+
+	public function testWeakMap_clearRemovesEntryAddedByDestructor(): void
+	{
+		$map = new TWeakMap();
+		$map->add('a', $this->closureHoldingTrap(function () use ($map): void {
+			$map->add('added', 'x');
+		}, $fired));
+
+		$map->clear();
+
+		$this->assertTrue($fired);
+		$this->assertSame(0, $map->getCount());
+		$this->assertSame([], $map->toArray());
+	}
+
+	public function testWCC_clearSurvivesDestructorRemovingEntryAtAnotherPriority(): void
+	{
+		$col = new TWeakCallableCollection();
+		$keep = new WeakScrubReentryTarget();
+		$col->add($this->closureHoldingTrap(function () use ($col, $keep): void {
+			$col->remove([$keep, 'noopHandler']);
+		}, $fired), 5);
+		$col->add([$keep, 'noopHandler'], 10);
+
+		$col->clear();
+
+		$this->assertTrue($fired);
+		$this->assertSame(0, $col->getCount());
+		$this->assertSame([], $col->getPriorities());
+	}
+
+	public function testWCC_clearSurvivesDestructorRemovingEntryAtTheSamePriority(): void
+	{
+		$col = new TWeakCallableCollection();
+		$keep = new WeakScrubReentryTarget();
+		$col->add([$keep, 'noopHandler'], 5);
+		$col->add('strlen', 5);
+		$col->add($this->closureHoldingTrap(function () use ($col, $keep): void {
+			$col->remove([$keep, 'noopHandler']);
+		}, $fired), 5);
+
+		$col->clear();
+
+		$this->assertTrue($fired);
+		$this->assertSame(0, $col->getCount());
+		$this->assertSame([], $col->toArray());
+	}
+
+	public function testWCC_clearRemovesEntryInsertedByDestructor(): void
+	{
+		$col = new TWeakCallableCollection();
+		$inject = new WeakScrubReentryTarget();
+		$col->add($this->closureHoldingTrap(function () use ($col, $inject): void {
+			$col->add([$inject, 'noopHandler']);
+		}, $fired));
+
+		$col->clear();
+
+		$this->assertTrue($fired);
+		$this->assertSame(0, $col->getCount());
+		$this->assertSame([], $col->getPriorities());
 	}
 }

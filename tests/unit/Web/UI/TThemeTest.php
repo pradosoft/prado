@@ -684,4 +684,49 @@ class TThemeTest extends \PHPUnit\Framework\TestCase
 		$files = $theme->getJavaScriptFiles();
 		$this->assertIsArray($files);
 	}
+
+	/**
+	 * Writes a file of the theme directory.
+	 * @param string $name the file name
+	 * @param string $content the file content
+	 */
+	private function writeThemeFile(string $name, string $content = ''): void
+	{
+		file_put_contents($this->_themePath . DIRECTORY_SEPARATOR . $name, $content);
+	}
+
+	public function testConstructParsesTheSkinFilesWithASkinID()
+	{
+		$this->writeThemeFile('label.skin', "<com:TLabel Text=\"Default\" />\n<com:TLabel SkinID=\"Big\" Text=\"Big\" />\n");
+
+		$theme = new TTheme($this->_themePath, '/themes/testtheme');
+
+		$skins = $theme->getSkins();
+		$this->assertSame([0, 'Big'], array_keys($skins[TLabel::class]));
+		$label = new TLabel();
+		$this->assertTrue($theme->applySkin($label));
+		$this->assertSame('Default', $label->getText());
+		$label = new TLabel();
+		$label->setSkinID('Big');
+		$this->assertTrue($theme->applySkin($label));
+		$this->assertSame('Big', $label->getText());
+	}
+
+	public function testConstructRejectsADuplicatedSkinIDAcrossSkinFiles()
+	{
+		$this->writeThemeFile('a.skin', '<com:TLabel SkinID="Big" Text="a" />');
+		$this->writeThemeFile('b.skin', '<com:TLabel SkinID="Big" Text="b" />');
+		$this->expectException(\Prado\Exceptions\TConfigurationException::class);
+		$this->expectExceptionMessage('Big');
+		new TTheme($this->_themePath, '/themes/testtheme');
+	}
+
+	public function testFileUrlsJoinTheThemeUrlWithASlash()
+	{
+		$this->writeThemeFile('a.css');
+		$this->writeThemeFile('b.js');
+		$theme = new TTheme($this->_themePath, '/themes/t');
+		$this->assertSame(['/themes/t/a.css'], array_values($theme->getStyleSheetFiles()));
+		$this->assertSame(['/themes/t/b.js'], $theme->getJavaScriptFiles());
+	}
 }

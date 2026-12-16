@@ -479,8 +479,7 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 		$key = 'no_auto_create_key';
 		$value = 'no_auto_create_value';
 
-		$this->expectException(\Prado\Exceptions\TDbException::class);
-		$this->_cache->set($key, $value);
+		$this->assertFalse($this->_cache->set($key, $value));
 	}
 
 	public function testCustomCacheTableName()
@@ -719,4 +718,54 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 		$result = $this->_cache->get($key);
 		$this->assertEquals('after_delete', $result);
 	}
+
+	public function testTwoCacheTablesInOneDatabase()
+	{
+		$this->initCache();
+		$second = new TDbCache();
+		$second->setPrimaryCache(false);
+		$second->setCacheTableName('second_cache');
+		$second->setConnectionString('sqlite:' . $this->_dbFile);
+		$second->init(null);
+
+		try {
+			$this->assertTrue($this->_cache->set('key', 'first'));
+			$this->assertTrue($second->set('key', 'second'));
+			$this->assertSame('first', $this->_cache->get('key'));
+			$this->assertSame('second', $second->get('key'));
+		} finally {
+			$second->deactivateDbConnection(true);
+		}
+	}
+
+	public function testExpireIndexNameReplacesNonWordCharacters()
+	{
+		$this->_cache->setCacheTableName('main."my cache"');
+		$this->assertSame('IX_main_my_cache__expire', PradoUnit::invoke($this->_cache, 'getExpireIndexName'));
+	}
+
+	public function testEveryOperationRecreatesATableDroppedAfterInitialization()
+	{
+		$this->initCache();
+		$this->_cache->set('init', 'value');
+		$db = $this->_cache->getDbConnection();
+		$operations = [
+			'set' => fn () => $this->_cache->set('k', 'v'),
+			'add' => fn () => $this->_cache->add('k', 'v'),
+			'get' => fn () => $this->_cache->get('k'),
+			'delete' => fn () => $this->_cache->delete('k'),
+			'flush' => fn () => $this->_cache->flush(),
+		];
+		foreach ($operations as $name => $operation) {
+			$db->createCommand('DROP TABLE IF EXISTS pradocache')->execute();
+			try {
+				$operation();
+			} catch (\Exception $e) {
+				$this->fail("$name threw " . $e->getMessage());
+			}
+			$this->assertTrue($this->_cache->set('after', $name), $name);
+			$this->assertSame($name, $this->_cache->get('after'), $name);
+		}
+	}
+
 }

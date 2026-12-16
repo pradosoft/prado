@@ -2175,6 +2175,27 @@ class TAssetManagerTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * A broken link to a directory is removed; Windows removes it with rmdir.
+	 * The test passes on platforms where unlink() removes the link.
+	 */
+	public function testValidateSymlinksBrokenDirectoryLink()
+	{
+		$this->requireSymlinks();
+		$manager = $this->newAssetManager();
+		$manager->setBaseUrl('/');
+		$manager->init(null);
+
+		$target = self::$assetDir . DIRECTORY_SEPARATOR . 'broken_dir_target';
+		$link = self::$assetDir . DIRECTORY_SEPARATOR . 'broken_dir_link';
+		mkdir($target, Prado::getDefaultDirPermissions());
+		symlink('broken_dir_target', $link);
+		rmdir($target);
+
+		self::assertFalse($manager->validateSymlinks($link, true));
+		self::assertFalse(is_link($link));
+	}
+
+	/**
 	 * validateSymlinks sweeps the hierarchy, removing broken links and keeping intact
 	 * ones, and returns the count of broken links found.
 	 */

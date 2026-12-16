@@ -274,5 +274,47 @@ class TShellDbCronActionTest extends \PHPUnit\Framework\TestCase
 		//$app->setModule('ShellCron', null);
 		$cron->unlisten();
 	}
-	
+
+	public function testActionAddAndUpdateKeepAnEqualsSignInAValue()
+	{
+		$cron = new TDbCronManager();
+		$cron->setId('cronmodule80');
+		$cron->init([]);
+		$this->obj->setCronModule($cron);
+		try {
+			self::assertTrue($this->obj->actionAdd(['cron/add', 'equalsTask', 'cronclean', '0 0 1 1 ? 2099', 'username=a=b']));
+			self::assertStringContainsString("Task 'equalsTask' was added to the database", $this->writer->flush());
+			self::assertSame('a=b', $cron->getTask('equalsTask')->getUserName());
+			self::assertTrue($this->obj->actionUpdate(['cron/update', 'equalsTask', 'ModuleId = c=d=e']));
+			self::assertStringContainsString("Task 'equalsTask' was updated in the database", $this->writer->flush());
+			self::assertSame('c=d=e', $cron->getTask('equalsTask')->getModuleId());
+		} finally {
+			$cron->removeTask('equalsTask');
+			$cron->unlisten();
+		}
+	}
+
+	public function testActionAddAndUpdateRejectAPropertyWithoutAValue()
+	{
+		$cron = new TDbCronManager();
+		$cron->setId('cronmodule79');
+		$cron->init([]);
+		$this->obj->setCronModule($cron);
+		try {
+			self::assertTrue($this->obj->actionAdd(['cron/add', 'noValueTask', 'cronclean', '0 0 1 1 ? 2099', 'username']));
+			self::assertStringContainsString("Task Property 'username' has no value", $this->writer->flush());
+			self::assertFalse($cron->taskExists('noValueTask'), 'the task is not added');
+
+			self::assertTrue($this->obj->actionAdd(['cron/add', 'noValueTask', 'cronclean', '0 0 1 1 ? 2099']));
+			$this->writer->flush();
+			foreach (['username', 'schedule'] as $property) {
+				self::assertTrue($this->obj->actionUpdate(['cron/update', 'noValueTask', $property]));
+				self::assertStringContainsString("Task Property '{$property}' has no value", $this->writer->flush());
+			}
+			self::assertSame('0 0 1 1 ? 2099', $cron->getTask('noValueTask')->getSchedule(), 'the task is not changed');
+		} finally {
+			$cron->removeTask('noValueTask');
+			$cron->unlisten();
+		}
+	}
 }

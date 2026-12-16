@@ -195,13 +195,18 @@ class TCallbackPageStateTracker
 	}
 
 	/**
-	 * Updates/adds a list of attributes on the control.
+	 * Updates/adds a list of attributes on the control, and removes each attribute
+	 * whose value is null.
 	 * @param array $attributes list of attribute name-value pairs.
 	 */
 	protected function updateAttributes($attributes)
 	{
 		foreach ($attributes as $name => $value) {
-			$this->client()->setAttribute($this->_control, $name, $value);
+			if ($value === null) {
+				$this->client()->removeAttribute($this->_control, $name);
+			} else {
+				$this->client()->setAttribute($this->_control, $name, $value);
+			}
 		}
 	}
 }

@@ -222,7 +222,7 @@ class TDbParameterModule extends TDbModule implements IPermissions
 		$autoLoadField = $this->getAutoLoadField();
 		$where = ($autoLoadField ? " WHERE {$autoLoadField}=:auto" : '');
 		$cmd = $db->createCommand(
-			"SELECT {$this->_keyField} as keyField, {$this->_valueField}  as valueField FROM {$this->_tableName}{$where}"
+			"SELECT {$this->_keyField} as keyfield, {$this->_valueField} as valuefield FROM {$this->_tableName}{$where}"
 		);
 		if ($autoLoadField) {
 			$cmd->bindValue(':auto', $this->getAutoLoadBindValue(true), $db::PARAM_STR);
@@ -232,7 +232,7 @@ class TDbParameterModule extends TDbModule implements IPermissions
 		$appParameters = $this->getApplication()->getParameters();
 		$serializer = $this->getSerializer();
 		foreach ($results->readAll() as $row) {
-			$value = $row['valueField'];
+			$value = $row['valuefield'];
 			if ($serializer == self::SERIALIZE_PHP) {
 				if (($avalue = @unserialize($value)) !== false) {
 					$value = $avalue;
@@ -246,7 +246,7 @@ class TDbParameterModule extends TDbModule implements IPermissions
 					$value = $avalue;
 				}
 			}
-			$appParameters[$row['keyField']] = $value;
+			$appParameters[$row['keyfield']] = $value;
 		}
 	}
 
@@ -289,37 +289,55 @@ class TDbParameterModule extends TDbModule implements IPermissions
 	}
 
 	/**
-	 * Creates the DB table for storing log messages.
-	 * @todo create sequence for PostgreSQL, and other db
+	 * Creates the parameter table with a unique index on the key field and, when
+	 * {@see getAutoLoadField AutoLoadField} is set, an index on the auto load field.
+	 * The value column is `MEDIUMTEXT`, `TEXT` on PostgreSQL. Each statement runs on
+	 * its own; PostgreSQL does not prepare several statements as one.
 	 */
 	protected function createDbTable()
 	{
 		$db = $this->getDbConnection();
 		$driver = $db->getDriverName();
-		$autoidAttributes = '';
-		$autotype = 'INTEGER';
-		$postIndices = '; CREATE UNIQUE INDEX tkey ON ' . $this->_tableName . '(' . $this->_keyField . ');' .
-		($this->_autoLoadField ? ' CREATE INDEX tauto ON ' . $this->_tableName . '(' . $this->_autoLoadField . ');' : '');
+		$autoLoadDefault = '1';
+		$valueType = 'MEDIUMTEXT';
 
 		switch ($driver) {
 			case TDbDriver::DRIVER_SQLITE:
-				$autoidAttributes = ' AUTOINCREMENT';
+				$idColumn = 'INTEGER PRIMARY KEY AUTOINCREMENT';
 				break;
 			case TDbDriver::DRIVER_PGSQL:
-				$autotype = 'SERIAL';
+				$idColumn = 'SERIAL PRIMARY KEY';
+				$valueType = 'TEXT';
+				$autoLoadDefault = 'TRUE';
 				break;
 			default:	// mysql
-				$autoidAttributes = ' AUTO_INCREMENT';
+				$idColumn = 'INTEGER PRIMARY KEY AUTO_INCREMENT';
 				break;
 		}
 
-		$sql = 'CREATE TABLE ' . $this->_tableName . ' (
-			param_id ' . $autotype . ' PRIMARY KEY ' . $autoidAttributes . ', ' .
-			$this->_keyField . ' VARCHAR(128) NOT NULL,' .
-			$this->_valueField . ' MEDIUMTEXT' .
-			($this->_autoLoadField ? ', ' . $this->_autoLoadField . ' BOOLEAN NOT NULL DEFAULT 1' : '') .
-			')' . $postIndices;
-		$db->createCommand($sql)->execute();
+		$db->createCommand(
+			'CREATE TABLE ' . $this->_tableName . ' (param_id ' . $idColumn . ', ' .
+			$this->_keyField . ' VARCHAR(128) NOT NULL, ' .
+			$this->_valueField . ' ' . $valueType .
+			($this->_autoLoadField ? ', ' . $this->_autoLoadField . ' BOOLEAN NOT NULL DEFAULT ' . $autoLoadDefault : '') . ')'
+		)->execute();
+		$db->createCommand('CREATE UNIQUE INDEX ' . $this->getIndexName('tkey') . ' ON ' . $this->_tableName . ' (' . $this->_keyField . ')')->execute();
+		if ($this->_autoLoadField) {
+			$db->createCommand('CREATE INDEX ' . $this->getIndexName('tauto') . ' ON ' . $this->_tableName . ' (' . $this->_autoLoadField . ')')->execute();
+		}
+	}
+
+	/**
+	 * Names an index of the parameter table after the table. SQLite and PostgreSQL scope
+	 * index names to the schema, so two parameter tables in one database need distinct
+	 * index names.
+	 * @param string $suffix the index suffix: `tkey` or `tauto`.
+	 * @return string the table name with each run of non-word characters as `_`, `_`, and the suffix.
+	 * @since 4.3.3
+	 */
+	protected function getIndexName(string $suffix): string
+	{
+		return preg_replace('/\W+/', '_', $this->_tableName) . '_' . $suffix;
 	}
 
 	/**
@@ -372,12 +390,12 @@ class TDbParameterModule extends TDbModule implements IPermissions
 
 		$db = $this->getDbConnection();
 		$cmd = $db->createCommand(
-			"SELECT {$this->_valueField} as valueField FROM {$this->_tableName} WHERE {$this->_keyField}=:key LIMIT 1"
+			"SELECT {$this->_valueField} as valuefield FROM {$this->_tableName} WHERE {$this->_keyField}=:key LIMIT 1"
 		);
 		$cmd->bindParameter(":key", $key, $cmd->getConnection()::PARAM_STR);
 		$results = $cmd->queryRow();
 		$serializer = $this->getSerializer();
-		if (is_array($results) && ($value = $results['valueField']) !== null) {
+		if (is_array($results) && ($value = $results['valuefield']) !== null) {
 			if ($serializer == self::SERIALIZE_PHP) {
 				if (($avalue = @unserialize($value)) !== false) {
 					$value = $avalue;

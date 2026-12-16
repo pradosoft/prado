@@ -170,7 +170,7 @@ class TTarFileExtractor
 
 	/**
 	 * @var int GNU long-filepath extension (typeflag 'L', ASCII 76).
-	 * Used internally by {@see _readLongHeader()} — not a real file entry.
+	 * Used internally by {@see processLongHeader()} — not a real file entry.
 	 * @since 4.3.3
 	 */
 	public const TYPE_GNU_LONG_NAME = 76;   // ord('L')
@@ -1809,7 +1809,8 @@ class TTarFileExtractor
 	 * Extracts the archive to $p_destPath, optionally stripping a path prefix.
 	 * On failure, any newly-written files are removed and pre-existing files that
 	 * were overwritten are restored from backup, leaving the destination in its
-	 * pre-extraction state.
+	 * pre-extraction state.  A destination that climbs above the root, such as
+	 * `/../tmp`, names the path below the root (`/tmp`), as the filesystem resolves it.
 	 *
 	 * @param string  $p_destPath      Destination directory.
 	 * @param ?string $p_remove_path   Path prefix to strip from each entry's path.
@@ -1817,7 +1818,8 @@ class TTarFileExtractor
 	 */
 	protected function extractModify(string $p_destPath, ?string $p_remove_path = null): bool
 	{
-		if (!empty($p_destPath)) {
+		$p_destPath = $this->_normalizeDestination($p_destPath);
+		if ($p_destPath !== '') {
 			$p_checkPath = rtrim($p_destPath, '/\\');
 
 			// Pre-check: fail fast if the destination is not writable.
@@ -1958,7 +1960,7 @@ class TTarFileExtractor
 			}
 
 			// Decide whether this entry should be extracted.
-			$v_extract_file = !empty($p_destPath);
+			$v_extract_file = $p_destPath !== null && $p_destPath !== '';
 
 			if ($v_extract_file && is_array($p_file_list)) {
 				$v_extract_file = false;
@@ -2077,8 +2079,9 @@ class TTarFileExtractor
 				continue;
 			}
 
-			// Snapshot pre-existence before _dirCheck creates the directory.
-			$v_preexisted = @file_exists($extractedPath);
+			// Snapshot pre-existence before _dirCheck creates the directory.  A dangling
+			// symbolic link exists too; symlink() would follow it and write at its target.
+			$v_preexisted = @file_exists($extractedPath) || @is_link($extractedPath);
 
 			// ---------------------------------------------------------------
 			// Conflict resolution (non-directory entries only).
@@ -2231,13 +2234,14 @@ class TTarFileExtractor
 				}
 
 				$n = (int) floor($v_header['size'] / 512);
+				// A truncated archive reads short; the size check below reports it.
 				for ($i = 0; $i < $n; $i++) {
 					$v_content = $this->_readBlock();
-					fwrite($v_dest_file, $v_content, 512);
+					fwrite($v_dest_file, (string) $v_content, 512);
 				}
 				if (($v_header['size'] % 512) !== 0) {
 					$v_content = $this->_readBlock();
-					fwrite($v_dest_file, $v_content, ($v_header['size'] % 512));
+					fwrite($v_dest_file, (string) $v_content, ($v_header['size'] % 512));
 				}
 				@fclose($v_dest_file);
 
@@ -2317,18 +2321,18 @@ class TTarFileExtractor
 		$written = [];
 		$preWriteHook = null;
 
-		if (!empty($p_destPath)) {
+		if ($p_destPath !== '') {
 			// Compute the backup directory path.  The directory itself is created on
 			// demand — only when the first pre-existing file actually needs to be backed
 			// up.  Extracting into a new or empty destination never creates it.
 			$backupDir = rtrim($p_destPath, '/\\') . DIRECTORY_SEPARATOR . $this->_backup_dir_name();
 
 			// Pre-write hook: called once for each non-directory entry just before it is
-			// written, after all conflict checks pass.  Backs up any pre-existing file to
-			// $backupDir and records the write attempt in $written so the failure path
-			// knows what to clean up.
+			// written, after all conflict checks pass.  Backs up a file that existed before
+			// the extraction to $backupDir and records the write attempt in $written so the
+			// failure path knows what to clean up.  A repeated entry keeps the first backup.
 			$preWriteHook = function (string $extractedPath, bool $preexisted) use ($backupDir, &$backups, &$written): void {
-				if (file_exists($extractedPath) || is_link($extractedPath)) {
+				if (!isset($written[$extractedPath]) && (file_exists($extractedPath) || is_link($extractedPath))) {
 					// Create the backup directory on first use.
 					if (!is_dir($backupDir) && !@mkdir($backupDir, self::WORKING_DIR_MODE, true)) {
 						$this->_error("Unable to create restore backup directory '$backupDir'");
@@ -2371,12 +2375,8 @@ class TTarFileExtractor
 
 		if ($backupDir !== null) {
 			if ($v_result && $v_exception === null) {
-				// Success: discard all backups and clean up the backup directory.
-				foreach ($backups as $backupPath) {
-					if (file_exists($backupPath) || is_link($backupPath)) {
-						@unlink($backupPath);
-					}
-				}
+				// Success: discard all backups, a replaced directory too, and the backup directory.
+				$this->_removeDirectory($backupDir);
 			} else {
 				// Failure: remove newly-written files and restore original backups.
 				foreach ($written as $writtenPath => $unused) {
@@ -2482,7 +2482,14 @@ class TTarFileExtractor
 
 		$stagingManifest = [];
 
-		if (!$this->_openRead()) {
+		// _openRead() throws when the archive cannot be opened; the staging directory goes with it.
+		try {
+			$v_opened = $this->_openRead();
+		} catch (\Throwable $e) {
+			$this->_removeDirectory($stagingDir);
+			throw $e;
+		}
+		if (!$v_opened) {
 			$this->_removeDirectory($stagingDir);
 			return false;
 		}
@@ -2913,7 +2920,7 @@ class TTarFileExtractor
 					$this->_error("Unable to open in write mode '{$v_temppath}'");
 					return false;
 				}
-				while ($v_data = @fread($v_file_from, 1024)) {
+				while (($v_data = @fread($v_file_from, 1024)) !== false && $v_data !== '') {
 					@fwrite($v_file_to, $v_data);
 				}
 				@fclose($v_file_from);
@@ -3004,7 +3011,8 @@ class TTarFileExtractor
 	 * via {@see _decompressViaCli()}, identical to the strategy always used for LZMA.
 	 * After CLI decompression the resulting plain tar is opened with `fopen` and
 	 * `_workingCompression` is set to `COMPRESSION_NONE` so that subsequent read,
-	 * seek, and close calls use the plain-file variants.
+	 * seek, and close calls use the plain-file variants.  A decompressed tar that
+	 * cannot be opened is deleted.
 	 *
 	 * When CLI decompression is used, `$filepath` is updated to the decompressed
 	 * temp path so that the caller registers it for cleanup; when `$isTemporary`
@@ -3046,6 +3054,7 @@ class TTarFileExtractor
 				$filepath = $tempFile;
 				$handle = @fopen($tempFile, 'rb');
 				if ($handle === false) {
+					@unlink($tempFile);
 					return "Unable to open CLI-decompressed gzip in read binary mode '$tempFile'";
 				}
 				$workingCompression = self::COMPRESSION_NONE;
@@ -3068,6 +3077,7 @@ class TTarFileExtractor
 				$filepath = $tempFile;
 				$handle = @fopen($tempFile, 'rb');
 				if ($handle === false) {
+					@unlink($tempFile);
 					return "Unable to open CLI-decompressed bzip2 in read binary mode '$tempFile'";
 				}
 				$workingCompression = self::COMPRESSION_NONE;
@@ -3082,6 +3092,7 @@ class TTarFileExtractor
 				$filepath = $tempFile;
 				$handle = @fopen($tempFile, 'rb');
 				if ($handle === false) {
+					@unlink($tempFile);
 					return "Unable to open CLI-decompressed LZMA in read binary mode '$tempFile'";
 				}
 				$workingCompression = self::COMPRESSION_NONE;
@@ -3130,7 +3141,7 @@ class TTarFileExtractor
 		$cmdPath = null;
 		$cmdFlags = null;
 		// 'which' is the Unix tool locator; on Windows use 'where' (and take only the first line).
-		$isWindows = self::isSystemWindows();
+		$isWindows = static::isSystemWindows();
 		foreach ($candidates as [$name, $flags]) {
 			if ($isWindows) {
 				$raw = (string) shell_exec('where ' . escapeshellarg($name) . ' 2>NUL');
@@ -3383,7 +3394,8 @@ class TTarFileExtractor
 			$v_binary_data
 		);
 
-		$v_header['checksum'] = OctDec(trim($v_data['checksum']));
+		// A corrupt header holds other bytes; octdec() skips them and the checksum mismatches.
+		$v_header['checksum'] = @octdec(trim($v_data['checksum']));
 		if ($v_header['checksum'] !== $v_checksum) {
 			$v_header['filepath'] = '';
 			// Last two 512-byte blocks are all-NUL (end-of-archive marker).
@@ -3409,7 +3421,8 @@ class TTarFileExtractor
 		}
 
 		$tarpath = trim($v_data['tarpath']);
-		$tarpath_norm = $this->_normalizePath($tarpath);
+		// A path that climbs above the root keeps its raw form, which is unsafe.
+		$tarpath_norm = $this->_normalizePath($tarpath) ?? $tarpath;
 		$filepath = $this->_toSystemSpecificPath($tarpath);
 		$filepath_norm = $this->_toSystemSpecificPath($tarpath_norm);
 
@@ -3419,14 +3432,14 @@ class TTarFileExtractor
 		}
 
 		$tarlink = trim($v_data['tarlink']);
-		$tarlink_norm = $this->_normalizePath($tarlink);
+		$tarlink_norm = $this->_normalizePath($tarlink) ?? $tarlink;
 		$linkpath = $this->_toSystemSpecificPath($tarlink);
 		$linkpath_norm = $this->_toSystemSpecificPath($tarlink_norm);
 
 		$v_header['typeflag'] = $typeFlag;
 		$v_header['tarpath'] = $tarpath;  // Raw POSIX path as stored in the tar header.
 		$v_header['tarpath_norm'] = strlen($tarpath) ? $tarpath_norm : '';
-		$v_header['filesafe'] = $this->_isRelativePathSafe((string) ($tarpath_norm ?? ''));
+		$v_header['filesafe'] = $this->_isRelativePathSafe($tarpath_norm);
 		$v_header['filepath'] = $filepath;  // OS-native path for filesystem ops.
 		$v_header['filepath_norm'] = strlen($filepath) ? $filepath_norm : '';
 		$v_header['filename'] = basename($filepath_norm);  // Entry basename.
@@ -3451,7 +3464,7 @@ class TTarFileExtractor
 				break;
 			case self::TYPE_SYMLINK:
 			case self::TYPE_HARDLINK:
-				$v_header['linksafe'] = $this->_isRelativePathSafe((string) ($tarlink_norm ?? ''));
+				$v_header['linksafe'] = $this->_isRelativePathSafe($tarlink_norm);
 				$v_header['linkpath'] = $linkpath;  // OS-native link target for filesystem ops.
 				$v_header['linkpath_norm'] = strlen($linkpath) ? $linkpath_norm : '';
 				;
@@ -3487,81 +3500,104 @@ class TTarFileExtractor
 	}
 
 	/**
-	 * Reads a GNU long-name ('L') or long-link ('K') data block, then reads the
-	 * following real entry header and stores the long name in $v_header[$field].
+	 * Reads the data block of the GNU long-name ('L') or long-link ('K') header in
+	 * $v_header and returns it without its trailing NUL bytes.
 	 *
-	 * @param array  &$v_header
-	 * @param string $field     'filepath' or 'linkpath'.
-	 * @return bool True on success.
+	 * @param array $v_header Parsed long header.
+	 * @return string The long name or long link target.
 	 */
-	private function _readLongHeader(array &$v_header, string $field = 'filepath'): bool
+	private function _readLongData(array $v_header): string
 	{
 		$v_data = '';
-		$n = (int) floor($v_header['size'] / 512);
+		$n = (int) ceil($v_header['size'] / 512);
 		for ($i = 0; $i < $n; $i++) {
 			$v_data .= $this->_readBlock();
 		}
-		if (($v_header['size'] % 512) !== 0) {
-			$v_data .= $this->_readBlock();
-		}
-
-		$v_binary_data = $this->_readBlock();
-		if (!$this->_readHeader($v_binary_data, $v_header)) {
-			return false;
-		}
-
-		$tarfile = rtrim($v_data, "\x00");
-
-		if ($field === 'filepath') {
-			$tarpath_norm = $this->_normalizePath($tarfile);
-			$filepath_norm = $this->_toSystemSpecificPath($tarpath_norm);
-			//	$filepath_norm doesn't need the trailing DIRECTORY_SEPARATOR.
-			if ($v_header['typeflag'] === self::TYPE_DIRECTORY) {	// But add it here
-				$tarpath_norm .= '/';
-			}
-			$v_header['tarpath'] = $tarfile;
-			$v_header['tarpath_norm'] = strlen($tarfile) ? $tarpath_norm : '';
-			$v_header['filesafe'] = $this->_isRelativePathSafe((string) ($tarpath_norm ?? ''));
-			$v_header['filepath'] = $this->_toSystemSpecificPath($tarfile);
-			$v_header['filepath_norm'] = strlen($tarfile) ? $filepath_norm : '';
-			;
-			$v_header['filename'] = basename($filepath_norm);
-		} elseif ($field === 'linkpath') {
-			$tarlink_norm = $this->_normalizePath($tarfile);
-			$linkpath_norm = $this->_toSystemSpecificPath($tarlink_norm);
-			$v_header['tarlink'] = $tarfile;
-			$v_header['tarlink_norm'] = strlen($tarfile) ? $tarlink_norm : '';
-			$v_header['linksafe'] = $this->_isRelativePathSafe((string) ($tarlink_norm ?? ''));
-			$v_header['linkpath'] = $this->_toSystemSpecificPath($tarfile);
-			$v_header['linkpath_norm'] = strlen($tarfile) ? $linkpath_norm : '';
-			$v_header['linkname'] = basename($linkpath_norm);
-		} else {
-			$v_header[$field] = $tarfile;
-		}
-
-		return true;
+		return rtrim($v_data, "\x00");
 	}
 
 	/**
-	 * Handles GNU long-name ('L') and long-link ('K') extension headers.
-	 * Mutates $v_header in place.
+	 * Stores the GNU long name $tarfile as the entry path of $v_header.  An empty long
+	 * name is refused.
 	 *
-	 * @param array &$v_header
-	 * @return bool True if a fatal read error occurred (caller should abort).
+	 * @param array  &$v_header Entry header that the long name applies to.
+	 * @param string $tarfile   Long name from the 'L' data block.
+	 */
+	private function _applyLongName(array &$v_header, string $tarfile): void
+	{
+		if ($tarfile === '') {
+			$this->_error('The GNU long name is empty');
+		}
+		$tarpath_norm = $this->_normalizePath($tarfile) ?? $tarfile;
+		$filepath_norm = $this->_toSystemSpecificPath($tarpath_norm);
+		//	$filepath_norm doesn't need the trailing DIRECTORY_SEPARATOR.
+		if ($v_header['typeflag'] === self::TYPE_DIRECTORY) {	// But add it here
+			$tarpath_norm .= '/';
+		}
+		$v_header['tarpath'] = $tarfile;
+		$v_header['tarpath_norm'] = $tarpath_norm;
+		$v_header['filesafe'] = $this->_isRelativePathSafe($tarpath_norm);
+		$v_header['filepath'] = $this->_toSystemSpecificPath($tarfile);
+		$v_header['filepath_norm'] = $filepath_norm;
+		$v_header['filename'] = basename($filepath_norm);
+	}
+
+	/**
+	 * Stores the GNU long link $tarfile as the link target of $v_header.  An empty
+	 * long link leaves a link without a target.
+	 *
+	 * @param array  &$v_header Entry header that the long link applies to.
+	 * @param string $tarfile   Link target from the 'K' data block.
+	 */
+	private function _applyLongLink(array &$v_header, string $tarfile): void
+	{
+		$tarlink_norm = $this->_normalizePath($tarfile) ?? $tarfile;
+		$linkpath_norm = $this->_toSystemSpecificPath($tarlink_norm);
+		$v_header['tarlink'] = $tarfile;
+		$v_header['tarlink_norm'] = strlen($tarfile) ? $tarlink_norm : '';
+		$v_header['linksafe'] = $this->_isRelativePathSafe($tarlink_norm);
+		$v_header['linkpath'] = $this->_toSystemSpecificPath($tarfile);
+		$v_header['linkpath_norm'] = strlen($tarfile) ? $linkpath_norm : '';
+		$v_header['linkname'] = basename($linkpath_norm);
+	}
+
+	/**
+	 * Handles GNU long-name ('L') and long-link ('K') extension headers.  The headers
+	 * before an entry are read in any order, then the next header is read into
+	 * $v_header and given the long name and long link.  GNU tar writes both for a link
+	 * whose name and target exceed 100 bytes.  A repeated header replaces the earlier
+	 * one.  An archive that ends, or reaches its end-of-archive blocks, before the
+	 * entry is refused, as is an empty long name.  An empty long link leaves a link
+	 * without a target.  A read error throws.  A subclass returns true to stop reading
+	 * the archive.
+	 *
+	 * @param array &$v_header Header just read; receives the entry the long headers describe.
+	 * @return bool True to stop reading the archive; false to continue.
 	 * @since 4.3.3
 	 */
 	protected function processLongHeader(array &$v_header): bool
 	{
-		$typeFlag = $v_header['typeflag'];
-
-		if ($typeFlag === self::TYPE_GNU_LONG_NAME) {
-			if (!$this->_readLongHeader($v_header, 'filepath')) {
-				return true;
+		$longName = null;
+		$longLink = null;
+		while (in_array($v_header['typeflag'], [self::TYPE_GNU_LONG_NAME, self::TYPE_GNU_LONG_LINK], true)) {
+			if ($v_header['typeflag'] === self::TYPE_GNU_LONG_NAME) {
+				$longName = $this->_readLongData($v_header);
+			} else {
+				$longLink = $this->_readLongData($v_header);
 			}
-		} elseif ($typeFlag === self::TYPE_GNU_LONG_LINK) {
-			if (!$this->_readLongHeader($v_header, 'linkpath')) {
-				return true;
+			$v_binary_data = $this->_readBlock();
+			if (is_string($v_binary_data)) {
+				$this->_readHeader($v_binary_data, $v_header);
 			}
+			if (!is_string($v_binary_data) || $v_header['filepath'] === '') {
+				$this->_error('No entry follows the GNU long name');
+			}
+		}
+		if ($longName !== null) {
+			$this->_applyLongName($v_header, $longName);
+		}
+		if ($longLink !== null) {
+			$this->_applyLongLink($v_header, $longLink);
 		}
 
 		return false;
@@ -3769,6 +3805,33 @@ class TTarFileExtractor
 	}
 
 	/**
+	 * Returns $path with its '.' and '..' segments resolved lexically when it climbs
+	 * above the root; a '..' at the root stays at the root, as the filesystem resolves
+	 * it.  Any other path is returned unchanged, since the entry checks normalize it.
+	 *
+	 * @param string $path Extraction destination.
+	 * @return string The destination, below the root.
+	 * @since 4.3.3
+	 */
+	private function _normalizeDestination(string $path): string
+	{
+		if ($this->_normalizePath($path) !== null) {
+			return $path;
+		}
+		$stack = [];
+		foreach (explode('/', str_replace('\\', '/', $path)) as $part) {
+			if ($part === '..') {
+				array_pop($stack);
+			} elseif ($part !== '' && $part !== '.') {
+				$stack[] = $part;
+			}
+		}
+		return '/' . implode('/', $stack);
+	}
+
+	/**
+	 * Indicates whether the platform is Windows.  The extractor calls it through `static`,
+	 * so a subclass selects the platform's path handling and command lookup.
 	 * @return bool If the platform is Windows.
 	 */
 	protected static function isSystemWindows(): bool
@@ -3785,7 +3848,7 @@ class TTarFileExtractor
 	 */
 	protected function _translateWinPath(string $p_destPath, bool $p_remove_disk_letter = true): string
 	{
-		if (!self::isSystemWindows()) {
+		if (!static::isSystemWindows()) {
 			return $p_destPath;
 		}
 		if ($p_remove_disk_letter && ($v_position = strpos($p_destPath, ':')) !== false) {

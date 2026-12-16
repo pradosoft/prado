@@ -20,6 +20,41 @@ class TestUnrelatedService extends TService {}
 /** Not a TService — used to exercise the invalid-class guard in startService(). */
 class NotAService {}
 
+/** Implements IService without extending TComponent; startService() rejects it. */
+class BareInterfaceService implements \Prado\IService
+{
+	private string $_id = '';
+	private bool $_enabled = true;
+
+	public function init($config)
+	{
+	}
+
+	public function getID()
+	{
+		return $this->_id;
+	}
+
+	public function setID($id)
+	{
+		$this->_id = $id;
+	}
+
+	public function getEnabled()
+	{
+		return $this->_enabled;
+	}
+
+	public function setEnabled($value)
+	{
+		$this->_enabled = $value;
+	}
+
+	public function run()
+	{
+	}
+}
+
 /** A TService stub whose getEnabled() always returns false. */
 class DisabledTestService extends TestBaseService
 {
@@ -415,6 +450,19 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 		// Prado3 dot-notation directory resolves to false → !is_string() guard fires.
 		$this->expectException(\Prado\Exceptions\TConfigurationException::class);
 		$this->_app->registerService('dirservice', 'System.Web.Services.*');
+	}
+
+	public function testRegisterService_withDirectoryNamespace_reportsTheGivenName(): void
+	{
+		foreach (['Prado\\Web\\Services\\*', 'System.Web.Services.*'] as $namespace) {
+			try {
+				$this->_app->registerService('dirservice', $namespace);
+				$this->fail('A directory namespace must not register as a service class.');
+			} catch (\Prado\Exceptions\TConfigurationException $e) {
+				$this->assertSame('application_service_class_not_found', $e->getErrorCode());
+				$this->assertStringContainsString("'" . $namespace . "'", $e->getMessage());
+			}
+		}
 	}
 
 	public function testRegisterService_nonServiceClassThrows(): void
@@ -933,6 +981,23 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 		]);
 		$this->expectException(THttpException::class);
 		$this->_app->startService('bad');
+	}
+
+	public function testStartService_bareIServiceClassThrowsNotComponent(): void
+	{
+		// registerService() accepts any IService; startService() also needs a TComponent.
+		$this->_app->registerService('bare', BareInterfaceService::class);
+		$service = $this->_app->getService();
+		try {
+			$this->_app->startService('bare');
+			$this->fail('startService() must reject an IService that does not extend TComponent');
+		} catch (THttpException $e) {
+			$this->assertSame('application_service_not_component', $e->getErrorCode());
+			$this->assertStringContainsString(BareInterfaceService::class, $e->getMessage());
+			$this->assertStringContainsString('TComponent', $e->getMessage());
+			$this->assertStringNotContainsString('IService', $e->getMessage());
+		}
+		$this->assertSame($service, $this->_app->getService(), 'a rejected service must not become the current service');
 	}
 
 	public function testStartService_disabledServiceThrows(): void

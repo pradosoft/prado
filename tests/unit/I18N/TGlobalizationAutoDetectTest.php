@@ -26,6 +26,13 @@ class TGlobalizationAutoDetectTestable extends TGlobalizationAutoDetect
 	{
 		return parent::getLanguages();
 	}
+
+	/** Expose the protected getCharsets() for unit testing. */
+	public function getCharsets(): array
+	{
+		return parent::getCharsets();
+	}
+
 }
 
 class TGlobalizationAutoDetectTest extends TestCase
@@ -40,7 +47,7 @@ class TGlobalizationAutoDetectTest extends TestCase
 	protected function tearDown(): void
 	{
 		// Restore Accept-Language so other tests are not affected.
-		unset($_SERVER['HTTP_ACCEPT_LANGUAGE']);
+		unset($_SERVER['HTTP_ACCEPT_LANGUAGE'], $_SERVER['HTTP_ACCEPT_CHARSET']);
 	}
 
 	// ── getIsValidLocale ────────────────────────────────────────────────────
@@ -121,4 +128,17 @@ class TGlobalizationAutoDetectTest extends TestCase
 
 		$this->assertSame([], $this->autoDetect->getLanguages());
 	}
+
+	public function testGetLanguagesTrimsTheListSeparatorSpace()
+	{
+		$_SERVER['HTTP_ACCEPT_LANGUAGE'] = 'en-US, fr-CA , de';
+		$this->assertSame(['en_US', 'fr_CA', 'de'], $this->autoDetect->getLanguages());
+	}
+
+	public function testGetCharsetsRemovesQValuesSpacesAndEmptyEntries()
+	{
+		$_SERVER['HTTP_ACCEPT_CHARSET'] = 'utf-8, iso-8859-1;q=0.5,, ;q=0.1';
+		$this->assertSame(['utf-8', 'iso-8859-1'], $this->autoDetect->getCharsets());
+	}
+
 }

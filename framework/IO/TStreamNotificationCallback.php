@@ -145,7 +145,7 @@ class TStreamNotificationCallback extends \Prado\TComponent
 			}
 			$contextKeys = $context;
 			$contextKeys = array_change_key_case($contextKeys);
-			$contextEvents = array_intersect_key($contextKeys, ['onresolve' => true, 'onauthrequired' => true, 'onfailure' => true, 'onauthresult' => true, 'onredirect' => true, 'onconnected' => true, 'onfilesize' => true, 'onmimetype' => true, 'onprogress' => true, 'oncompleted' => true]);
+			$contextEvents = array_intersect_key($contextKeys, ['onresolve' => true, 'onauthrequired' => true, 'onfailure' => true, 'onauthresult' => true, 'onredirected' => true, 'onconnected' => true, 'onfilesize' => true, 'onmimetype' => true, 'onprogress' => true, 'oncompleted' => true]);
 			if (!empty($contextEvents)) {
 				if (empty($notification)) {
 					$notification = new TStreamNotificationCallback();

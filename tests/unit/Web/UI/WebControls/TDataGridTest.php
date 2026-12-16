@@ -336,6 +336,40 @@ class TDataGridTest extends TestCase
 	// Cell grouping
 	// ================================================================================
 
+	public function testEditItemIndexLeavingTheSelectedItemRestoresItsSelection()
+	{
+		$grid = $this->bind($this->createGrid(), $this->rows(3));
+		$grid->setSelectedItemIndex(1);
+		$grid->setEditItemIndex(1);
+		$this->assertSame([TListItemType::Item, TListItemType::EditItem, TListItemType::Item], $this->itemTypes($grid));
+		$grid->setEditItemIndex(2);
+		$this->assertSame([TListItemType::Item, TListItemType::SelectedItem, TListItemType::EditItem], $this->itemTypes($grid));
+		$grid->setEditItemIndex(-1);
+		$this->assertSame([TListItemType::Item, TListItemType::SelectedItem, TListItemType::Item], $this->itemTypes($grid));
+	}
+
+	public static function captionAlignProvider(): array
+	{
+		return [
+			'not set' => [TTableCaptionAlign::NotSet, '<caption>Cap</caption>'],
+			'top' => [TTableCaptionAlign::Top, '<caption style="caption-side:top;">Cap</caption>'],
+			'bottom' => [TTableCaptionAlign::Bottom, '<caption style="caption-side:bottom;">Cap</caption>'],
+			'left' => [TTableCaptionAlign::Left, '<caption style="caption-side:top;text-align:left;">Cap</caption>'],
+			'right' => [TTableCaptionAlign::Right, '<caption style="caption-side:top;text-align:right;">Cap</caption>'],
+		];
+	}
+
+	/**
+	 * @dataProvider captionAlignProvider
+	 */
+	public function testRenderCaptionAlign(string $align, string $expected)
+	{
+		$grid = $this->createGrid();
+		$grid->setCaption('Cap');
+		$grid->setCaptionAlign($align);
+		$this->assertStringEndsWith($expected, $this->renderBeginTag($grid));
+	}
+
 	// ================================================================================
 	// Item styles
 	// ================================================================================

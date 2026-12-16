@@ -2,11 +2,14 @@
 
 namespace Prado\Test\Unit\Xml;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Prado\Collections\TMap;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Xml\TXmlElement;
 
 use Prado\Exceptions\TInvalidDataTypeException;
 use Prado\Exceptions\TInvalidDataValueException;
+use Prado\Exceptions\TPhpErrorException;
 
 class TXmlElementTest extends \PHPUnit\Framework\TestCase
 {
@@ -1179,5 +1182,267 @@ class TXmlElementTest extends \PHPUnit\Framework\TestCase
 		self::assertEquals($child2, $child1->getNextElementSibling());
 		self::assertEquals($child3, $child2->getNextElementSibling());
 		self::assertEquals(null, $child3->getNextElementSibling());
+	}
+
+	public function testSiblingsOfAnElementAbsentFromItsParentsList()
+	{
+		$parent = new TXmlElement('parent');
+		$parent[] = new TXmlElement('first');
+		$parent[] = new TXmlElement('second');
+		$orphan = new TXmlElement('orphan');
+		$orphan->setParent($parent);
+
+		self::assertNull($orphan->getPreviousElementSibling());
+		self::assertNull($orphan->getNextElementSibling());
+	}
+
+	public function testOffsetExistsNullForAZeroValue()
+	{
+		$element = new TXmlElement('tag');
+		self::assertFalse(isset($element[null]));
+		$element->setValue('');
+		self::assertFalse(isset($element[null]));
+		$element->setValue('0');
+		self::assertTrue(isset($element[null]));
+		self::assertSame('0', $element[null]);
+		self::assertSame('<tag>0</tag>', $element->toString());
+	}
+
+	public function testXPathRemovesTheInternalIdAttributesWhenTheQueryThrows()
+	{
+		$parent = new TXmlElement('parent');
+		$child = new TXmlElement('child');
+		$parent[] = $child;
+
+		try {
+			$parent->xpath('//[');
+			self::fail('An invalid XPath expression did not throw.');
+		} catch (TPhpErrorException $e) {
+			self::assertStringContainsString('DOMXPath::query()', $e->getMessage());
+		}
+
+		self::assertFalse($parent->getHasAttribute());
+		self::assertFalse($child->getHasAttribute());
+	}
+
+	public function testGetElementsByTagNameReadsTheTagNameGetterInEverySearchMode()
+	{
+		$parent = new TXmlElement('parent');
+		$parent[] = new TXmlElementTestAliasElement('real');
+
+		foreach ([TXmlElement::SEARCH_ELEMENT, TXmlElement::SEARCH_DEPTH_FIRST, TXmlElement::SEARCH_BREADTH_FIRST] as $mode) {
+			self::assertSame(1, $parent->getElementsByTagName('alias', $mode)->getCount(), "Search mode $mode");
+			self::assertSame(0, $parent->getElementsByTagName('real', $mode)->getCount(), "Search mode $mode");
+		}
+	}
+
+
+	public static function invalidOffsetProvider(): array
+	{
+		return [
+			'float' => [1.5],
+			'integral float' => [1.0],
+			'true' => [true],
+			'false' => [false],
+			'object' => [new \stdClass()],
+			'array' => [[]],
+		];
+	}
+
+	#[DataProvider('invalidOffsetProvider')]
+	public function testOffsetOfAnotherTypeThrowsInEveryOffsetMethod(mixed $offset)
+	{
+		$element = new TXmlElement('tag');
+		$element[] = new TXmlElement('child0');
+		$element[] = new TXmlElement('child1');
+		$element->setAttribute('1', 'one');
+		$element->setAttribute('1.5', 'decimal');
+
+		$operations = [
+			'offsetExists' => fn () => isset($element[$offset]),
+			'offsetGet' => fn () => $element[$offset],
+			'offsetSet' => function () use ($element, $offset) {
+				$element[$offset] = 'value';
+			},
+			'offsetUnset' => function () use ($element, $offset) {
+				unset($element[$offset]);
+			},
+		];
+		foreach ($operations as $method => $operation) {
+			try {
+				$operation();
+				self::fail("$method accepted the offset.");
+			} catch (TInvalidDataTypeException $e) {
+				self::assertStringContainsString(get_debug_type($offset), $e->getMessage(), $method);
+			}
+		}
+		self::assertSame(['1' => 'one', '1.5' => 'decimal'], $element->getAttributes()->toArray());
+		self::assertSame(2, $element->getCount());
+	}
+
+	public function testStringableOffsetIsItsString()
+	{
+		$element = new TXmlElement('tag');
+		$name = new TXmlElementTestStringable('name');
+		$index = new TXmlElementTestStringable('0');
+
+		self::assertFalse(isset($element[$name]));
+		$element[$name] = 'value';
+		self::assertTrue(isset($element[$name]));
+		self::assertSame('value', $element[$name]);
+		self::assertSame('value', $element->getAttribute('name'));
+		unset($element[$name]);
+		self::assertFalse($element->hasAttribute('name'));
+
+		$child = new TXmlElement('child');
+		$replacement = new TXmlElement('replacement');
+		$element[] = $child;
+		self::assertTrue(isset($element[$index]));
+		self::assertSame($child, $element[$index]);
+		$element[$index] = $replacement;
+		self::assertSame($replacement, $element[0]);
+		unset($element[$index]);
+		self::assertSame(0, $element->getCount());
+	}
+
+	public function testXPathMatchesTheElementItIsCalledOn()
+	{
+		$parent = new TXmlElement('parent');
+		$child = new TXmlElement('child');
+		$grandchild = new TXmlElement('parent');
+		$parent[] = $child;
+		$child[] = $grandchild;
+
+		self::assertSame([$parent], $parent->xpath('/parent')->toArray());
+		self::assertSame([$parent], $parent->xpath('.')->toArray());
+		self::assertSame([$parent, $child, $grandchild], $parent->xpath('//*')->toArray());
+		self::assertSame([$parent, $grandchild], $parent->xpath('//parent')->toArray());
+		self::assertSame([$child], $parent->xpath('/parent/child')->toArray());
+		self::assertSame([$child], $child->xpath('/child')->toArray());
+		self::assertSame([$child, $grandchild], $child->xpath('//*')->toArray());
+		self::assertFalse($parent->getHasAttribute());
+		self::assertFalse($child->getHasAttribute());
+	}
+
+	public function testInsertInheritedNamespacesTakesTheNearestAncestorsDeclaration()
+	{
+		$root = new TXmlElement('root');
+		$root->setAttribute('xmlns', 'urn:default');
+		$root->setAttribute('xmlns:a', 'urn:root-a');
+		$root->setAttribute('xmlns:b', 'urn:root-b');
+		$root->setAttribute('xmlnsish', 'not a declaration');
+		$middle = new TXmlElement('middle');
+		$middle->setAttribute('xmlns:a', 'urn:middle-a');
+		$leaf = new TXmlElement('leaf');
+		$leaf->setAttribute('xmlns:b', 'urn:leaf-b');
+		$root[] = $middle;
+		$middle[] = $leaf;
+
+		$added = PradoUnit::invoke($leaf, 'insertInheritedNamespaces');
+
+		self::assertEqualsCanonicalizing(['xmlns:a', 'xmlns'], $added);
+		self::assertSame(
+			['xmlns:b' => 'urn:leaf-b', 'xmlns:a' => 'urn:middle-a', 'xmlns' => 'urn:default'],
+			$leaf->getAttributes()->toArray()
+		);
+		self::assertSame([], PradoUnit::invoke($root, 'insertInheritedNamespaces'));
+	}
+
+	public function testXPathOnASubElementResolvesTheAncestorsNamespaces()
+	{
+		$root = new TXmlElement('root');
+		$root->setAttribute('xmlns:x', 'urn:x');
+		$g = new TXmlElement('x:g');
+		$h = new TXmlElement('x:h');
+		$root[] = $g;
+		$g[] = $h;
+
+		self::assertSame([$g], $g->xpath('/x:g')->toArray());
+		self::assertSame([$g, $h], $g->xpath('//x:*')->toArray());
+		self::assertSame([$h], $h->xpath('//x:h')->toArray());
+		self::assertFalse($g->getHasAttribute());
+		self::assertFalse($h->getHasAttribute());
+	}
+
+	public function testXPathResolvesAPrefixDeclaredOnADescendant()
+	{
+		$root = new TXmlElement('root');
+		$a = new TXmlElement('a');
+		$a->setAttribute('xmlns:q', 'urn:q');
+		$i = new TXmlElement('q:i');
+		$b = new TXmlElement('b');
+		$j = new TXmlElement('q:j');
+		$j->setAttribute('xmlns:q', 'urn:q');
+		$root[] = $a;
+		$a[] = $i;
+		$root[] = $b;
+		$b[] = $j;
+
+		self::assertSame([$i, $j], $root->xpath('//q:*')->toArray());
+		self::assertSame([$j], $b->xpath('//q:j')->toArray());
+		self::assertSame(['xmlns:q' => 'urn:q'], $a->getAttributes()->toArray());
+		self::assertFalse($root->getHasAttribute());
+	}
+
+	public function testXPathBindsAPrefixToItsFirstDeclaration()
+	{
+		$root = new TXmlElement('root');
+		$root->setAttribute('xmlns:p', 'urn:root');
+		$x = new TXmlElement('p:x');
+		$c = new TXmlElement('c');
+		$c->setAttribute('xmlns:p', 'urn:c');
+		$y = new TXmlElement('p:y');
+		$root[] = $x;
+		$root[] = $c;
+		$c[] = $y;
+
+		self::assertSame([$x], $root->xpath('//p:*')->toArray());
+		self::assertSame([$y], $c->xpath('//p:*')->toArray());
+	}
+
+	public function testXPathDoesNotRegisterTheDefaultNamespaceOrAnUndeclaredPrefix()
+	{
+		$root = new TXmlElement('root');
+		$d = new TXmlElement('d');
+		$d->setAttribute('xmlns', 'urn:d');
+		$e = new TXmlElement('e');
+		$root[] = $d;
+		$d[] = $e;
+
+		self::assertSame([], $root->xpath('//e')->toArray());
+		self::assertSame([$e], $root->xpath('//*[local-name()="e"]')->toArray());
+
+		$this->expectException(TPhpErrorException::class);
+		$root->xpath('//z:e');
+	}
+
+}
+
+
+/**
+ * Reports a fixed tag name through getTagName().
+ */
+class TXmlElementTestAliasElement extends TXmlElement
+{
+	public function getTagName()
+	{
+		return 'alias';
+	}
+
+}
+
+
+/**
+ * Converts to a fixed string.
+ */
+class TXmlElementTestStringable implements \Stringable
+{
+	public function __construct(private string $string)
+	{
+	}
+
+	public function __toString(): string
+	{
+		return $this->string;
 	}
 }

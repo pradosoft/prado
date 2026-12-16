@@ -34,7 +34,7 @@ use Prado\TPropertyValue;
  * ```php
  * require 'path/to/vendor/autoload.php';
  * $application=new TShellApplication('path/to/application.xml');
- * $application->run($_SERVER);
+ * $application->run($_SERVER['argv']);
  * // perform command-line tasks here
  * ```
  *
@@ -99,10 +99,12 @@ class TShellApplication extends \Prado\TApplication
 	 * Runs the application. Registers {@see processArguments} on
 	 * {@see onConfiguration} at priority 20 before delegating to the
 	 * parent {@see run()}.
-	 * @param ?array<string> $args
+	 * @param ?array<string> $args the command line, whose first element, the script, is
+	 *   dropped; null reads `$_SERVER['argv']`.
 	 */
 	public function run($args = null)
 	{
+		$args ??= $_SERVER['argv'] ?? [];
 		array_shift($args);
 		$this->setArguments($args);
 		$this->detectShellLanguageCharset();
@@ -357,7 +359,8 @@ class TShellApplication extends \Prado\TApplication
 	/**
 	 * Strips option flags accepted by `$action` for `$method` from `$args`. Recognized
 	 * `--option` flags and `-alias` shortcuts are set as properties on `$action` and removed
-	 * from `$args`; unrecognized entries are left in place. `$args` is re-indexed on return.
+	 * from `$args`; unrecognized entries are left in place. The value is everything after the
+	 * first `=`. `$args` is re-indexed on return.
 	 * @param array $args
 	 * @param TShellAction $action
 	 * @param string $method
@@ -373,7 +376,7 @@ class TShellApplication extends \Prado\TApplication
 		}
 		$keys = array_flip($options);
 		foreach ($args as $i => $arg) {
-			$arg = explode('=', $arg);
+			$arg = explode('=', $arg, 2);
 			$processed = false;
 			foreach ($options as $_option) {
 				$option = '--' . $_option;

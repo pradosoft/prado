@@ -440,7 +440,9 @@ class TComponent
 	 * The common __clone magic method from PHP's "clone".
 	 * This reattaches the behaviors to the cloned object.
 	 * IBehavior objects are cloned, IClassBehaviors are not.
-	 * Clone object events are scrubbed of the old object behaviors' events.
+	 * Clone object events are scrubbed of the old object behaviors' events: each handler
+	 * whose object is a behavior of the original, including a {@see TEventHandler} and a
+	 * Closure bound to one.  Function and static method handlers have no object and are kept.
 	 * To finalize the behaviors, dyClone is raised.
 	 * @since 4.3.0
 	 */
@@ -454,8 +456,8 @@ class TComponent
 			$behaviorArray = array_combine(array_map('spl_object_id', $behaviorArray), $behaviorArray);
 			foreach ($this->_e as $event => $handlers) {
 				foreach ($handlers->toArray() as $handler) {
-					$a = is_array($handler);
-					if ($a && array_key_exists(spl_object_id($handler[0]), $behaviorArray) || !$a && array_key_exists(spl_object_id($handler), $behaviorArray)) {
+					$object = self::getCallableObject($handler);
+					if ($object !== null && array_key_exists(spl_object_id($object), $behaviorArray)) {
 						$handlers->remove($handler);
 					}
 				}
@@ -477,10 +479,33 @@ class TComponent
 	}
 
 	/**
+	 * Returns the object an event handler calls: the object of an `[object, method]`
+	 * array, the object of a {@see TEventHandler}, the `$this` of a Closure, or an
+	 * invokable object.
+	 * @param mixed $handler The event handler.
+	 * @return ?object The object of the handler, or null for a function, a static
+	 *   method, or a static Closure.
+	 * @since 4.3.3
+	 */
+	private static function getCallableObject(mixed $handler): ?object
+	{
+		if ($handler instanceof TEventHandler) {
+			$handler = $handler->getHandlerObject();
+		} elseif (is_array($handler)) {
+			$handler = $handler[0];
+		}
+		if ($handler instanceof \Closure) {
+			$handler = (new \ReflectionFunction($handler))->getClosureThis();
+		}
+		return is_object($handler) ? $handler : null;
+	}
+
+	/**
 	 * The common __wakeup magic method from PHP's "unserialize".
 	 * This reattaches the behaviors to the reconstructed object.
 	 * Any global class behaviors are used rather than their unserialized copy.
 	 * Any global behaviors not found in the object will be added.
+	 * A component that listened to global events when serialized listens again.
 	 * To finalize the behaviors, dyWakeUp is raised.
 	 * If a TModule needs to add events to an object during unserialization,
 	 * the module can use a small IClassBehavior [implementing dyWakeUp]
@@ -523,6 +548,10 @@ class TComponent
 					}
 				}
 			}
+		}
+		if ($this->_listeningenabled) {
+			$this->_listeningenabled = false;
+			$this->listen();
 		}
 		$this->callBehaviorsMethod('dyWakeUp', $return);
 	}
@@ -1367,6 +1396,8 @@ class TComponent
 	 * Detaches an existing event handler.
 	 * This method is the opposite of {@see attachEventHandler}.  It will detach
 	 * any 'on' events defined by an objects active behaviors as well.
+	 * A handler that is not attached throws no internal exception: {@see unlisten}
+	 * detaches from {@see __destruct}, and a destructor does not throw.
 	 * @param string $name event name
 	 * @param callable $handler the event handler to be removed
 	 * @param null|false|numeric $priority the priority of the handler, defaults to false which translates
@@ -1377,10 +1408,13 @@ class TComponent
 	{
 		if ($this->hasEventHandler($name)) {
 			try {
-				$this->getEventHandlers($name)->remove($handler, $priority);
-				return true;
+				$handlers = $this->getEventHandlers($name);
+				if ($handlers->indexOf($handler, $priority) !== -1) {
+					$handlers->remove($handler, $priority);
+					return true;
+				}
 			} catch (TInvalidDataValueException $e) {
-				// The handler is not attached at the given priority; nothing to detach.
+				// A destructor removed the handler after indexOf() found it; nothing to detach.
 			}
 		}
 		return false;
@@ -1833,7 +1867,7 @@ class TComponent
 	 *	This will remove a behavior from a class.  It unregisters it from future instances and
 	 * pulls the changes from all the instances that are listening as well.
 	 * PHP 5.3 uses Late Static Binding to derive the static class upon which this method is called.
-	 * @param string $name the key of the class behavior
+	 * @param ?string $name the key of the class behavior; null names no behavior.
 	 * @param string $class class on which to attach this behavior.  Defaults to null.
 	 * @param null|false|numeric $priority priority: false is any priority, null is default
 	 *		{@see \Prado\Collections\TWeakCallableCollection} priority, and numeric is a specific priority.
@@ -1854,7 +1888,7 @@ class TComponent
 		}
 
 		$class = strtolower($class);
-		$name = strtolower($name);
+		$name = strtolower($name !== null ? $name : '');
 		if (empty(self::$_um[$class]) || !isset(self::$_um[$class][$name])) {
 			return null;
 		}
@@ -2099,14 +2133,14 @@ class TComponent
 	 * to be executed when detachBehavior is called.  All attached behaviors are notified through
 	 * dyDetachBehavior.
 	 *
-	 * @param string $name the behavior's name. It uniquely identifies the behavior.
+	 * @param ?string $name the behavior's name. It uniquely identifies the behavior; null names no behavior.
 	 * @param false|numeric $priority the behavior's priority. This defaults to false, which is any priority.
 	 * @return null|IBaseBehavior the detached behavior. Null if the behavior does not exist.
 	 * @since 3.2.3
 	 */
 	public function detachBehavior($name, $priority = false)
 	{
-		$name = strtolower($name);
+		$name = strtolower($name !== null ? $name : '');
 		if ($this->_m != null && ($behavior = $this->_m->itemAt($name, $priority))) {
 			$this->callBehaviorsMethod('dyDetachBehavior', $return, $name, $behavior);
 			$behavior->detach($this);
@@ -2189,13 +2223,13 @@ class TComponent
 	 * to be executed when enableBehavior is called.  All attached behaviors are notified through
 	 * dyEnableBehavior.
 	 *
-	 * @param string $name the behavior's name. It uniquely identifies the behavior.
+	 * @param ?string $name the behavior's name. It uniquely identifies the behavior; null names no behavior.
 	 * @return bool Was the behavior found and enabled.
 	 * @since 3.2.3
 	 */
 	public function enableBehavior($name): bool
 	{
-		$name = strtolower($name);
+		$name = strtolower($name !== null ? $name : '');
 		if ($this->_m != null && isset($this->_m[$name])) {
 			$behavior = $this->_m[$name];
 			if ($behavior->getEnabled() === false) {
@@ -2221,13 +2255,13 @@ class TComponent
 	 * to be executed when disableBehavior is called.  All attached behaviors are notified through
 	 * dyDisableBehavior.
 	 *
-	 * @param string $name the behavior's name. It uniquely identifies the behavior.
+	 * @param ?string $name the behavior's name. It uniquely identifies the behavior; null names no behavior.
 	 * @return bool Was the behavior found and disabled.
 	 * @since 3.2.3
 	 */
 	public function disableBehavior($name): bool
 	{
-		$name = strtolower($name);
+		$name = strtolower($name !== null ? $name : '');
 		if ($this->_m != null && isset($this->_m[$name])) {
 			$behavior = $this->_m[$name];
 			if ($behavior->getEnabled() === true) {

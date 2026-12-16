@@ -82,7 +82,8 @@ class TException extends \Exception
 	 *   the preferred language will be used as the error message.
 	 * @param array $args These are the arguments of the placeholders ({0}, {1}, {2}, etc.)
 	 *   in the message except the last argument.  If the last argument is a Throwable
-	 *   it is treated as the $previous Exception for exception chaining.
+	 *   it is treated as the $previous Exception for exception chaining.  Each argument
+	 *   is converted by {@see formatErrorArgument()}.
 	 */
 	public function __construct($errorCode, $errorMessage = null, ...$args)
 	{
@@ -103,9 +104,34 @@ class TException extends \Exception
 		}
 		$arguments = [];
 		for ($i = 0; $i < $n; ++$i) {
-			$arguments[$i] = TPropertyValue::ensureString($args[$i]);
+			$arguments[$i] = $this->formatErrorArgument($args[$i]);
 		}
 		parent::__construct($this->formatErrorMessage($errorMessage, $arguments), $errorCode, $previous);
+	}
+
+	/**
+	 * Converts a message argument to a UTF-8 string with {@see TPropertyValue::ensureString()}.
+	 * An array or an object without `__toString()` has no string form and is rendered as
+	 * its type name from `get_debug_type()`, such as `array` or `stdClass`.  Each byte
+	 * sequence that is not valid UTF-8, as in a file name or text of another character set,
+	 * becomes U+FFFD; ICU formats no message with an argument that is not valid UTF-8.
+	 * @param mixed $value the message argument.
+	 * @return string the argument as a valid UTF-8 string.
+	 * @since 4.3.3
+	 */
+	protected function formatErrorArgument(mixed $value): string
+	{
+		if (is_array($value) || (is_object($value) && !($value instanceof \Stringable))) {
+			return get_debug_type($value);
+		}
+		$string = (string) TPropertyValue::ensureString($value);
+		if (preg_match('//u', $string) !== 1) {
+			$converted = @\UConverter::transcode($string, 'UTF-8', 'UTF-8');
+			if (is_string($converted)) {
+				$string = $converted;
+			}
+		}
+		return $string;
 	}
 
 	/**
@@ -115,7 +141,7 @@ class TException extends \Exception
 	 * |---|---|
 	 * | defined in a message file | ICU MessageFormat in the language of {@see getMessageFileLanguage()} |
 	 * | defined in no file | `{0}`, `{1}`, ... replaced with the arguments |
-	 * | a pattern ICU cannot parse | `{0}`, `{1}`, ... replaced with the arguments |
+	 * | a file pattern ICU cannot format | each doubled apostrophe of the pattern reduced to one, then `{0}`, `{1}`, ... replaced with the arguments |
 	 * | a pattern that quotes a placeholder in single apostrophes, `'{0}'` | `{0}`, `{1}`, ... replaced with the arguments, as before 4.3.3 |
 	 * @param ?string $key the error code.
 	 * @param string[] $args the message arguments, in placeholder order.
@@ -135,6 +161,7 @@ class TException extends \Exception
 			if ($formatted !== false) {
 				return $formatted;
 			}
+			$message = str_replace("''", "'", $message);
 		}
 		$tokens = [];
 		foreach ($args as $i => $arg) {
@@ -197,7 +224,7 @@ class TException extends \Exception
 	 */
 	protected function translateErrorMessage($key)
 	{
-		if (empty($key)) {
+		if ($key === null || $key === '') {
 			return '';
 		}
 		$file = $this->findErrorMessageFile($key);

@@ -15,6 +15,8 @@ use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\THttpException;
 use Prado\Exceptions\TInvalidOperationException;
 use Prado\Exceptions\TPhpErrorException;
+use Prado\Exceptions\TPhpFatalErrorException;
+use Prado\Exceptions\TTemplateException;
 use Prado\Prado;
 use Prado\TApplicationMode;
 
@@ -85,6 +87,27 @@ class TErrorHandlerAccessor extends TErrorHandler
 	 * for compression) from being touched during recursive-error tests,
 	 * and ensures capturedHeaders is populated by the overridden header().
 	 */
+	/** @var bool when true, getFatalErrorTrace() returns $fakeFatalErrorTrace */
+	public bool $useFakeFatalErrorTrace = false;
+
+	/** @var ?array the stack getFatalErrorTrace() returns when $useFakeFatalErrorTrace is true */
+	public ?array $fakeFatalErrorTrace = null;
+
+	protected function getFatalErrorTrace(): ?array
+	{
+		return $this->useFakeFatalErrorTrace ? $this->fakeFatalErrorTrace : parent::getFatalErrorTrace();
+	}
+
+	public function pubGetFatalErrorTrace(): ?array
+	{
+		return parent::getFatalErrorTrace();
+	}
+
+	public function pubGetErrorTrace(\Throwable $exception): array
+	{
+		return $this->getErrorTrace($exception);
+	}
+
 	public function getResponse(): ?\Prado\Web\THttpResponse
 	{
 		return null;
@@ -1113,6 +1136,86 @@ class TErrorHandlerTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame($trace[0], $result);
 	}
 
+	public function testGetExactTraceTPhpErrorExceptionSkipsFramesWithoutFile(): void
+	{
+		// A warning raised in an internal callback: the error handler frame and the
+		// hex2bin() frame have no file; the array_map() call is the first frame with one.
+		$line = 0;
+		try {
+			$line = __LINE__ + 1;
+			array_map('hex2bin', ['abc']);
+			$this->fail('hex2bin() of an odd-length string must raise a warning.');
+		} catch (TPhpErrorException $ex) {
+		}
+		$trace = $ex->getTrace();
+		$this->assertArrayNotHasKey('file', $trace[0]);
+		$this->assertArrayNotHasKey('file', $trace[1]);
+
+		$result = $this->handler->pubGetExactTrace($ex);
+		$this->assertSame(__FILE__, $result['file']);
+		$this->assertSame($line, $result['line']);
+		$this->assertSame('array_map', $result['function']);
+	}
+
+	// ── getFatalErrorTrace / getErrorTrace ────────────────────────────────────
+
+	/**
+	 * Returns whether Xdebug is loaded in its develop mode, which provides the fatal error stack.
+	 */
+	private static function isXdebugDevelopMode(): bool
+	{
+		return function_exists('xdebug_info') && in_array('develop', xdebug_info('mode'), true);
+	}
+
+	/**
+	 * Returns an Xdebug-style stack of two frames: one with a function and one without.
+	 */
+	private static function fakeFatalStack(): array
+	{
+		return [
+			['file' => DIRECTORY_SEPARATOR . 'srv' . DIRECTORY_SEPARATOR . 'pages' . DIRECTORY_SEPARATOR . 'Home.php', 'line' => 12, 'function' => 'render', 'params' => ['$a', '$b']],
+			['file' => DIRECTORY_SEPARATOR . 'opt' . DIRECTORY_SEPARATOR . 'boot' . DIRECTORY_SEPARATOR . 'index.php', 'line' => 3],
+		];
+	}
+
+	public function testGetFatalErrorTraceIsNullOutsideXdebugDevelopMode(): void
+	{
+		if (self::isXdebugDevelopMode()) {
+			$this->markTestSkipped('Xdebug develop mode provides the fatal error stack.');
+		}
+		$this->assertNull($this->handler->pubGetFatalErrorTrace());
+	}
+
+	public function testHideSecurityRelatedFatalErrorOutsideXdebugDevelopModeHidesTheTraceDirectories(): void
+	{
+		// With Xdebug loaded outside develop mode, xdebug_get_function_stack() warns and
+		// returns no frames; the exception trace is used instead.
+		if (self::isXdebugDevelopMode()) {
+			$this->markTestSkipped('Xdebug develop mode provides the fatal error stack.');
+		}
+		$ex = new TPhpFatalErrorException(E_ERROR, 'fatal', __FILE__, __LINE__);
+		$callerDir = dirname($ex->getTrace()[0]['file']);
+		$result = $this->handler->pubHideSecurityRelated($callerDir . DIRECTORY_SEPARATOR . 'x.php', $ex);
+		$this->assertStringStartsWith('<hidden>' . DIRECTORY_SEPARATOR, $result);
+		$this->assertStringEndsWith(DIRECTORY_SEPARATOR . 'x.php', $result);
+		$this->assertStringNotContainsString($callerDir, $result);
+	}
+
+	public function testGetErrorTraceOfAFatalErrorIsTheFatalErrorStack(): void
+	{
+		$this->handler->useFakeFatalErrorTrace = true;
+		$this->handler->fakeFatalErrorTrace = self::fakeFatalStack();
+		$ex = new TPhpFatalErrorException(E_ERROR, 'fatal', '/app/index.php', 3);
+		$this->assertSame(self::fakeFatalStack(), $this->handler->pubGetErrorTrace($ex));
+	}
+
+	public function testGetErrorTraceOfAFatalErrorWithoutAStackIsTheExceptionTrace(): void
+	{
+		$this->handler->useFakeFatalErrorTrace = true;
+		$ex = new TPhpFatalErrorException(E_ERROR, 'fatal', '/app/index.php', 3);
+		$this->assertSame($ex->getTrace(), $this->handler->pubGetErrorTrace($ex));
+	}
+
 	public function testGetExactTraceTPhpErrorExceptionEvalFrameReturnsNull(): void
 	{
 		// When the exception is constructed inside eval(), trace[0]['file'] contains
@@ -1197,6 +1300,25 @@ class TErrorHandlerTest extends \PHPUnit\Framework\TestCase
 	}
 
 	// ── displayException (web mode) ──────────────────────────────────────────────
+
+	public function testDisplayExceptionEmbeddedTemplateWithNullFileShowsTheTemplateSource(): void
+	{
+		// A template exception whose file is null is an embedded template, as one whose file is ''.
+		$this->handler->fakePhpSapiName = 'apache2handler';
+		$exception = new TTemplateException('template_format_invalid', 'bad tag');
+		$exception->setTemplateFile(null);
+		$exception->setTemplateSource("first\nsecond <b>\nthird");
+		$exception->setLineNumber(2);
+		ob_start();
+		try {
+			$this->handler->pubDisplayException($exception);
+		} finally {
+			$output = ob_get_clean();
+			$this->handler->fakePhpSapiName = null;
+		}
+		$this->assertStringContainsString('---embedded template--- (2)', $output);
+		$this->assertStringContainsString('second &lt;b&gt;', $output);
+	}
 
 	public function testDisplayExceptionWebModeOutputsExceptionTokens(): void
 	{

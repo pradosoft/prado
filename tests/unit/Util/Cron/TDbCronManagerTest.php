@@ -10,6 +10,8 @@ use Prado\Util\Cron\TCronMethodTask;
 use Prado\Util\Cron\TDbCronManager;
 use Prado\Data\IDataConnection;
 use Prado\Data\TDbConnection;
+use Prado\Data\TDbDriver;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Exceptions\TDbException;
 
 /**
@@ -882,5 +884,115 @@ class TDbCronManagerTest extends TCronModuleTest
 		$manager->unlisten();
 		self::assertStringEndsWith(' LIMIT 2 OFFSET 4', $manager->recorder->sql[0]);
 		self::assertStringEndsWith(' LIMIT 3', $manager->recorder->sql[1]);
+	}
+
+	public function testARowThatHoldsNoTaskIsSkipped()
+	{
+		$this->obj->init(null);
+		foreach (['crudTask', 'crudTaskRemove'] as $name) {
+			$task = new TTestCronModuleTask();
+			$task->setName($name);
+			$task->setSchedule('* * * * *');
+			self::assertTrue($this->obj->addTask($task));
+		}
+		try {
+			$conn = $this->obj->getDbConnection();
+			// The task class of this row was removed from the application.
+			$conn->createCommand("UPDATE crontabs SET options='O:15:\"NoSuchCronTask\":0:{}' WHERE name='crudTaskRemove'")->execute();
+
+			$fresh = new TDbCronManager();
+			$fresh->init(null);
+			try {
+				self::assertSame(['crudTask'], array_keys(array_filter($fresh->getTasks(), fn ($t) => in_array($t->getName(), ['crudTask', 'crudTaskRemove'], true))));
+				self::assertNull($fresh->getTask('crudTaskRemove'));
+				self::assertInstanceOf(TTestCronModuleTask::class, $fresh->getTask('crudTask'));
+				self::assertContainsOnlyInstancesOf(\Prado\Util\Cron\TCronTask::class, $fresh->getPendingTasks());
+			} finally {
+				$fresh->unlisten();
+			}
+			$cached = new TDbCronManager();
+			$cached->init(null);
+			try {
+				\Prado\Test\Unit\PradoUnit::setProp($cached, '_taskRows', ['crudTaskRemove' => ['options' => 'not serialized']]);
+				self::assertNull($cached->getTask('crudTaskRemove', false));
+			} finally {
+				$cached->unlisten();
+			}
+		} finally {
+			$this->obj->removeTask('crudTask');
+			$this->obj->removeTask('crudTaskRemove');
+		}
+	}
+
+	public static function driverProvider(): array
+	{
+		return [
+			'sqlite' => [TDbDriver::DRIVER_SQLITE],
+			'pgsql' => [TDbDriver::DRIVER_PGSQL],
+		];
+	}
+
+	/**
+	 * @dataProvider driverProvider
+	 */
+	public function testCreateDbTable_OnEachDriver(string $driver)
+	{
+		$conn = match ($driver) {
+			TDbDriver::DRIVER_SQLITE => new TDbConnection('sqlite::memory:'),
+			TDbDriver::DRIVER_PGSQL => PradoUnit::setupPgsqlConnection('prado_unitest'),
+		};
+		if (is_array($conn)) {
+			PradoUnit::failFirstThenSkip($this, $conn[0], null, $conn[1]);
+		} elseif ($conn instanceof \Exception) {
+			throw $conn;
+		}
+		$conn->setActive(true);
+		$tables = ['crondriver_test', 'crondriver_other'];
+		foreach ($tables as $table) {
+			$conn->createCommand('DROP TABLE IF EXISTS ' . $table)->execute();
+		}
+		$manager = new TDbCronManager();
+		PradoUnit::setProp($manager, '_conn', $conn);
+		$other = new TDbCronManager();
+		PradoUnit::setProp($other, '_conn', $conn);
+		$reader = null;
+		try {
+			$manager->setTableName($tables[0]);
+			$other->setTableName($tables[1]);
+
+			$task = new TTestCronModuleTask();
+			$task->setName('driverTask');
+			$task->setSchedule('* * * * *');
+			$task->setPropertyA('driverValue');
+			self::assertTrue($manager->addTask($task));
+			// A second cron table in the same database has its own index names.
+			$task2 = new TTestCronModuleTask();
+			$task2->setName('driverTask');
+			$task2->setSchedule('* * * * *');
+			self::assertTrue($other->addTask($task2));
+
+			$reader = new TDbCronManager();
+			PradoUnit::setProp($reader, '_conn', $conn);
+			$reader->setTableName($tables[0]);
+			self::assertSame('driverValue', $reader->getTask('driverTask', false)->getPropertyA());
+			self::assertSame('driverValue', $reader->getTasks()['driverTask']->getPropertyA());
+
+			$reader->setLogCronTasks(true);
+			PradoUnit::invoke($reader, 'logCronTask', $reader->getTask('driverTask', false), 'driverUser');
+			$log = $reader->getCronLog('driverTask', 0, 0);
+			self::assertCount(1, $log);
+			self::assertSame('driverValue', unserialize($log[0]['options'])->getPropertyA());
+			$reader->clearCronLog(0);
+
+			self::assertTrue($reader->removeTask('driverTask'));
+			self::assertSame(0, (int) $conn->createCommand('SELECT COUNT(*) FROM ' . $tables[0])->queryScalar());
+		} finally {
+			foreach ($tables as $table) {
+				$conn->createCommand('DROP TABLE IF EXISTS ' . $table)->execute();
+			}
+			$manager->unlisten();
+			$other->unlisten();
+			$reader?->unlisten();
+		}
 	}
 }

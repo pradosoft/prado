@@ -104,6 +104,17 @@ class ShellTestNoOptionAction extends \Prado\Shell\TShellAction
  *
  * @package System.Shell
  */
+class TShellApplicationTestRecordingApplication extends \Prado\Test\Unit\Harness\TTestShellApplication
+{
+	public ?array $recordedArguments = null;
+
+	protected function setArguments(array $args): void
+	{
+		$this->recordedArguments = $args;
+		throw new \RuntimeException('stop');
+	}
+}
+
 class TShellApplicationTest extends \PHPUnit\Framework\TestCase
 {
 	private TTestShellApplication $_app;
@@ -560,6 +571,48 @@ class TShellApplicationTest extends \PHPUnit\Framework\TestCase
 
 		$this->assertSame('3', $action->verbose);
 		$this->assertNotContains('--verbose=3', $args);
+	}
+
+	public function testRunWithoutArgumentsReadsTheCommandLine()
+	{
+		$this->_app->restoreApplication();
+		$app = new TShellApplicationTestRecordingApplication();
+		$argv = $_SERVER['argv'] ?? null;
+		$_SERVER['argv'] = ['prado-cli', '-q', 'help', 'help'];
+		try {
+			try {
+				$app->run();
+			} catch (\RuntimeException $e) {
+				// The recording application stops run() after it reads the arguments.
+			}
+		} finally {
+			$_SERVER['argv'] = $argv;
+			$app->restoreApplication();
+			$this->_app = new TTestShellApplication();
+		}
+
+		$this->assertSame(['-q', 'help', 'help'], $app->recordedArguments);
+	}
+
+	public function testProcessActionArguments_keepsEqualsSignsInTheAliasValue()
+	{
+		$action = new ShellTestAction();
+		$args = ['test', '-v=c=d'];
+
+		$this->_app->processActionArguments($args, $action, 'run');
+
+		$this->assertSame('c=d', $action->verbose);
+		$this->assertSame(['test'], $args);
+	}
+
+	public function testProcessActionArguments_keepsEqualsSignsInTheOptionValue()
+	{
+		$action = new ShellTestAction();
+		$args = ['test', '--verbose=a=b'];
+
+		$this->_app->processActionArguments($args, $action, 'run');
+
+		$this->assertSame('a=b', $action->verbose);
 	}
 
 	public function testProcessActionArguments_stripsAlias()

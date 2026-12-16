@@ -7,6 +7,7 @@ use Prado\IO\TTextWriter;
 use Prado\Prado;
 use Prado\TApplication;
 use Prado\TApplicationMode;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Web\Javascripts\TJavaScript;
 use Prado\Web\Javascripts\TJavaScriptAsset;
 use Prado\Web\UI\THtmlWriter;
@@ -969,6 +970,29 @@ class TClientScriptManagerTest extends \PHPUnit\Framework\TestCase
 		$this->assertStringNotContainsString('value="value1"', $output2);
 	}
 
+	public function testRenderHiddenFieldsRendersEachValueOfAnArrayField()
+	{
+		$this->_cs->registerHiddenField('list', ['a', 'b<c']);
+
+		$writer = $this->createWriter();
+		$this->_cs->renderHiddenFieldsBegin($writer);
+		$output = $writer->flush();
+
+		$this->assertStringContainsString('name="list[]" id="list" value="a"', $output);
+		$this->assertStringContainsString('name="list[]" value="b&lt;c"', $output);
+		$this->assertSame(1, substr_count($output, 'id="list"'));
+	}
+
+	public function testRenderHiddenFieldsRendersNothingForAnEmptyArrayField()
+	{
+		$this->_cs->registerHiddenField('list', []);
+
+		$writer = $this->createWriter();
+		$this->_cs->renderHiddenFieldsBegin($writer);
+
+		$this->assertSame('', $writer->flush());
+	}
+
 	public function testGetHiddenFields()
 	{
 		$this->_cs->registerHiddenField('field1', 'value1');
@@ -1373,6 +1397,46 @@ class TClientScriptManagerTest extends \PHPUnit\Framework\TestCase
 		} finally {
 			Prado::getApplication()->detachEventHandler('fxLoadPradoJavascript', [$behavior, 'fxLoadPradoJavascript']);
 			TClientScriptManagerTestable::resetJavascriptCache();
+		}
+	}
+
+	public function testGetPackagePathUrlOfAFolderThatContainsTheBaseUrl()
+	{
+		$assets = self::$app->getAssetManager();
+		$folder = Prado::getFrameworkPath() . '/Web/Javascripts/source/prado/logger';
+		$baseUrl = $assets->getBaseUrl();
+		PradoUnit::setProp($assets, '_baseUrl', '/Javascripts');
+		try {
+			$this->assertSame(
+				[$assets->getPublishedPath($folder), $assets->publishFilePath($folder)],
+				$this->invokePrivateMethod($this->_cs, 'getPackagePathUrl', [$folder]),
+				'A folder that contains the base URL elsewhere than at its start is published.'
+			);
+			PradoUnit::setProp($assets, '_baseUrl', $folder . '-site');
+			$this->assertSame(
+				[$assets->getPublishedPath($folder), $assets->publishFilePath($folder)],
+				$this->invokePrivateMethod($this->_cs, 'getPackagePathUrl', [$folder])
+			);
+			PradoUnit::setProp($assets, '_baseUrl', dirname($folder));
+			$this->assertSame(
+				[$assets->getBasePath() . '/logger', $folder],
+				$this->invokePrivateMethod($this->_cs, 'getPackagePathUrl', [$folder]),
+				'A base that starts with the base URL and a slash is a published URL.'
+			);
+			PradoUnit::setProp($assets, '_baseUrl', $folder);
+			$this->assertSame(
+				[$assets->getBasePath(), $folder],
+				$this->invokePrivateMethod($this->_cs, 'getPackagePathUrl', [$folder]),
+				'The base URL itself is a published URL.'
+			);
+			PradoUnit::setProp($assets, '_baseUrl', '');
+			$this->assertSame(
+				[$assets->getPublishedPath($folder), $assets->publishFilePath($folder)],
+				$this->invokePrivateMethod($this->_cs, 'getPackagePathUrl', [$folder]),
+				'An empty base URL matches no folder.'
+			);
+		} finally {
+			PradoUnit::setProp($assets, '_baseUrl', $baseUrl);
 		}
 	}
 

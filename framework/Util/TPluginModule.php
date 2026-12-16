@@ -85,7 +85,7 @@ class TPluginModule extends \Prado\TModule implements IPluginModule
 	 */
 	public function init($config)
 	{
-		if ($this->getPluginPagesPath() !== null) {
+		if ($this->getPluginPagesPath()) {
 			$this->getApplication()->attachEventHandler('onBeginRequest', [$this, 'attachPageServiceBehavior']);
 		}
 
@@ -151,7 +151,7 @@ class TPluginModule extends \Prado\TModule implements IPluginModule
 	}
 
 	/**
-	 * @return string the path of the Pages director for the plugin, if available
+	 * @return false|string the Pages directory of the plugin, false when it has none
 	 */
 	public function getPluginPagesPath()
 	{
