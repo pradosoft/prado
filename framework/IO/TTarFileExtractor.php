@@ -440,6 +440,16 @@ class TTarFileExtractor
 	public const DEFAULT_EXCEPTION_CLASS = '\Exception';
 
 	/**
+	 * The longest GNU long name or long link target, in bytes, the extractor reads.  A
+	 * longer one throws before its data is read, since the data is held in memory.  It is
+	 * many times any platform's `PATH_MAX`.
+	 *
+	 * @var int
+	 * @since 4.3.3
+	 */
+	public const MAX_LONG_NAME_LENGTH = 65536;
+
+	/**
 	 * The most symbolic links {@see _resolvePhysicalPath()} follows for one path, as
 	 * Linux's `MAXSYMLINKS`; a longer chain is treated as a loop.
 	 *
@@ -3504,10 +3514,14 @@ class TTarFileExtractor
 	 * $v_header and returns it without its trailing NUL bytes.
 	 *
 	 * @param array $v_header Parsed long header.
+	 * @throws \Exception When the declared size exceeds {@see MAX_LONG_NAME_LENGTH}.
 	 * @return string The long name or long link target.
 	 */
 	private function _readLongData(array $v_header): string
 	{
+		if ($v_header['size'] > self::MAX_LONG_NAME_LENGTH) {
+			$this->_error('GNU long name of ' . $v_header['size'] . ' bytes exceeds the limit of ' . self::MAX_LONG_NAME_LENGTH . ' bytes');
+		}
 		$v_data = '';
 		$n = (int) ceil($v_header['size'] / 512);
 		for ($i = 0; $i < $n; $i++) {

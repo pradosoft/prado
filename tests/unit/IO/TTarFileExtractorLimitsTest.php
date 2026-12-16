@@ -165,4 +165,37 @@ class TTarFileExtractorLimitsTest extends TestCase
 		$this->expectExceptionMessage('No entry follows the GNU long name');
 		$extractor->getManifest();
 	}
+
+	/**
+	 * A GNU long-name block that declares $size bytes; only one data block follows,
+	 * since the limit applies before the data is read.
+	 */
+	private function longNameBlock(int $size): string
+	{
+		$name = str_repeat('a', 200) . "\x00";
+		return TarTestHelper::header('././@LongLink', $size, 'L', '', 0, 0, 0, 0, '', '')
+			. str_pad($name, 512, "\x00");
+	}
+
+	/**
+	 * The data of a long name is held in memory, so a size over 64 KiB is refused before it is read.
+	 */
+	public function testLongNameAboveTheLimitIsRefused(): void
+	{
+		$extractor = $this->writeTar([
+			$this->longNameBlock(65537),
+			TarTestHelper::entry('short.txt', 'x'),
+		]);
+		$this->expectException(\Exception::class);
+		$this->expectExceptionMessage('exceeds the limit of 65536');
+		$extractor->getManifest();
+	}
+
+	public function testLongNameBelowTheLimitIsRead(): void
+	{
+		$name = str_repeat('d/', 2000) . 'file.txt';
+		[$long, $real] = TarTestHelper::gnuLongNamePair($name, 'content');
+		$extractor = $this->writeTar([$long, $real]);
+		$this->assertArrayHasKey($name, $extractor->getManifest());
+	}
 }
