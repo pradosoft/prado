@@ -6,6 +6,36 @@ use Prado\TEventParameter;
 use Prado\Collections\TAttributeCollection;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Records every offset it receives and reports each offset as set to 'stored'.
+ */
+class OffsetRecordingArrayAccess implements \ArrayAccess
+{
+	public array $calls = [];
+
+	public function offsetExists(mixed $offset): bool
+	{
+		$this->calls[] = ['exists', $offset];
+		return true;
+	}
+
+	public function offsetGet(mixed $offset): mixed
+	{
+		$this->calls[] = ['get', $offset];
+		return 'stored';
+	}
+
+	public function offsetSet(mixed $offset, mixed $value): void
+	{
+		$this->calls[] = ['set', $offset, $value];
+	}
+
+	public function offsetUnset(mixed $offset): void
+	{
+		$this->calls[] = ['unset', $offset];
+	}
+}
+
 class TEventParameterTest extends TestCase
 {
 	// ================================================================================
@@ -884,5 +914,39 @@ class TEventParameterTest extends TestCase
 		$param = $this->makeExposed(['key' => 'value'], true);
 		$this->expectException(\Prado\Exceptions\TInvalidOperationException::class);
 		$param->offsetUnset('key');
+	}
+
+	// ================================================================================
+	// Null offset on an ArrayAccess parameter
+	// ================================================================================
+
+	public function testOffsetSetWithNullKeyOnArrayAccessAppends()
+	{
+		$list = new \ArrayObject(['first']);
+		$param = new TEventParameter($list);
+
+		$param[] = 'second';
+
+		$this->assertSame(['first', 'second'], $list->getArrayCopy());
+		$this->assertTrue($param->getParameterChanged());
+	}
+
+	public function testNullKeyOnArrayAccessIsPassedUnchanged()
+	{
+		$store = new OffsetRecordingArrayAccess();
+		$param = new TEventParameter($store);
+
+		$this->assertTrue($param->offsetExists(null));
+		$this->assertSame('stored', $param->offsetGet(null));
+		$param->offsetSet(null, 'item');
+		$param->offsetUnset(null);
+
+		$this->assertSame([
+			['exists', null],
+			['exists', null], ['get', null],
+			['set', null, 'item'],
+			['exists', null], ['unset', null],
+		], $store->calls);
+		$this->assertTrue($param->getParameterChanged());
 	}
 }
