@@ -104,6 +104,17 @@ class ShellTestNoOptionAction extends \Prado\Shell\TShellAction
  *
  * @package System.Shell
  */
+class TShellApplicationTestRecordingApplication extends \Prado\Test\Unit\Harness\TTestShellApplication
+{
+	public ?array $recordedArguments = null;
+
+	protected function setArguments(array $args): void
+	{
+		$this->recordedArguments = $args;
+		throw new \RuntimeException('stop');
+	}
+}
+
 class TShellApplicationTest extends \PHPUnit\Framework\TestCase
 {
 	private TTestShellApplication $_app;
@@ -564,19 +575,23 @@ class TShellApplicationTest extends \PHPUnit\Framework\TestCase
 
 	public function testRunWithoutArgumentsReadsTheCommandLine()
 	{
+		$this->_app->restoreApplication();
+		$app = new TShellApplicationTestRecordingApplication();
 		$argv = $_SERVER['argv'] ?? null;
 		$_SERVER['argv'] = ['prado-cli', '-q', 'help', 'help'];
 		try {
 			try {
-				$this->_app->run();
-			} catch (\Throwable $e) {
-				// Only the parsed command line matters here.
+				$app->run();
+			} catch (\RuntimeException $e) {
+				// The recording application stops run() after it reads the arguments.
 			}
 		} finally {
 			$_SERVER['argv'] = $argv;
+			$app->restoreApplication();
+			$this->_app = new TTestShellApplication();
 		}
 
-		$this->assertSame(1, $this->_app->getQuietMode());
+		$this->assertSame(['-q', 'help', 'help'], $app->recordedArguments);
 	}
 
 	public function testProcessActionArguments_keepsEqualsSignsInTheAliasValue()
