@@ -149,6 +149,19 @@ if ($path === '/slow') {
 	return true;
 }
 
+// /stall?delay=N — a two-byte body whose second byte follows N seconds after the first
+if ($path === '/stall') {
+	header('Content-Length: 2');
+	while (ob_get_level() > 0) {
+		ob_end_flush();
+	}
+	echo 'a';
+	flush();
+	usleep((int) ((float) ($_GET['delay'] ?? 1.0) * 1_000_000));
+	echo 'b';
+	return true;
+}
+
 // default — 200 hello
 header('Content-Type: text/plain');
 echo 'hello';
