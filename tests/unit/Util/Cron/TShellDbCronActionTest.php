@@ -274,5 +274,23 @@ class TShellDbCronActionTest extends \PHPUnit\Framework\TestCase
 		//$app->setModule('ShellCron', null);
 		$cron->unlisten();
 	}
-	
+
+	public function testActionAddAndUpdateKeepAnEqualsSignInAValue()
+	{
+		$cron = new TDbCronManager();
+		$cron->setId('cronmodule80');
+		$cron->init([]);
+		$this->obj->setCronModule($cron);
+		try {
+			self::assertTrue($this->obj->actionAdd(['cron/add', 'equalsTask', 'cronclean', '0 0 1 1 ? 2099', 'username=a=b']));
+			self::assertStringContainsString("Task 'equalsTask' was added to the database", $this->writer->flush());
+			self::assertSame('a=b', $cron->getTask('equalsTask')->getUserName());
+			self::assertTrue($this->obj->actionUpdate(['cron/update', 'equalsTask', 'ModuleId = c=d=e']));
+			self::assertStringContainsString("Task 'equalsTask' was updated in the database", $this->writer->flush());
+			self::assertSame('c=d=e', $cron->getTask('equalsTask')->getModuleId());
+		} finally {
+			$cron->removeTask('equalsTask');
+			$cron->unlisten();
+		}
+	}
 }
