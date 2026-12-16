@@ -342,4 +342,11 @@ class CultureInfoTest extends TestCase
 		$formattedNumber = $culture->formatNumber(1234.25, \NumberFormatter::DECIMAL);
 		$this->assertEquals('1,234.25', $formattedNumber);
 	}
+
+	public function testEnglishNameOfANeutralCulture()
+	{
+		$this->assertSame('English', (new CultureInfo('en'))->getEnglishName());
+		$this->assertSame('French', (new CultureInfo('fr'))->getEnglishName());
+	}
+
 }

@@ -399,8 +399,7 @@ class CultureInfo
 			return $this->culture;
 		}
 
-		$region = $culture->findInfo("Countries/{$reg}");
-		if ($region) {
+		if ($reg !== '' && $region = $culture->findInfo("Countries/{$reg}")) {
 			return $language . ' (' . $region . ')';
 		} else {
 			return $language;
