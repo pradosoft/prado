@@ -24,4 +24,15 @@ class TBrowserLogRouteTest extends \PHPUnit\Framework\TestCase
 		$output = $this->renderMessage($route, TLogEntryFactory::entry(['key' => 'value']));
 		$this->assertStringContainsString("array\n(\n    'key' =&gt; 'value'\n)</td>", $output);
 	}
+
+	public function testRenderMessageEncodesTheCategory()
+	{
+		$route = new TBrowserLogRoute();
+		$output = $this->renderMessage($route, TLogEntryFactory::entry('m', TLogger::INFO, '<i>Cat</i>'));
+		$this->assertStringContainsString('<td>&lt;i&gt;Cat&lt;/i&gt;</td>', $output);
+
+		$route->setCssClass('applog');
+		$output = $this->renderMessage($route, TLogEntryFactory::entry('m', TLogger::INFO, '<i>Cat</i>'));
+		$this->assertStringContainsString('<td class="category">&lt;i&gt;Cat&lt;/i&gt;</td>', $output);
+	}
 }
