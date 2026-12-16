@@ -125,6 +125,10 @@ class TVarDumper
 					self::$_output .= "\n" . $spaces . ')';
 				}
 				break;
+			default:
+				// "resource (closed)", which PHP names after a resource is closed.
+				self::$_output .= '{' . gettype($var) . '}';
+				break;
 		}
 	}
 }
