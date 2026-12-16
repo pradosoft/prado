@@ -11,6 +11,7 @@ use Prado\Web\UI\TControl;
 use Prado\Web\UI\WebControls\TDataList;
 use Prado\Web\UI\WebControls\TDataListCommandEventParameter;
 use Prado\Web\UI\WebControls\TDataListItem;
+use Prado\Web\UI\WebControls\TDataListItemRenderer;
 use Prado\Web\UI\WebControls\TListItemType;
 use Prado\Web\UI\WebControls\TRepeatDirection;
 use Prado\Web\UI\WebControls\TRepeatInfo;
@@ -80,6 +81,28 @@ class StubTemplate implements ITemplate
 	public function getIncludedFiles(): array
 	{
 		return [];
+	}
+}
+
+/**
+ * Data list item renderer without a template file.
+ */
+class TDataListTestRenderer extends TDataListItemRenderer
+{
+	public function getTemplate()
+	{
+		return null;
+	}
+}
+
+/**
+ * A plain control as an item renderer.
+ */
+class TDataListTestPlainRenderer extends TControl
+{
+	public function render($writer)
+	{
+		$writer->write('P');
 	}
 }
 
@@ -1162,5 +1185,51 @@ class TDataListTest extends TestCase
 
 		$this->assertSame($tpl, $list->getItemTemplate());
 		$this->assertSame('MyNamespace.MyItemRenderer', $list->getItemRenderer());
+	}
+
+	// ========================================================================
+	// EditItemIndex and the item type of the previous edit item
+	// ========================================================================
+
+	private function newBoundList(array $data): TDataList
+	{
+		$list = new TDataList();
+		$list->setItemRenderer(TDataListTestRenderer::class);
+		$list->setDataSource($data);
+		$list->dataBind();
+		return $list;
+	}
+
+	private function itemTypes(TDataList $list): array
+	{
+		$types = [];
+		foreach ($list->getItems() as $item) {
+			$types[] = $item->getItemType() . $item->getItemIndex();
+		}
+		return $types;
+	}
+
+	public function testSetEditItemIndexLeavingTheSelectedItemRestoresItsSelection(): void
+	{
+		$list = $this->newBoundList(['a', 'b', 'c']);
+		$list->setSelectedItemIndex(1);
+		$list->setEditItemIndex(1);
+		$this->assertSame(['Item0', 'EditItem1', 'Item2'], $this->itemTypes($list));
+		$list->setEditItemIndex(2);
+		$this->assertSame(['Item0', 'SelectedItem1', 'EditItem2'], $this->itemTypes($list));
+		$list->setEditItemIndex(-1);
+		$this->assertSame(['Item0', 'SelectedItem1', 'Item2'], $this->itemTypes($list));
+	}
+
+	public function testSetEditItemIndexSkipsAnItemThatIsNoItemDataRenderer(): void
+	{
+		$list = new TDataList();
+		$list->setItemRenderer(TDataListTestPlainRenderer::class);
+		$list->setDataSource(['a', 'b']);
+		$list->dataBind();
+		$list->setEditItemIndex(1);
+		$list->setEditItemIndex(0);
+		$this->assertSame(0, $list->getEditItemIndex());
+		$this->assertInstanceOf(TDataListTestPlainRenderer::class, $list->getEditItem());
 	}
 }

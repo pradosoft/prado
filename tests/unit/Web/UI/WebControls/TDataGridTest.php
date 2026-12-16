@@ -336,6 +336,18 @@ class TDataGridTest extends TestCase
 	// Cell grouping
 	// ================================================================================
 
+	public function testEditItemIndexLeavingTheSelectedItemRestoresItsSelection()
+	{
+		$grid = $this->bind($this->createGrid(), $this->rows(3));
+		$grid->setSelectedItemIndex(1);
+		$grid->setEditItemIndex(1);
+		$this->assertSame([TListItemType::Item, TListItemType::EditItem, TListItemType::Item], $this->itemTypes($grid));
+		$grid->setEditItemIndex(2);
+		$this->assertSame([TListItemType::Item, TListItemType::SelectedItem, TListItemType::EditItem], $this->itemTypes($grid));
+		$grid->setEditItemIndex(-1);
+		$this->assertSame([TListItemType::Item, TListItemType::SelectedItem, TListItemType::Item], $this->itemTypes($grid));
+	}
+
 	// ================================================================================
 	// Item styles
 	// ================================================================================
