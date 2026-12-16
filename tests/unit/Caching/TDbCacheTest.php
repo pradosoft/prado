@@ -738,6 +738,68 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	/**
+	 * Creates an initialized cache module on a second SQLite file, with the same table name.
+	 */
+	private function newOtherDatabaseCache(): TDbCache
+	{
+		$file = $this->_dbDir . '/test_cache_other.db';
+		$this->_dbFiles[] = $file;
+		@unlink($file);
+		$other = new TDbCache();
+		$other->setPrimaryCache(false);
+		$other->setConnectionString('sqlite:' . $file);
+		$other->init(null);
+		return $other;
+	}
+
+	public function testATableInAnotherDatabaseIsCreatedForItsOwnCache()
+	{
+		$this->initCache();
+		PradoUnit::invoke($this->_cache, 'initializeCache');
+		$other = $this->newOtherDatabaseCache();
+		try {
+			PradoUnit::invoke($other, 'initializeCache');
+			// The first database's "created" state does not stand for the second database.
+			$this->assertEquals(0, $other->getDbConnection()->createCommand('SELECT COUNT(*) FROM pradocache')->queryScalar());
+		} finally {
+			$other->deactivateDbConnection(true);
+		}
+	}
+
+	public function testEachDatabaseFlushesExpiredItemsOnItsOwnSchedule()
+	{
+		$this->initCache();
+		PradoUnit::invoke($this->_cache, 'initializeCache');
+		$other = $this->newOtherDatabaseCache();
+		try {
+			PradoUnit::invoke($other, 'initializeCache', true);
+			$other->getDbConnection()->createCommand("INSERT INTO pradocache (itemkey, value, expire) VALUES ('expired', 'v', " . (time() - 10) . ')')->execute();
+			$this->_cache->flushCacheExpired();
+			// The first database's flush does not delay the second database's.
+			$other->flushCacheExpired();
+			$this->assertEquals(0, $other->getDbConnection()->createCommand('SELECT COUNT(*) FROM pradocache')->queryScalar());
+		} finally {
+			$other->deactivateDbConnection(true);
+		}
+	}
+
+	public function testTableStateKeyNamesTheConnectionWithoutItsString()
+	{
+		$byId = new TDbCache();
+		$byId->setConnectionID('db');
+		$byDsn = new TDbCache();
+		$byDsn->setConnectionString('mysql:host=localhost;password=secret');
+		$byDefault = new TDbCache();
+		$keys = [];
+		foreach ([$byId, $byDsn, $byDefault] as $cache) {
+			$keys[] = $key = PradoUnit::invoke($cache, 'getTableStateKey', 'created');
+			$this->assertMatchesRegularExpression('/^TDbCache:[0-9a-f]{40}:pradocache:created$/', $key);
+		}
+		$this->assertCount(3, array_unique($keys));
+		$this->assertStringNotContainsString('secret', $keys[1]);
+	}
+
 	public function testExpireIndexNameReplacesNonWordCharacters()
 	{
 		$this->_cache->setCacheTableName('main."my cache"');
