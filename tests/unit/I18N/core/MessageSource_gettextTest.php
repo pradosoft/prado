@@ -102,4 +102,24 @@ class MessageSource_gettextTest extends TestCase
 		$mo->load();
 		$this->assertSame(['1e1' => 'y', 'A' => 'b'], $mo->toArray()['strings']);
 	}
+
+	public function testCataloguesSplitsTheExtensionAtTheEnd()
+	{
+		$this->writeCatalogue('x.mod.mo', [], false);
+		$this->assertSame([['x', 'mod']], $this->source('')->catalogues());
+	}
+
+	public function testCataloguesOfAMissingDirectory()
+	{
+		$this->assertSame([], $this->source('', $this->_dir . '/missing')->catalogues());
+	}
+
+	public function testLoadWithoutACulture()
+	{
+		$this->writeCatalogue('messages.mo', ['A' => 'a']);
+		$source = $this->source(null);
+		$this->assertTrue($source->load());
+		$this->assertSame(['messages.mo' => ['A' => ['a', 0, '']]], $source->read());
+	}
+
 }

@@ -127,7 +127,7 @@ class MessageSource_gettext extends MessageSource
 	 */
 	protected function getCatalogueList($catalogue)
 	{
-		$variants = explode('_', $this->culture);
+		$variants = explode('_', (string) $this->culture);
 		$source = $catalogue . $this->dataExt;
 
 		$catalogues = [$source];
@@ -156,7 +156,7 @@ class MessageSource_gettext extends MessageSource
 	 */
 	private function getCatalogueByDir($catalogue)
 	{
-		$variants = explode('_', $this->culture);
+		$variants = explode('_', (string) $this->culture);
 		$catalogues = [];
 
 		$variant = null;
@@ -385,7 +385,7 @@ class MessageSource_gettext extends MessageSource
 	protected function getCatalogues($dir = null, $variant = null)
 	{
 		$dir = $dir ? $dir : $this->source;
-		$files = scandir($dir);
+		$files = @scandir($dir) ?: [];
 
 		$catalogue = [];
 
@@ -398,11 +398,8 @@ class MessageSource_gettext extends MessageSource
 				);
 			}
 
-			$pos = strpos($file, $this->dataExt);
-
-			if ($pos > 0
-				&& substr($file, -1 * strlen($this->dataExt)) == $this->dataExt) {
-				$name = substr($file, 0, $pos);
+			if (strlen($file) > strlen($this->dataExt) && str_ends_with($file, $this->dataExt)) {
+				$name = substr($file, 0, -strlen($this->dataExt));
 				$dot = strrpos($name, $this->dataSeparator);
 				$culture = $variant;
 				$cat = $name;
