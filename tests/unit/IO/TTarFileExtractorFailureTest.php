@@ -114,4 +114,17 @@ class TTarFileExtractorFailureTest extends TestCase
 		$this->assertSame([substr($name, 0, 511) . '/', 'lnk'], array_keys($extractor->getManifest()));
 		$this->assertSame($link, $extractor->getManifestValue('lnk', 'tarlink'));
 	}
+
+	public function testAtomicExtractionOfAnUnopenableArchiveRemovesItsStaging()
+	{
+		$extractor = new TTarFileExtractor($this->base . '/missing.tar');
+		$extractor->setAtomic(true);
+		try {
+			$extractor->extract($this->dest);
+			$this->fail('A missing archive was extracted.');
+		} catch (\Exception $e) {
+			$this->assertStringStartsWith('Unable to open in read binary mode', $e->getMessage());
+		}
+		$this->assertSame([], $this->listDir($this->dest), 'The staging directory is removed.');
+	}
 }

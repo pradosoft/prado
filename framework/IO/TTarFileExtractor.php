@@ -2482,7 +2482,14 @@ class TTarFileExtractor
 
 		$stagingManifest = [];
 
-		if (!$this->_openRead()) {
+		// _openRead() throws when the archive cannot be opened; the staging directory goes with it.
+		try {
+			$v_opened = $this->_openRead();
+		} catch (\Throwable $e) {
+			$this->_removeDirectory($stagingDir);
+			throw $e;
+		}
+		if (!$v_opened) {
 			$this->_removeDirectory($stagingDir);
 			return false;
 		}
