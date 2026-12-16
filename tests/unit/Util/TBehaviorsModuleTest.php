@@ -266,4 +266,20 @@ class TBehaviorsModuleTest extends \PHPUnit\Framework\TestCase
 		$this->assertInstanceOf(\Prado\Xml\TXmlDocument::class, $this->obj->getAdditionalBehaviors());
 		
 	}
+
+	public function testInitCollectedBehaviorOwnerThrows()
+	{
+		$behaviors = \Prado\Test\Unit\PradoUnit::getStaticProp(TBehaviorsModule::class, '_behaviors');
+		\Prado\Test\Unit\PradoUnit::setStaticProp(TBehaviorsModule::class, '_behaviors', ['first' => \WeakReference::create(new TestModuleBehavior1())]);
+		try {
+			$this->obj->init(['behaviors' => [
+				['name' => 'second', 'class' => TestModuleBehavior1::class, 'attachto' => 'behavior:first'],
+			]]);
+			$this->fail('init() did not throw for a collected behavior owner.');
+		} catch (\Prado\Exceptions\TConfigurationException $e) {
+			$this->assertSame('behaviormodule_behaviorowner_required', $e->getErrorCode());
+		} finally {
+			\Prado\Test\Unit\PradoUnit::setStaticProp(TBehaviorsModule::class, '_behaviors', $behaviors);
+		}
+	}
 }
