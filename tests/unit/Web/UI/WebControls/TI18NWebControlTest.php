@@ -8,6 +8,7 @@ use Prado\I18N\TI18NControlTrait;
 use Prado\Web\UI\THtmlWriter;
 use Prado\IO\TTextWriter;
 use PHPUnit\Framework\TestCase;
+use Prado\Test\Unit\Harness\Util\TTestNullDynamicBehavior;
 
 class TI18NWebControlTest extends TestCase
 {
@@ -60,6 +61,20 @@ class TI18NWebControlTest extends TestCase
 		// Without globalization, falls back to UTF-8 via dy event
 		$charset = $control->getCharset();
 		$this->assertIsString($charset);
+	}
+
+	public function testDefaultsWithADynamicBehaviorIgnoringTheDefaultValueEvents()
+	{
+		// __dycall returns null for dyDefaultCharsetValue and dyDefaultCultureValue; the defaults stay.
+		$control = new TI18NWebControl();
+		$control->attachBehavior('nulldy', $behavior = new TTestNullDynamicBehavior());
+		if (($app = $control->getApplication()) && $app->getGlobalization(false)) {
+			$this->markTestSkipped('The test application has a globalization module.');
+		}
+		$this->assertSame('UTF-8', $control->getCharset());
+		$this->assertSame('', $control->getCulture());
+		$this->assertContains('dyDefaultCharsetValue', $behavior->events);
+		$this->assertContains('dyDefaultCultureValue', $behavior->events);
 	}
 
 	public function testSetCharset()
