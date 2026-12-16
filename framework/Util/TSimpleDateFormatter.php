@@ -765,6 +765,9 @@ class TSimpleDateFormatter
 		if ($hourMode === 'k') {
 			$hour = $hour - 1;
 		} elseif ($hourMode === 'K') {
+			if ($ampm === 'PM') {
+				$hour += 12;
+			}
 		} elseif ($hourMode === 'h' && $ampm !== null) {
 			if ($ampm === 'PM' && $hour < 12) {
 				$hour += 12;

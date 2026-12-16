@@ -1263,4 +1263,13 @@ class TSimpleDateFormatterTest extends \PHPUnit\Framework\TestCase
 		$this->assertThat($result, $this->greaterThanOrEqual($before));
 		$this->assertThat($result, $this->lessThanOrEqual($after + 1));
 	}
+
+	public function test_parse_K_PM_adds_twelve_hours(): void
+	{
+		$formatter = new TSimpleDateFormatter('yyyy-MM-dd KK:mm a');
+		$time = mktime(13, 5, 0, 3, 4, 2024);
+		$this->assertSame('2024-03-04 01:05 PM', $formatter->format($time));
+		$this->assertSame($time, $formatter->parse('2024-03-04 01:05 PM', false));
+		$this->assertSame(mktime(1, 5, 0, 3, 4, 2024), $formatter->parse('2024-03-04 01:05 AM', false));
+	}
 }
