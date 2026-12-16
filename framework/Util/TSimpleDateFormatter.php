@@ -509,7 +509,7 @@ class TSimpleDateFormatter
 		$i_val = 0;
 		$i_format = 0;
 		$pattern_length = $this->length($this->pattern);
-		$year = $month = $day = $hour = $minute = $second = null;
+		$year = $month = $day = $dayInYear = $hour = $minute = $second = null;
 		$ampm = null;
 		$hourMode = null;
 		$fraction = 0.0;
@@ -744,6 +744,15 @@ class TSimpleDateFormatter
 		}
 
 		$year = ($year === null) ? (int) date('Y') : (int) $year;
+		if ($dayInYear !== null && $month === null && $day === null) {
+			// The day in the year sets the month and day when the pattern has neither.
+			if ($dayInYear < 1 || $dayInYear > (checkdate(2, 29, $year) ? 366 : 365)) {
+				return null;
+			}
+			$date = (new \DateTime())->setDate($year, 1, (int) $dayInYear);
+			$month = (int) $date->format('n');
+			$day = (int) $date->format('j');
+		}
 		$month = ($month === null) ? ($defaultToCurrentTime ? (int) date('m') : 1) : (int) $month;
 		if ($day === null) {
 			if ($defaultToCurrentTime) {
