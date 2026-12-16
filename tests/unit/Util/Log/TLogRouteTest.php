@@ -116,5 +116,16 @@ class TLogRouteTest extends \PHPUnit\Framework\TestCase
 		$route->setDisplaySubSeconds(false);
 		$this->assertFalse($route->getDisplaySubSeconds());
 	}
-}
 
+	public function testEscapeControlCharacters()
+	{
+		$route = new TTestLogRoute();
+		$this->assertTrue($route->getEscapeControlCharacters());
+		$this->assertSame($route, $route->setEscapeControlCharacters('false'));
+		$this->assertFalse($route->getEscapeControlCharacters());
+		$this->assertStringEndsWith("[Cat] a\nb\e", $route->formatLogMessage(TLogEntryFactory::entry("a\nb\e", TLogger::INFO, 'Cat')));
+		$route->setEscapeControlCharacters(true);
+		$traces = [['file' => '/a.php', 'line' => 3]];
+		$this->assertStringEndsWith("[Cat] a\n    b\\x1B\n    in /a.php:3", $route->formatLogMessage(TLogEntryFactory::entry("a\nb\e", TLogger::INFO, 'Cat', 0.5, 1.5, $traces)));
+	}
+}

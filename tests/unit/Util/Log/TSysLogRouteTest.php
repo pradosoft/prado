@@ -124,4 +124,11 @@ class TSysLogRouteTest extends \PHPUnit\Framework\TestCase
 		}
 		$this->assertEquals(LOG_USER, $route->getFacility());
 	}
+
+	public function testFormatLogMessageIndentsContinuationLines()
+	{
+		$route = new TTestSysLogRoute();
+		$this->assertStringEndsWith("[Fatal][Cat\\B] array\n    (\n        'k' => 'v'\n    )", $route->formatLogMessage(TLogEntryFactory::entry(['k' => 'v'], TLogger::FATAL, 'Cat\\B')), 'The continuation lines are indented.');
+		$this->assertStringEndsWith("[Info][Cat] a\\x1B", $route->formatLogMessage(TLogEntryFactory::entry("a\e", TLogger::INFO, 'Cat')));
+	}
 }
