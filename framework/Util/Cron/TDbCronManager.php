@@ -250,8 +250,8 @@ class TDbCronManager extends TCronModule implements IDbModule
 
 			Prado::log('Reading DB Cron Configuration', TLogger::NOTICE, TDbCronManager::class);
 			foreach ($results->readAll() as $data) {
-				if ($data['active']) {
-					$task = $this->_tasks[$data['name']] = @unserialize($data['options']);
+				if ($data['active'] && ($task = $this->unserializeTask($data['options'], $data['name'])) !== null) {
+					$this->_tasks[$data['name']] = $task;
 				}
 				$this->_taskRows[$data['name']] = $data;
 			}
@@ -261,6 +261,25 @@ class TDbCronManager extends TCronModule implements IDbModule
 			$this->_configTasks = parent::ensureTasks();
 		}
 		return array_merge($this->_tasks, $this->_configTasks ?? []);
+	}
+
+	/**
+	 * Unserializes a task from the `options` column.  A row that holds no task, such as one
+	 * of a task class that no longer exists, is a WARNING log entry and null, so the other
+	 * tasks still load and run.
+	 * @param ?string $options the `options` column value
+	 * @param ?string $name the task name, for the log entry
+	 * @return ?TCronTask the task, or null when the row holds no task
+	 * @since 4.3.3
+	 */
+	protected function unserializeTask(?string $options, ?string $name = null): ?TCronTask
+	{
+		$task = @unserialize((string) $options);
+		if (!($task instanceof TCronTask)) {
+			Prado::log('Cron task (' . $name . ') row holds no task and is skipped', TLogger::WARNING, TDbCronManager::class);
+			return null;
+		}
+		return $task;
 	}
 
 	/**
@@ -544,7 +563,7 @@ class TDbCronManager extends TCronModule implements IDbModule
 		}
 
 		if ($asObject) {
-			return @unserialize($result['options']);
+			return $this->unserializeTask($result['options'], $taskName);
 		}
 
 		return $result;

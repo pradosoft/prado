@@ -883,4 +883,42 @@ class TDbCronManagerTest extends TCronModuleTest
 		self::assertStringEndsWith(' LIMIT 2 OFFSET 4', $manager->recorder->sql[0]);
 		self::assertStringEndsWith(' LIMIT 3', $manager->recorder->sql[1]);
 	}
+
+	public function testARowThatHoldsNoTaskIsSkipped()
+	{
+		$this->obj->init(null);
+		foreach (['crudTask', 'crudTaskRemove'] as $name) {
+			$task = new TTestCronModuleTask();
+			$task->setName($name);
+			$task->setSchedule('* * * * *');
+			self::assertTrue($this->obj->addTask($task));
+		}
+		try {
+			$conn = $this->obj->getDbConnection();
+			// The task class of this row was removed from the application.
+			$conn->createCommand("UPDATE crontabs SET options='O:15:\"NoSuchCronTask\":0:{}' WHERE name='crudTaskRemove'")->execute();
+
+			$fresh = new TDbCronManager();
+			$fresh->init(null);
+			try {
+				self::assertSame(['crudTask'], array_keys(array_filter($fresh->getTasks(), fn ($t) => in_array($t->getName(), ['crudTask', 'crudTaskRemove'], true))));
+				self::assertNull($fresh->getTask('crudTaskRemove'));
+				self::assertInstanceOf(TTestCronModuleTask::class, $fresh->getTask('crudTask'));
+				self::assertContainsOnlyInstancesOf(\Prado\Util\Cron\TCronTask::class, $fresh->getPendingTasks());
+			} finally {
+				$fresh->unlisten();
+			}
+			$cached = new TDbCronManager();
+			$cached->init(null);
+			try {
+				\Prado\Test\Unit\PradoUnit::setProp($cached, '_taskRows', ['crudTaskRemove' => ['options' => 'not serialized']]);
+				self::assertNull($cached->getTask('crudTaskRemove', false));
+			} finally {
+				$cached->unlisten();
+			}
+		} finally {
+			$this->obj->removeTask('crudTask');
+			$this->obj->removeTask('crudTaskRemove');
+		}
+	}
 }
