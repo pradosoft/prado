@@ -60,4 +60,18 @@ class TGettextTest extends TestCase
 		$this->assertSame($string, TGettext::prepare(TGettext::prepare($string, true)));
 	}
 
+	public function testMeta2arraySkipsALineWithoutAColon()
+	{
+		$this->assertSame(['Language' => 'de'], TGettext::meta2array("no colon\nLanguage: de"));
+		$this->assertSame([], TGettext::meta2array('no colon'));
+		$this->assertSame([], TGettext::meta2array("\n \n"));
+	}
+
+	public function testFromArrayWithoutMeta()
+	{
+		$po = new TGettext_PO();
+		$this->assertTrue($po->fromArray(['strings' => ['A' => 'a']]));
+		$this->assertSame(['meta' => [], 'strings' => ['A' => 'a']], $po->toArray());
+	}
+
 }

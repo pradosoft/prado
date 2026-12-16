@@ -172,7 +172,7 @@ class TGettext
 	{
 		$array = [];
 		foreach (explode("\n", $meta) as $info) {
-			if ($info = trim($info)) {
+			if (($info = trim($info)) && str_contains($info, ':')) {
 				[$key, $value] = explode(':', $info, 2);
 				$array[trim($key)] = trim($value);
 			}
@@ -243,8 +243,8 @@ class TGettext
 				[$this->meta, $this->strings] = $array;
 			}
 		} else {
-			$this->meta = @$array['meta'];
-			$this->strings = @$array['strings'];
+			$this->meta = $array['meta'] ?? [];
+			$this->strings = $array['strings'];
 		}
 		return true;
 	}
