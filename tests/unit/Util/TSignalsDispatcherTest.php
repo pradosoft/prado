@@ -611,6 +611,14 @@ class TSignalsDispatcherTest extends \PHPUnit\Framework\TestCase
 		TTestSignalsDispatcher::setPriorHandlerPriority(null);
 		self::assertNull(TTestSignalsDispatcher::getPriorHandlerPriority());
 	}
-	
-}
 
+	public function testDisarmWithoutADispatcher()
+	{
+		if (!TSignalsDispatcher::hasSignals()) {
+			$this->markTestSkipped('pcntl signals are not available on this platform.');
+		}
+		self::assertNull(TTestSignalsDispatcher::singleton(false));
+		self::assertNull(TTestSignalsDispatcher::disarm());
+		self::assertNull(TTestSignalsDispatcher::disarm(fn () => null));
+	}
+}

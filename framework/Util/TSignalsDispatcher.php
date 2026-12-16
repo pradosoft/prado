@@ -656,7 +656,7 @@ class TSignalsDispatcher extends TComponent implements \Prado\ISingleton
 			ksort(static::$_alarms, SORT_NUMERIC);
 			static::$_alarmsOrdered = true;
 		}
-		if ($callback === self::$_priorHandlers[SIGALRM][0]) {
+		if (isset(self::$_priorHandlers[SIGALRM][1]) && $callback === self::$_priorHandlers[SIGALRM][0]) {
 			$callback = self::$_priorHandlers[SIGALRM][1];
 		}
 
