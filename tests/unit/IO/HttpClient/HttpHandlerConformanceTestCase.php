@@ -117,6 +117,28 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 		self::assertSame('one-two-three', $echo['body']);
 	}
 
+	public static function provideFailingBodies(): array
+	{
+		return ['sized' => [5], 'unsized' => [null]];
+	}
+
+	/**
+	 * @dataProvider provideFailingBodies
+	 */
+	public function testRequestBodyReadFailureIsANetworkException(?int $size): void
+	{
+		$body = new TTestPumpStream(static function (): string {
+			throw new \RuntimeException('body source failed');
+		}, $size);
+		try {
+			$this->send('PUT', '/echo', [], $body, [THttpClientOption::TIMEOUT => 5.0]);
+			self::fail('The body cannot be read.');
+		} catch (THttpNetworkException $e) {
+			self::assertStringContainsString('body source failed', $e->getMessage());
+			self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
+		}
+	}
+
 	public function testErrorStatusReturnsResponse(): void
 	{
 		$response = $this->send('GET', '/status/404');
@@ -257,5 +279,15 @@ abstract class HttpHandlerConformanceTestCase extends \PHPUnit\Framework\TestCas
 	{
 		$echo = $this->echoed($this->send('GET', '/echo?q=1#section'));
 		self::assertSame('/echo?q=1', $echo['path']);
+	}
+
+	public function testAReleasedHandlerIsFreedWithoutTheCycleCollector(): void
+	{
+		$handler = $this->createHandler();
+		$handler->handle(new TRequest('GET', self::url('/gzip')), [THttpClientOption::PROGRESS => static function (): void {
+		}]);
+		$reference = \WeakReference::create($handler);
+		unset($handler);
+		self::assertNull($reference->get(), 'A handler is a global event listener, so a transfer must not keep it alive');
 	}
 }

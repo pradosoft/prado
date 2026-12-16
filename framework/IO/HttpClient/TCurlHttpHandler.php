@@ -109,6 +109,10 @@ class TCurlHttpHandler extends THttpHandler
 		$this->applyBody($ch, $request, $transfer, $headers);
 		curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
 
+		// The callbacks hold the handler weakly: the handle and its callbacks form a cycle with the
+		// transfer, and a strong reference would keep the handler, a global event listener, alive
+		// until the cycle collector runs.
+		$handler = \WeakReference::create($this);
 		curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $line) use ($transfer): int {
 			if (str_starts_with($line, 'HTTP/')) {
 				$transfer->clearHeaderLines();
@@ -130,10 +134,10 @@ class TCurlHttpHandler extends THttpHandler
 		if ($options[THttpClientOption::PROGRESS] !== null || $this->getToken($options) !== null) {
 			curl_setopt($ch, CURLOPT_NOPROGRESS, false);
 			// PHP 8.1 has no CURLOPT_XFERINFOFUNCTION; CURLOPT_PROGRESSFUNCTION calls back with the same arguments.
-			curl_setopt($ch, defined('CURLOPT_XFERINFOFUNCTION') ? CURLOPT_XFERINFOFUNCTION : CURLOPT_PROGRESSFUNCTION, function ($ch, int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded) use ($transfer): int {
+			curl_setopt($ch, defined('CURLOPT_XFERINFOFUNCTION') ? CURLOPT_XFERINFOFUNCTION : CURLOPT_PROGRESSFUNCTION, static function ($ch, int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded) use ($transfer, $handler): int {
 				try {
-					$this->getToken($transfer->getOptions())?->throwIfCancelled();
-					$this->reportProgress($transfer->getOptions(), $downloadTotal, $downloaded, $uploadTotal, $uploaded);
+					$handler->get()?->getToken($transfer->getOptions())?->throwIfCancelled();
+					$handler->get()?->reportProgress($transfer->getOptions(), $downloadTotal, $downloaded, $uploadTotal, $uploaded);
 				} catch (\Throwable $e) {
 					$transfer->setError($e);
 					return 1;
@@ -176,13 +180,17 @@ class TCurlHttpHandler extends THttpHandler
 		} elseif (!$request->hasHeader('Transfer-Encoding')) {
 			$headers[] = 'Transfer-Encoding: chunked';
 		}
-		curl_setopt($ch, CURLOPT_READFUNCTION, static function ($ch, $fd, int $length) use ($body, $transfer): string {
+		// The callback holds the handler weakly, as the callbacks of createTransfer() do.
+		$handler = \WeakReference::create($this);
+		curl_setopt($ch, CURLOPT_READFUNCTION, static function ($ch, $fd, int $length) use ($body, $transfer, $handler): string {
 			try {
 				return $body->eof() ? '' : $body->read($length);
+			} catch (\RuntimeException $e) {
+				$transfer->setError($handler->get()?->createBodyReadException($transfer->getRequest(), $e) ?? $e);
 			} catch (\Throwable $e) {
 				$transfer->setError($e);
-				return '';
 			}
+			return '';
 		});
 	}
 
