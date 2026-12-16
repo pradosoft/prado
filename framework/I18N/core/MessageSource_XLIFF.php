@@ -367,9 +367,7 @@ class MessageSource_XLIFF extends MessageSource
 			//it will assume that the source is before the target.
 			foreach ($unit->childNodes as $node) {
 				//source node
-				/** @var \DOMText $firstChild */
-				$firstChild = $node->firstChild;
-				if ($node->nodeName == 'source' && $firstChild->nodeType === XML_TEXT_NODE && $firstChild->wholeText == $text) {
+				if ($node->nodeName == 'source' && $node->textContent === (string) $text) {
 					$found = true;
 				}
 
@@ -377,13 +375,13 @@ class MessageSource_XLIFF extends MessageSource
 				if ($found) {
 					//set the new translated string
 					if ($node->nodeName == 'target') {
-						$node->nodeValue = $target;
+						$node->textContent = (string) $target;
 						$targetted = true;
 					}
 
 					//set the notes
 					if (!empty($comments) && $node->nodeName == 'note') {
-						$node->nodeValue = $comments;
+						$node->textContent = (string) $comments;
 						$commented = true;
 					}
 				}
@@ -391,12 +389,12 @@ class MessageSource_XLIFF extends MessageSource
 
 			//append a target
 			if ($found && !$targetted) {
-				$unit->appendChild($dom->createElement('target', $target));
+				$unit->appendChild($dom->createElement('target'))->textContent = (string) $target;
 			}
 
 			//append a note
 			if ($found && !$commented && !empty($comments)) {
-				$unit->appendChild($dom->createElement('note', $comments));
+				$unit->appendChild($dom->createElement('note'))->textContent = (string) $comments;
 			}
 
 			//finished searching
@@ -454,9 +452,7 @@ class MessageSource_XLIFF extends MessageSource
 			//it will assume that the source is before the target.
 			foreach ($unit->childNodes as $node) {
 				//source node
-				/** @var \DOMText $firstChild */
-				$firstChild = $node->firstChild;
-				if ($node->nodeName == 'source' && $firstChild->nodeType === XML_TEXT_NODE && $firstChild->wholeText == $message) {
+				if ($node->nodeName == 'source' && $node->textContent === (string) $message) {
 					//we found it, remove and save the xml file.
 					$unit->parentNode->removeChild($unit);
 					$fileNode = $xpath->query('//file')->item(0);

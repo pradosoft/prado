@@ -96,7 +96,41 @@ class MessageSource_XLIFFTest extends TestCase
 		$this->assertSame([], $this->createSource('', $this->_dir . '/missing')->catalogues());
 	}
 
+	public function testUpdateAndDeleteASavedMessage()
+	{
+		$source = $this->createSource('');
+		$source->append('Hello');
+		$source->save();
+		$this->assertTrue($source->update('Hello', 'Hi', ''));
+		$this->assertSame('Hi', $this->readUnits('messages.xml')[0][2]);
+		$this->assertTrue($source->delete('Hello'));
+		$this->assertSame([], $this->readUnits('messages.xml'));
+	}
 
+	public function testUpdateEscapesTheTargetAndNote()
+	{
+		$this->writeXliff('messages.xml', [[1, 'A', 'x', 'n'], [2, 'B', null]]);
+		$source = $this->createSource('');
+		$this->assertTrue($source->update('A', 'Tom & Jerry', 'a & b'));
+		$this->assertTrue($source->update('B', 'Tom & Jerry', 'a & b'));
+		$this->assertSame([['1', 'A', 'Tom & Jerry', 'a & b'], ['2', 'B', 'Tom & Jerry', 'a & b']], $this->readUnits('messages.xml'));
+	}
 
+	public function testUpdateAndDeleteOfAnEmptySource()
+	{
+		$this->writeXliff('messages.xml', [[1, '', 'empty'], [2, 'B', 'b']]);
+		$source = $this->createSource('');
+		$this->assertTrue($source->update('B', 'bee', ''));
+		$this->assertTrue($source->delete('B'));
+		$this->assertSame([['1', '', 'empty', null]], $this->readUnits('messages.xml'));
+	}
 
+	public function testUpdateAndDeleteCompareTheSourceStrictly()
+	{
+		$this->writeXliff('messages.xml', [[1, '10', 'ten']]);
+		$source = $this->createSource('');
+		$source->update('1e1', 'x', '');
+		$this->assertFalse($source->delete('1e1'));
+		$this->assertSame([['1', '10', 'ten', null]], $this->readUnits('messages.xml'));
+	}
 }
