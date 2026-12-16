@@ -173,4 +173,48 @@ class TTarFileExtractorFailureTest extends TestCase
 		$this->assertSame(['a.txt'], $this->listDir($this->dest . '/0'));
 		$this->assertSame('0' . DIRECTORY_SEPARATOR . 'a.txt', $extractor->getExtractManifestInfo('a.txt')['extractedPath']);
 	}
+
+	/**
+	 * @dataProvider modeProvider
+	 */
+	public function testRepeatedSymlinkReplacesADanglingOne(bool $atomic)
+	{
+		$extractor = $this->extractor([
+			TarTestHelper::entry('b.txt', 'B'),
+			TarTestHelper::entry('lnk', '', '2', 'missing'),
+			TarTestHelper::entry('lnk', '', '2', 'b.txt'),
+		], $atomic);
+		$this->assertTrue($extractor->extract($this->dest));
+		$this->assertSame('b.txt', readlink($this->dest . '/lnk'));
+		$this->assertSame(['b.txt', 'lnk'], $this->listDir($this->dest));
+	}
+
+	public function testSymlinkOverADanglingSymlinkFollowsTheConflictMode()
+	{
+		symlink('missing', $this->dest . '/lnk');
+		$extractor = $this->extractor([TarTestHelper::entry('b.txt', 'B'), TarTestHelper::entry('lnk', '', '2', 'b.txt')]);
+		$extractor->setConflictMode(TTarFileExtractor::CONFLICT_SKIP);
+		$this->assertTrue($extractor->extract($this->dest));
+		$this->assertSame('missing', readlink($this->dest . '/lnk'));
+		$this->assertSame(TTarFileExtractor::REASON_CONFLICT_SKIP, $extractor->getExtractManifestInfo('lnk')['reason']);
+		$this->assertSame(['b.txt', 'lnk'], $this->listDir($this->dest));
+	}
+
+	public function testFailedExtractionRestoresADanglingSymlink()
+	{
+		symlink('missing', $this->dest . '/lnk');
+		$extractor = $this->extractor([TarTestHelper::entry('lnk', 'file'), TarTestHelper::entry('dir', '', '5'), TarTestHelper::entry('hard', '', '1', 'dir')]);
+		$this->assertSame("Unable to create hard link: {$this->dest}/hard", $this->extractError($extractor));
+		$this->assertSame('missing', readlink($this->dest . '/lnk'));
+	}
+
+	public function testSkippedDanglingSymlinkIsRemovedFromStaging()
+	{
+		file_put_contents($this->dest . '/lnk', 'OLD');
+		$extractor = $this->extractor([TarTestHelper::entry('lnk', '', '2', 'missing')], true);
+		$extractor->setConflictMode(TTarFileExtractor::CONFLICT_SKIP);
+		$this->assertTrue($extractor->extract($this->dest));
+		$this->assertSame('OLD', file_get_contents($this->dest . '/lnk'));
+		$this->assertSame(['lnk'], $this->listDir($this->dest));
+	}
 }
