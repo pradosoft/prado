@@ -18,6 +18,7 @@ use Prado\Security\Permissions\TPermissionsManager;
 use Prado\Web\Services\TPageConfiguration;
 use Prado\Security\TUserManager;
 use Prado\Util\TDbParameterModule;
+use Prado\Test\Unit\PradoUnit;
 
 class TPermissionsManagerTest extends \PHPUnit\Framework\TestCase
 {
@@ -1002,5 +1003,17 @@ class TPermissionsManagerTest extends \PHPUnit\Framework\TestCase
 		self::assertNotNull($rules);
 		self::assertInstanceOf(TUserOwnerRule::class, $rules[0]);
 		self::assertEquals('deny', $rules[0]->getAction());
+	}
+
+	public function testAnotherManagerRegistersNoPermissionsWithTheInitializedManager()
+	{
+		$this->obj->init(null);
+		$descriptions = PradoUnit::getProp($this->obj, '_descriptions');
+
+		$other = new TPermissionsManager();
+		self::assertInstanceOf(TPermissionsBehavior::class, $other->asa(TPermissionsManager::PERMISSIONS_BEHAVIOR));
+		self::assertSame($descriptions, PradoUnit::getProp($this->obj, '_descriptions'));
+		$other->unlisten();
+		$other->__destruct();
 	}
 }
