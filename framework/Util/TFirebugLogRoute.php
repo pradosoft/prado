@@ -11,6 +11,7 @@
 namespace Prado\Util;
 
 use Prado\Web\Javascripts\TJavaScript;
+use Prado\Web\Services\TPageService;
 use Prado\Web\UI\ActiveControls\TActivePageAdapter;
 
 /**
@@ -50,15 +51,18 @@ use Prado\Web\UI\ActiveControls\TActivePageAdapter;
 class TFirebugLogRoute extends TBrowserLogRoute
 {
 	/**
-	 * Logs via Firebug.
+	 * Logs via Firebug.  Only a {@see TPageService} request with a page receives the logs.
 	 * @param array $logs list of log messages
 	 * @param bool $final is the final flush
 	 * @param array $meta the meta data for the logs.
 	 */
 	protected function processLogs(array $logs, bool $final, array $meta)
 	{
-		$page = $this->getService()->getRequestedPage();
 		if (empty($logs) || $this->getApplication()->getMode() === \Prado\TApplicationMode::Performance) {
+			return;
+		}
+		$service = $this->getService();
+		if (!($service instanceof TPageService) || ($page = $service->getRequestedPage()) === null) {
 			return;
 		}
 		$even = false;
