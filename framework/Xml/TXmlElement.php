@@ -1043,7 +1043,7 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 		}
 		$elements = $this->_parent->getElements();
 		$index = $elements->indexOf($this);
-		if ($index !== false && $index > 0) {
+		if ($index > 0) {
 			return $elements->itemAt($index - 1);
 		}
 		return null;
@@ -1063,7 +1063,7 @@ class TXmlElement extends \Prado\TComponent implements \IteratorAggregate, \Arra
 		}
 		$elements = $this->_parent->getElements();
 		$index = $elements->indexOf($this);
-		if ($index !== false && $index < $elements->getCount() - 1) {
+		if ($index >= 0 && $index < $elements->getCount() - 1) {
 			return $elements->itemAt($index + 1);
 		}
 		return null;
