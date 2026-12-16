@@ -148,9 +148,6 @@ class TTarFileExtractorLimitsTest extends TestCase
 		if ($typeflag === '2' && DIRECTORY_SEPARATOR === '\\') {
 			return;	// Symlink creation requires elevated privileges on Windows.
 		}
-		if ($typeflag === '1') {
-			return;	// PRADO 4.3 resolves a hard link target against the link's directory, so this archive's hard link has no target.
-		}
 		$extractor = $this->writeTar($blocks);
 		$this->assertTrue($extractor->extract($this->dest));
 		$this->assertSame(['.', '..', str_repeat('n', 120), $target], scandir($this->dest));
