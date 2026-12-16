@@ -618,6 +618,7 @@ resource_not_a_resource					= Expected an open PHP resource but got ''{0}''.
 stream_open_failed						= Unable to open stream ''{0}'' with mode ''{1}'': {2}
 streamresourcewrapper_unusable_stream	= The stream is neither readable nor writable and cannot be exposed as a resource.
 streamfilter_already_registered			= Stream filter ''{0}'' is already registered.
+streamfilter_name_held					= Stream filter ''{0}'' is registered to {1}; {2} cannot register under it.
 streamfilter_registration_failed		= Unable to register stream filter ''{0}'' for class ''{1}''.
 
 async_cancelled							= The operation was cancelled.

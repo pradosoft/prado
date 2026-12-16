@@ -38,6 +38,18 @@ use Prado\IO\TStream;
  * $stream->appendFilter('prado.rot13', STREAM_FILTER_WRITE);
  * ```
  *
+ * PHP cannot tell which class a filter name belongs to, so TStreamFilter keeps the class each
+ * name was registered to by {@see register()}.  {@see registerOnce()} uses it:
+ *
+ * | The name | registerOnce() |
+ * |---|---|
+ * | is not registered | registers it to the class |
+ * | is registered to the class or a subclass of it | returns |
+ * | is registered to another class, or outside {@see register()} | throws a {@see TIOException} |
+ *
+ * A subclass overrides a filter by registering under its name first.  A subclass that keeps
+ * its parent's name and is not meant to override it registers under a name of its own.
+ *
  * A subclass sets itself up in {@see create()}, which may throw to refuse its parameters.
  * {@see onCreate()} turns the exception into the false PHP acts on, so the filter is not
  * attached, and {@see attach()} rethrows it.  A subclass that overrides `onCreate()`
@@ -52,6 +64,9 @@ abstract class TStreamFilter extends \php_user_filter
 {
 	/** @var ?\Throwable The exception {@see create()} threw in the last {@see onCreate()}, for {@see attach()} to rethrow. */
 	private static ?\Throwable $_refusal = null;
+
+	/** @var array<string, class-string<TStreamFilter>> The class each name was registered to by {@see register()}. */
+	private static array $_registeredClasses = [];
 
 	/**
 	 * Returns the name this filter registers under.  Subclasses override it.
@@ -89,22 +104,45 @@ abstract class TStreamFilter extends \php_user_filter
 			// stream_filter_register() fails only for a name stream_get_filters() lists, which the check above rejects.
 			throw new TIOException('streamfilter_registration_failed', $name, static::class); // @codeCoverageIgnore
 		}
+		self::$_registeredClasses[$name] = static::class;
 	}
 
 	/**
-	 * Registers the filter only if the name is not already registered in this process.
+	 * Registers the filter unless the name is already registered to this class or a subclass.
+	 * An empty name registers nothing.
 	 * @param ?string $name The filter name; null uses {@see getFilterName()}.
+	 * @throws TIOException When the name is registered to another class, or outside {@see register()}.
 	 */
 	public static function registerOnce(?string $name = null): void
 	{
 		$name ??= static::getFilterName();
-		if ($name !== '' && !in_array($name, stream_get_filters(), true)) {
+		if ($name === '') {
+			return;
+		}
+		if (!in_array($name, stream_get_filters(), true)) {
 			static::register($name);
+			return;
+		}
+		$holder = static::getRegisteredClass($name);
+		if ($holder === null || !is_a($holder, static::class, true)) {
+			throw new TIOException('streamfilter_name_held', $name, $holder ?? 'a filter registered outside TStreamFilter::register()', static::class);
 		}
 	}
 
 	/**
+	 * Returns the class a filter name was registered to by {@see register()}.
+	 * @param ?string $name The filter name; null uses {@see getFilterName()}.
+	 * @return ?string The class, or null when {@see register()} did not register the name.
+	 */
+	public static function getRegisteredClass(?string $name = null): ?string
+	{
+		return self::$_registeredClasses[$name ?? static::getFilterName()] ?? null;
+	}
+
+	/**
 	 * Indicates whether a filter name is registered in this process ({@see stream_get_filters()}).
+	 * The answer is about the name, whichever class holds it; {@see getRegisteredClass()} names
+	 * the class.
 	 * @param ?string $name The filter name; null uses {@see getFilterName()}.
 	 * @return bool Whether the name is registered.
 	 */
