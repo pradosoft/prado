@@ -2127,7 +2127,12 @@ class TApplication extends TComponent implements ISingleton
 	 * Starts the specified service.
 	 * The service instance will be created. Its properties will be initialized
 	 * and the configurations will be applied, if any.
+	 * The service class implements {@see IService} and extends {@see TComponent};
+	 * its initial properties are applied with {@see TComponent::setSubProperty()}.
 	 * @param string $serviceID service ID
+	 * @throws THttpException 500 if `$serviceID` is not registered, the service does not
+	 *   implement {@see IService} (`application_service_invalid`), does not extend
+	 *   {@see TComponent} (`application_service_not_component`), or is disabled.
 	 */
 	public function startService($serviceID)
 	{
@@ -2137,8 +2142,11 @@ class TApplication extends TComponent implements ISingleton
 
 		[$serviceClass, $initProperties, $configElement] = $this->getRegisteredService($serviceID);
 		$service = Prado::createComponent($serviceClass);
-		if (!($service instanceof IService && $service instanceof TComponent)) {
+		if (!($service instanceof IService)) {
 			throw new THttpException(500, 'application_service_invalid', $serviceClass);
+		}
+		if (!($service instanceof TComponent)) {
+			throw new THttpException(500, 'application_service_not_component', $serviceClass);
 		}
 		if (!$service->getEnabled()) {
 			throw new THttpException(500, 'application_service_unavailable', $serviceClass);
