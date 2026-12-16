@@ -99,5 +99,19 @@ class TSoapServerTest extends \PHPUnit\Framework\TestCase
 		$faults = $this->faultsFor($exception, TApplicationMode::Normal);
 		$this->assertSame([[$exception->getMessage(), '']], $faults);
 	}
-}
 
+	/**
+	 * The new ID is tested for the '.wsdl' suffix, not the previous one.
+	 */
+	public function testSetIdRefusesAnIdEndingInWsdl()
+	{
+		$server = new TSoapServer();
+		$server->setID('quote');
+		try {
+			$server->setID('quote.wsdl');
+			$this->fail('TInvalidDataValueException expected');
+		} catch (\Prado\Exceptions\TInvalidDataValueException $e) {
+			$this->assertSame('quote', $server->getID());
+		}
+	}
+}
