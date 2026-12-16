@@ -376,6 +376,7 @@ httpclient_redirect_body_unrewindable		= THttpClient cannot resend the body of t
 httpclient_timeout							= The HTTP request to ''{0}'' timed out after {1} seconds.
 httpclient_invalid_response					= The HTTP response from ''{0}'' is invalid: {1}
 httpclient_response_incomplete				= The HTTP response from ''{0}'' ended before its body was complete.
+httpclient_decode_failed					= The HTTP client could not decode the ''{0}'' content of the response from ''{1}''.
 httpclient_sink_invalid						= The THttpClient sink must be a stream, a stream resource, or a file path; {0} given.
 httpclient_handler_invalid					= The THttpClient handler must be an IHttpHandler; ''{0}'' given.
 
