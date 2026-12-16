@@ -623,6 +623,7 @@ async_cancelled							= The operation was cancelled.
 async_timeout_unsupported				= TCancellationToken cannot time out on PRADO 4.3: a timeout needs the event loop of PRADO 4.4. Call cancel() on the token instead.
 
 soapservice_configfile_invalid			= TSoapService.ConfigFile ''{0}'' does not exist. Note, it has to be specified in a namespace format and the file extension must be '.xml' or '.php'.
+soapservice_configfile_unreadable			= TSoapService.ConfigFile ''{0}'' holds no configuration. An XML file must hold an XML document, and a PHP file must return an array.
 soapservice_request_invalid				= SOAP server ''{0}'' not found.
 soapservice_server_invalid				= TSoapService SOAP server class ''{0}'' is invalid. It must be TSoapServer or a subclass.
 soapservice_serverid_required			= <soap> element must have 'id' attribute.

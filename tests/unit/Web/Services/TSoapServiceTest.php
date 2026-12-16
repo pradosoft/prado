@@ -13,6 +13,10 @@
 
 namespace Prado\Test\Unit\Web\Services;
 
+use Prado\Exceptions\TConfigurationException;
+use Prado\Prado;
+use Prado\TApplication;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Web\Services\TSoapServer;
 use Prado\Web\Services\TSoapService;
 
@@ -40,6 +44,13 @@ class TTestSoapServiceServer extends TSoapServer
 {
 }
 
+/**
+ * Server that the fixture configuration files name.
+ */
+class TTestSoapRecordingServer extends TSoapServer
+{
+}
+
 class TSoapServiceTest extends \PHPUnit\Framework\TestCase
 {
 	private string $configurationType;
@@ -53,7 +64,34 @@ class TSoapServiceTest extends \PHPUnit\Framework\TestCase
 
 	protected function tearDown(): void
 	{
-		\Prado\Prado::getApplication()->setConfigurationType($this->configurationType);
+		$application = \Prado\Prado::getApplication();
+		$application->setConfigurationType($this->configurationType);
+		PradoUnit::setProp($application, '_configFileExt', null);
+	}
+
+	/**
+	 * Sets the application's configuration type and the file extension it implies.
+	 * @param string $type the configuration type.
+	 */
+	private function configurationType(string $type): void
+	{
+		$application = Prado::getApplication();
+		$application->setConfigurationType($type);
+		PradoUnit::setProp($application, '_configFileExt', null);
+	}
+
+	/**
+	 * Initializes a service, from no element, on a configuration file of the fixtures.
+	 * @param string $file the fixture file's namespace under SoapFixtures.
+	 */
+	private function initFromFile(string $file): TSoapService
+	{
+		Prado::setPathOfAlias('SoapFixtures', __DIR__ . DIRECTORY_SEPARATOR . 'SoapServiceApp');
+		Prado::getApplication()->getRequest()->setServiceParameter('filed');
+		$service = new TSoapService();
+		$service->setConfigFile('SoapFixtures.' . $file);
+		$service->init(null);
+		return $service;
 	}
 
 	/**
@@ -127,5 +165,77 @@ class TSoapServiceTest extends \PHPUnit\Framework\TestCase
 		$config = ['soap' => ['quote' => ['properties' => []]]];
 		$load->invoke($service, $config);
 		$load->invoke($service, $config);
+	}
+
+	/**
+	 * Each server built for a configuration is of the configured class.
+	 */
+	public function testCreateServerKeepsTheConfiguredClass()
+	{
+		$service = new TSoapService();
+		PradoUnit::invoke($service, 'loadConfig', ['soap' => ['quote' => [
+			'class' => TTestSoapServiceServer::class,
+			'properties' => ['provider' => TTestSoapServiceProvider::class],
+		]]]);
+		PradoUnit::setProp($service, '_serverID', 'quote');
+
+		$this->assertInstanceOf(TTestSoapServiceServer::class, PradoUnit::invoke($service, 'createServer'));
+		$this->assertInstanceOf(TTestSoapServiceServer::class, PradoUnit::invoke($service, 'createServer'));
+	}
+
+	/**
+	 * TSoapServer may be named by its short name, which is an alias once resolved.
+	 */
+	public function testCreateServerAcceptsTSoapServerByName()
+	{
+		$service = new TSoapService();
+		PradoUnit::invoke($service, 'loadConfig', ['soap' => ['quote' => ['class' => 'TSoapServer']]]);
+		PradoUnit::setProp($service, '_serverID', 'quote');
+
+		$this->assertSame(TSoapServer::class, PradoUnit::invoke($service, 'createServer')::class);
+		$this->assertSame(TSoapServer::class, PradoUnit::invoke($service, 'createServer')::class);
+	}
+
+	/**
+	 * A PHP application reads the servers of a PHP configuration file.
+	 */
+	public function testInitReadsAPhpConfigurationFile()
+	{
+		$this->configurationType(TApplication::CONFIG_TYPE_PHP);
+		$service = $this->initFromFile('soap');
+		$server = PradoUnit::invoke($service, 'createServer');
+		$this->assertInstanceOf(TTestSoapRecordingServer::class, $server);
+		$this->assertSame('ISO-8859-1', $server->getEncoding());
+	}
+
+	/**
+	 * An XML application without a service element reads its configuration file.
+	 */
+	public function testInitWithoutAnXmlElementReadsTheConfigurationFile()
+	{
+		$this->configurationType(TApplication::CONFIG_TYPE_XML);
+		$service = $this->initFromFile('soap');
+		$this->assertSame('filed', $service->getServerID());
+	}
+
+	/**
+	 * A configuration file that holds no configuration is refused.
+	 * @dataProvider unreadableConfigFileProvider
+	 * @param string $type the application configuration type.
+	 * @param string $file the configuration file's namespace.
+	 */
+	public function testInitRefusesAConfigurationFileWithoutAConfiguration(string $type, string $file)
+	{
+		$this->configurationType($type);
+		$this->expectException(TConfigurationException::class);
+		$this->initFromFile($file);
+	}
+
+	public static function unreadableConfigFileProvider(): array
+	{
+		return [
+			'malformed xml' => [TApplication::CONFIG_TYPE_XML, 'broken'],
+			'php without an array' => [TApplication::CONFIG_TYPE_PHP, 'scalar'],
+		];
 	}
 }
