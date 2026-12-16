@@ -39,4 +39,25 @@ class TGettextTest extends TestCase
 		$this->assertTrue($mo->load());
 		$this->assertSame($po->toArray(), $mo->toArray());
 	}
+
+	public function testPrepareUnescapesThePoStringEscapes()
+	{
+		$this->assertSame("a\nb\rc\td\"e", TGettext::prepare('a\\nb\\rc\\td\\"e'));
+		$this->assertSame('ab', TGettext::prepare("a\"\n  \"b"));
+		$this->assertSame('', TGettext::prepare(''));
+	}
+
+	public function testPrepareReverseEscapesTheStringForAPoFile()
+	{
+		$this->assertSame('a\\"b\\n"' . "\n" . '"c\\td\\re', TGettext::prepare("a\"b\nc\td\re", true));
+		$this->assertSame('plain', TGettext::prepare('plain', true));
+	}
+
+	public function testPrepareRoundTripsBackslashesAndQuotes()
+	{
+		$string = "C:\\new \"quoted\"\ttab";
+		$this->assertSame('C:\\\\new \\"quoted\\"\\ttab', TGettext::prepare($string, true));
+		$this->assertSame($string, TGettext::prepare(TGettext::prepare($string, true)));
+	}
+
 }

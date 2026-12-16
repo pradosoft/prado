@@ -153,14 +153,10 @@ class TGettext
 	public static function prepare($string, $reverse = false)
 	{
 		if ($reverse) {
-			$smap = ['"', "\n", "\t", "\r"];
-			$rmap = ['\"', '\\n"' . "\n" . '"', '\\t', '\\r'];
-			return (string) str_replace($smap, $rmap, $string);
+			return strtr((string) $string, ['\\' => '\\\\', '"' => '\"', "\n" => '\\n"' . "\n" . '"', "\t" => '\\t', "\r" => '\\r']);
 		} else {
-			$string = preg_replace('/"\s+"/', '', $string);
-			$smap = ['\\n', '\\r', '\\t', '\"'];
-			$rmap = ["\n", "\r", "\t", '"'];
-			return (string) str_replace($smap, $rmap, $string);
+			$string = preg_replace('/"\s+"/', '', (string) $string);
+			return strtr($string, ['\\\\' => '\\', '\\n' => "\n", '\\r' => "\r", '\\t' => "\t", '\"' => '"']);
 		}
 	}
 
