@@ -73,6 +73,14 @@ class TestAssertOwnerClassBehavior extends TClassBehavior
 	}
 }
 
+class TBaseBehaviorTestOwner extends TComponent
+{
+	public function onMyEvent($param)
+	{
+		return $this->raiseEvent('onMyEvent', $this, $param);
+	}
+}
+
 class TBaseBehaviorTest extends \PHPUnit\Framework\TestCase
 {
 	// === mergeHandlers ===
@@ -462,5 +470,27 @@ class TBaseBehaviorTest extends \PHPUnit\Framework\TestCase
 		$cb->detach($c2);
 		$cb->callAssertWithoutOwner('anyProp');
 		$this->assertTrue(true);
+	}
+
+	public function testNonStrictEvents_attachToTheOwnersEvents()
+	{
+		$owner = new TBaseBehaviorTestOwner();
+		$behavior = new NonStrictEventsBehavior();
+		$owner->attachBehavior('b', $behavior);
+		$this->assertSame(1, $owner->getEventHandlers('onMyEvent')->getCount());
+
+		$owner->detachBehavior('b');
+		$this->assertSame(0, $owner->getEventHandlers('onMyEvent')->getCount());
+	}
+
+	public function testNonStrictEvents_skipMissingOwnerEvents()
+	{
+		$owner = new TComponent();
+		$behavior = new NonStrictEventsBehavior();
+		$owner->attachBehavior('b', $behavior);
+		$this->assertFalse($owner->hasEventHandler('onMyEvent'));
+
+		$owner->detachBehavior('b');
+		$this->assertFalse($behavior->getHasOwner());
 	}
 }
