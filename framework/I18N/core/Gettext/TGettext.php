@@ -127,8 +127,6 @@ class TGettext
 			throw new Exception("File $pofile doesn't exist.");
 		}
 
-		include_once __DIR__ . '/PO.php';
-
 		$PO = new TGettext_PO($pofile);
 		if (true !== ($e = $PO->load())) {
 			return $e;
@@ -263,7 +261,6 @@ class TGettext
 	 */
 	public function toMO()
 	{
-		include_once __DIR__ . '/MO.php';
 		$MO = new TGettext_MO();
 		$MO->fromArray($this->toArray());
 		return $MO;
@@ -277,7 +274,6 @@ class TGettext
 	 */
 	public function toPO()
 	{
-		include_once __DIR__ . '/PO.php';
 		$PO = new TGettext_PO();
 		$PO->fromArray($this->toArray());
 		return $PO;
