@@ -93,4 +93,19 @@ class TListControlValidatorTest extends TestCase
 	// Client script options
 	// ================================================================================
 
+
+	public function testServerValidationRejectsATargetThatIsNotAListControl()
+	{
+		[$validator, $list] = $this->createPageValidator();
+		$box = new TTextBox();
+		$box->setID('Box');
+		$list->getPage()->getControls()->add($box);
+		$validator->setControlToValidate('Box');
+		try {
+			$this->isValid($validator);
+			$this->fail('Expected TConfigurationException');
+		} catch (TConfigurationException $e) {
+			$this->assertSame('listcontrolvalidator_invalid_control', $e->getErrorCode());
+		}
+	}
 }
