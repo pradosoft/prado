@@ -688,6 +688,7 @@ recaptcha_privatekey_unknown				= TReCaptcha.PrivateKey is unknown. To use reCAP
 recaptcha_publickey_unknown				= TReCaptcha.PublicKey is unknown. To use reCAPTCHA you must get an API key.
 
 recaptchavalidator_captchacontrol_invalid		= TReCaptchaValidator.ControlToValidate must be an instance of TReCaptcha.
+recaptcha2validator_control_invalid		= TReCaptcha2Validator.ControlToValidate {0} must point to a TReCaptcha2 control.
 
 slider_handle_class_invalid				= TSlider.HandleClass ''{0}'' is not a valid user class. The class must extends TSliderHandle.
 
