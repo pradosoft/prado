@@ -387,7 +387,7 @@ dbtablegateway_no_primary_key_found		= Tabel ''{0}'' tidak berisi field kunci pr
 dbtablegateway_missing_pk_values		= Nilai kunci primer tidak ada dalam bentuk IN(key1, key2, ...) untuk tabel ''{0}''.
 dbtablegateway_pk_value_count_mismatch	= Jumlah nilai kunci gabungan tidak sama dalam bentuk IN( (key1, key2, ..), (key3, key4, ..)) untuk tabel ''{0}''.
 dbtablegateway_mismatch_args_exception	= Metode finder TTableGateway ''{0}'' mengharapkan parameter {1} tapi sebaliknya hanya menemukan parameter {2}.
-dbtablegateway_mismatch_column_name		= Dalam metode dynamic __call() ''{0}'', tidak ada kolom yang ditemukan, kolom yang benar untuk tabel ''{2}'' adalah ''{1}''.
+dbtablegateway_mismatch_column_name		= Dalam metode dynamic __call() ''{0}'', kondisinya bukan nama kolom yang digabungkan dengan And atau Or; kolom yang benar untuk tabel ''{2}'' adalah ''{1}''.
 dbtablegateway_invalid_table_info		= Tabel harus string atau turunan dari TDbTableInfo.
 
 directorycachedependency_directory_invalid = TDirectoryCacheDependency.Directory {0} tidak merujuk ke direktori yang benar.
