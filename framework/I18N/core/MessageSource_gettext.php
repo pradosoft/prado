@@ -244,7 +244,7 @@ class MessageSource_gettext extends MessageSource
 		$existing = count($result['strings']);
 
 		//add to strings to the existing message list
-		$result['strings'] = array_merge($result['strings'], $strings);
+		$result['strings'] += $strings;
 
 		$new = count($result['strings']);
 
@@ -293,7 +293,7 @@ class MessageSource_gettext extends MessageSource
 		$result = $po->toArray();
 
 		foreach ($result['strings'] as $string => $value) {
-			if ($string == $message) {
+			if ((string) $string === (string) $message) {
 				unset($result['strings'][$string]);
 				$result['meta']['PO-Revision-Date'] = @date('Y-m-d H:i:s');
 
@@ -343,7 +343,7 @@ class MessageSource_gettext extends MessageSource
 		$result = $po->toArray();
 
 		foreach ($result['strings'] as $string => $value) {
-			if ($string == $text) {
+			if ((string) $string === (string) $text) {
 				$result['strings'][$string] = $target;
 				$result['meta']['PO-Revision-Date'] = @date('Y-m-d H:i:s');
 
