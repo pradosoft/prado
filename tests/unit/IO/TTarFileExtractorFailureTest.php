@@ -155,4 +155,22 @@ class TTarFileExtractorFailureTest extends TestCase
 			$this->assertSame([], $this->listDir($this->dest));
 		}
 	}
+
+	/**
+	 * @dataProvider modeProvider
+	 */
+	public function testExtractToADirectoryNamedZero(bool $atomic)
+	{
+		mkdir($this->dest . '/0');
+		$extractor = $this->extractor([TarTestHelper::entry('a.txt', 'A')], $atomic);
+		$cwd = getcwd();
+		chdir($this->dest);
+		try {
+			$this->assertTrue($extractor->extract('0'));
+		} finally {
+			chdir($cwd);
+		}
+		$this->assertSame(['a.txt'], $this->listDir($this->dest . '/0'));
+		$this->assertSame('0' . DIRECTORY_SEPARATOR . 'a.txt', $extractor->getExtractManifestInfo('a.txt')['extractedPath']);
+	}
 }
