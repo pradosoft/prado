@@ -153,4 +153,15 @@ class MessageSource_XLIFFTest extends TestCase
 		$this->assertFalse($source->save(), 'Nothing is left to save.');
 		$this->assertCount(1, $this->readUnits('messages.xml'));
 	}
+
+	/**
+	 * The source reads `.xlf` catalogues, so catalogues() lists them as well.
+	 */
+	public function testCataloguesListsXlfFiles()
+	{
+		$this->writeXliff('messages.xml', []);
+		$this->writeXliff('tools.fr.xlf', []);
+		$this->writeXliff('de/app.xlf', []);
+		$this->assertSame([['app', 'de'], ['messages', null], ['tools', 'fr']], $this->createSource('')->catalogues());
+	}
 }

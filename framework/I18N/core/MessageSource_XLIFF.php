@@ -186,7 +186,7 @@ class MessageSource_XLIFF extends MessageSource
 
 	/**
 	 * Returns a list of catalogue and its culture ID. This takes care
-	 * of directory structures.
+	 * of directory structures. Both `.xml` and `.xlf` files are catalogues.
 	 * E.g. array('messages','en_AU')
 	 * @param null|mixed $dir
 	 * @param null|mixed $variant
@@ -206,8 +206,9 @@ class MessageSource_XLIFF extends MessageSource
 				);
 			}
 
-			if (strlen($file) > strlen($this->dataExt) && str_ends_with($file, $this->dataExt)) {
-				$name = substr($file, 0, -strlen($this->dataExt));
+			$ext = str_ends_with($file, '.xlf') ? '.xlf' : $this->dataExt;
+			if (strlen($file) > strlen($ext) && str_ends_with($file, $ext)) {
+				$name = substr($file, 0, -strlen($ext));
 				$dot = strrpos($name, $this->dataSeparator);
 				$culture = $variant;
 				$cat = $name;
