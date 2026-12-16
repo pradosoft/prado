@@ -193,4 +193,13 @@ class TWizardTest extends TestCase
 		$this->assertTrue($wizard->bubbleEvent($this, $this->command(TWizard::CMD_MOVETO, 'c')));
 		$this->assertSame(0, $wizard->getActiveStepIndex());
 	}
+
+	public function testPreviousStepIndexWithoutHistory()
+	{
+		$wizard = $this->createWizard();
+		$this->assertSame(-1, PradoUnit::invoke($wizard, 'getPreviousStepIndex', false));
+		$this->assertSame(-1, PradoUnit::invoke($wizard, 'getPreviousStepIndex', true));
+		$this->assertFalse(PradoUnit::invoke($wizard, 'allowNavigationToPreviousStep'));
+		$this->assertSame([], $this->history($wizard));
+	}
 }
