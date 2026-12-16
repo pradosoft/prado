@@ -459,14 +459,8 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 		}
 
 		$sql = 'SELECT value FROM ' . $this->_cacheTable . ' WHERE itemkey=:key AND (expire=0 OR expire>=' . time() . ') ORDER BY expire DESC';
-		$command = $this->getDbConnection()->createCommand($sql);
-		$command->bindValue(':key', $key, \PDO::PARAM_STR);
-		try {
-			return unserialize($command->queryScalar());
-		} catch (\Exception $e) {
-			$this->initializeCache(true);
-			return unserialize($command->queryScalar());
-		}
+		$db = $this->getDbConnection();
+		return unserialize($this->runCacheCommand($sql, [':key' => [$key, $db::PARAM_STR]], 'queryScalar'));
 	}
 
 	/**
@@ -502,21 +496,11 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 					"INSERT (itemkey, value, expire) " .
 					"VALUES (data.itemkey, data.value, data.expire)";
 			}
-			$command = $db->createCommand($sql);
-			$command->bindValue(':key', $key, $db::PARAM_STR);
-			$command->bindValue(':value', serialize($value), $db::PARAM_LOB);
-
 			try {
-				$command->execute();
+				$this->runCacheCommand($sql, [':key' => [$key, $db::PARAM_STR], ':value' => [serialize($value), $db::PARAM_LOB]]);
 				return true;
 			} catch (\Exception $e) {
-				try {
-					$this->initializeCache(true);
-					$command->execute();
-					return true;
-				} catch (\Exception $e) {
-					return false;
-				}
+				return false;
 			}
 		} else {
 			$isCurrentTransaction = $this->getDbConnection()->getCurrentTransaction();
@@ -550,21 +534,11 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 		$expire = ($expire <= 0) ? 0 : time() + $expire;
 		$sql = "INSERT INTO {$this->_cacheTable} (itemkey,value,expire) VALUES(:key,:value,$expire)";
 		$db = $this->getDbConnection();
-		$command = $db->createCommand($sql);
-		$command->bindValue(':key', $key, $db::PARAM_STR);
-		$command->bindValue(':value', serialize($value), $db::PARAM_LOB);
-
 		try {
-			$command->execute();
+			$this->runCacheCommand($sql, [':key' => [$key, $db::PARAM_STR], ':value' => [serialize($value), $db::PARAM_LOB]]);
 			return true;
 		} catch (\Exception $e) {
-			try {
-				$this->initializeCache(true);
-				$command->execute();
-				return true;
-			} catch (\Exception $e) {
-				return false;
-			}
+			return false;
 		}
 	}
 
@@ -581,16 +555,8 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 		}
 
 		$db = $this->getDbConnection();
-		$command = $db->createCommand("DELETE FROM {$this->_cacheTable} WHERE itemkey=:key");
-		$command->bindValue(':key', $key, $db::PARAM_STR);
-		try {
-			$command->execute();
-			return true;
-		} catch (\Exception $e) {
-			$this->initializeCache(true);
-			$command->execute();
-			return true;
-		}
+		$this->runCacheCommand("DELETE FROM {$this->_cacheTable} WHERE itemkey=:key", [':key' => [$key, $db::PARAM_STR]]);
+		return true;
 	}
 
 	/**
@@ -603,18 +569,40 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 		if (!$this->_cacheInitialized) {
 			$this->initializeCache();
 		}
-		$command = $this->getDbConnection()->createCommand("DELETE FROM {$this->_cacheTable}");
 		try {
-			$command->execute();
+			$this->runCacheCommand("DELETE FROM {$this->_cacheTable}");
 		} catch (\Exception $e) {
-			try {
-				$this->initializeCache(true);
-				$command->execute();
-				return true;
-			} catch (\Exception $e) {
-				return false;
-			}
+			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Runs a command on the cache table, and runs it once more after initializing the
+	 * table again when it fails. Each attempt creates and binds its own command, since a
+	 * driver that prepares a statement as it is bound, such as SQLite, fails there for a
+	 * missing table.
+	 * @param string $sql the SQL statement.
+	 * @param array<string, array{0: mixed, 1: int}> $params the value and PDO type of each parameter, by name.
+	 * @param string $method the {@see \Prado\Data\TDbCommand} method that runs the command: `execute` or `queryScalar`.
+	 * @throws \Exception if the second attempt fails.
+	 * @return mixed the result of $method.
+	 * @since 4.3.3
+	 */
+	protected function runCacheCommand(string $sql, array $params = [], string $method = 'execute'): mixed
+	{
+		$attempt = function () use ($sql, $params, $method): mixed {
+			$command = $this->getDbConnection()->createCommand($sql);
+			foreach ($params as $name => [$value, $type]) {
+				$command->bindValue($name, $value, $type);
+			}
+			return $command->$method();
+		};
+		try {
+			return $attempt();
+		} catch (\Exception $e) {
+			$this->initializeCache(true);
+			return $attempt();
+		}
 	}
 }
