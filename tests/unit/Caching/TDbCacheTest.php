@@ -719,4 +719,30 @@ class TDbCacheTest extends \PHPUnit\Framework\TestCase
 		$result = $this->_cache->get($key);
 		$this->assertEquals('after_delete', $result);
 	}
+
+	public function testTwoCacheTablesInOneDatabase()
+	{
+		$this->initCache();
+		$second = new TDbCache();
+		$second->setPrimaryCache(false);
+		$second->setCacheTableName('second_cache');
+		$second->setConnectionString('sqlite:' . $this->_dbFile);
+		$second->init(null);
+
+		try {
+			$this->assertTrue($this->_cache->set('key', 'first'));
+			$this->assertTrue($second->set('key', 'second'));
+			$this->assertSame('first', $this->_cache->get('key'));
+			$this->assertSame('second', $second->get('key'));
+		} finally {
+			$second->deactivateDbConnection(true);
+		}
+	}
+
+	public function testExpireIndexNameReplacesNonWordCharacters()
+	{
+		$this->_cache->setCacheTableName('main."my cache"');
+		$this->assertSame('IX_main_my_cache__expire', PradoUnit::invoke($this->_cache, 'getExpireIndexName'));
+	}
+
 }

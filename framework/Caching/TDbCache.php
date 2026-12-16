@@ -41,13 +41,14 @@ use Prado\Util\Cron\TCronTaskInfo;
  * ```sql
  * CREATE TABLE pradocache (itemkey CHAR(128), value BLOB, expire INT)
  * CREATE INDEX IX_itemkey ON pradocache (itemkey)
- * CREATE INDEX IX_expire ON pradocache (expire)
+ * CREATE INDEX IX_pradocache_expire ON pradocache (expire)
  * ```
  *
  * Note, some DBMS might not support BLOB type. In this case, replace 'BLOB' with a suitable
  * binary data type (e.g. LONGBLOB in MySQL, BYTEA in PostgreSQL.)
  *
  * Important: Make sure that the indices are non-unique!
+ * The `expire` index of an automatically created table is named after the table.
  *
  * If you want to change the cache table name, or if you want to create the table by yourself,
  * you may set {@see \Prado\Caching\TDbCache::setCacheTableName() CacheTableName} and {@see \Prado\Caching\TDbCache::setAutoCreateCacheTable() AutoCreateCacheTableName} properties.
@@ -220,7 +221,7 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 				$sql = 'CREATE TABLE ' . $this->_cacheTable . " (itemkey CHAR(128) PRIMARY KEY, value $blob, expire INTEGER)";
 				$db->createCommand($sql)->execute();
 
-				$sql = 'CREATE INDEX IX_expire ON ' . $this->_cacheTable . ' (expire)';
+				$sql = 'CREATE INDEX ' . $this->getExpireIndexName() . ' ON ' . $this->_cacheTable . ' (expire)';
 				$db->createCommand($sql)->execute();
 
 				$this->_createCheck = true;
@@ -230,6 +231,17 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 			}
 		}
 		$this->_cacheInitialized = true;
+	}
+
+	/**
+	 * Returns the name of the index on the `expire` column, derived from the table name.
+	 * SQLite and PostgreSQL scope index names to the schema, so each cache table has its own.
+	 * @return string `IX_`, the table name with each run of non-word characters as `_`, and `_expire`.
+	 * @since 4.3.3
+	 */
+	protected function getExpireIndexName(): string
+	{
+		return 'IX_' . preg_replace('/\W+/', '_', $this->getCacheTableName()) . '_expire';
 	}
 
 	/**
@@ -399,7 +411,7 @@ class TDbCache extends TCache implements \Prado\Util\IDbModule
 	 * ```sql
 	 * CREATE TABLE pradocache (itemkey CHAR(128), value BLOB, expire INT)
 	 * CREATE INDEX IX_itemkey ON pradocache (itemkey)
-	 * CREATE INDEX IX_expire ON pradocache (expire)
+	 * CREATE INDEX IX_pradocache_expire ON pradocache (expire)
 	 * ```
 	 *
 	 * Note, some DBMS might not support BLOB type. In this case, replace 'BLOB' with a suitable
