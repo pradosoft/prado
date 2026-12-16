@@ -3004,7 +3004,8 @@ class TTarFileExtractor
 	 * via {@see _decompressViaCli()}, identical to the strategy always used for LZMA.
 	 * After CLI decompression the resulting plain tar is opened with `fopen` and
 	 * `_workingCompression` is set to `COMPRESSION_NONE` so that subsequent read,
-	 * seek, and close calls use the plain-file variants.
+	 * seek, and close calls use the plain-file variants.  A decompressed tar that
+	 * cannot be opened is deleted.
 	 *
 	 * When CLI decompression is used, `$filepath` is updated to the decompressed
 	 * temp path so that the caller registers it for cleanup; when `$isTemporary`
@@ -3046,6 +3047,7 @@ class TTarFileExtractor
 				$filepath = $tempFile;
 				$handle = @fopen($tempFile, 'rb');
 				if ($handle === false) {
+					@unlink($tempFile);
 					return "Unable to open CLI-decompressed gzip in read binary mode '$tempFile'";
 				}
 				$workingCompression = self::COMPRESSION_NONE;
@@ -3068,6 +3070,7 @@ class TTarFileExtractor
 				$filepath = $tempFile;
 				$handle = @fopen($tempFile, 'rb');
 				if ($handle === false) {
+					@unlink($tempFile);
 					return "Unable to open CLI-decompressed bzip2 in read binary mode '$tempFile'";
 				}
 				$workingCompression = self::COMPRESSION_NONE;
@@ -3082,6 +3085,7 @@ class TTarFileExtractor
 				$filepath = $tempFile;
 				$handle = @fopen($tempFile, 'rb');
 				if ($handle === false) {
+					@unlink($tempFile);
 					return "Unable to open CLI-decompressed LZMA in read binary mode '$tempFile'";
 				}
 				$workingCompression = self::COMPRESSION_NONE;

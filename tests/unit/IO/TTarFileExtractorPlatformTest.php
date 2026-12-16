@@ -50,6 +50,44 @@ class TTarFileExtractorPlatformTest extends TestCase
 		rmdir($dir);
 	}
 
+	/**
+	 * Lists the temporary files the extractor left.
+	 * @return string[] The file names.
+	 */
+	private function tempFiles(): array
+	{
+		return array_values(array_diff(scandir($this->base . '/temp'), ['.', '..']));
+	}
+
+	private function skipWhenRoot(): void
+	{
+		if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+			$this->markTestSkipped('The superuser reads a file without permissions.');
+		}
+	}
+
+	public function testCliOutputThatCannotBeOpenedIsRemoved()
+	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			$this->markTestSkipped('Windows ignores the umask that makes the output unreadable.');
+		}
+		$this->skipWhenRoot();
+		if (trim((string) shell_exec('command -v xzdec || command -v xz')) === '') {
+			$this->markTestSkipped('Neither the xzdec nor the xz command is available.');
+		}
+		$extractor = new TTarPlatformTestExtractor(__DIR__ . '/data/test_xz.tar.xz');
+		$umask = umask(0o777);
+		try {
+			$extractor->extract($this->base . '/dest');
+			$this->fail('A decompressed tar without read permission was opened.');
+		} catch (\Exception $e) {
+			$this->assertStringStartsWith('Unable to open CLI-decompressed LZMA in read binary mode', $e->getMessage());
+		} finally {
+			umask($umask);
+		}
+		$this->assertSame([], $this->tempFiles(), 'The decompressed tar is removed.');
+	}
+
 	public function testWindowsHookTranslatesPaths()
 	{
 		TTarPlatformTestExtractor::$windows = true;
