@@ -467,6 +467,18 @@ class TApplicationConfigurationTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	public function testLoadServicesPhp_missingClass_namesTheService(): void
+	{
+		$config = $this->config();
+		try {
+			$config->loadFromPhp(['services' => ['feed' => ['properties' => []]]], $this->tmpDir);
+			$this->fail('Expected TConfigurationException');
+		} catch (TConfigurationException $e) {
+			$this->assertSame('appconfig_servicetype_required', $e->getErrorCode());
+			$this->assertStringContainsString('<service id="feed">', $e->getMessage());
+		}
+	}
+
 	// =======================================================================
 	// Services — XML
 	// =======================================================================
