@@ -3,8 +3,14 @@
 namespace Prado\Test\Unit\Web\UI\JuiControls;
 
 use PHPUnit\Framework\TestCase;
+use Prado\IO\TTextWriter;
+use Prado\Prado;
+use Prado\Test\Unit\PradoUnit;
+use Prado\Test\Unit\Harness\Web\UI\TTestCallbackPage;
 use Prado\Web\Javascripts\TJavaScriptLiteral;
+use Prado\Web\Services\TPageService;
 use Prado\Web\UI\JuiControls\TJuiCallbackPageStateTracker;
+use Prado\Web\UI\JuiControls\TJuiSortable;
 
 /**
  * Control double with a jQuery UI widget and a page whose client script records end scripts.
@@ -95,5 +101,56 @@ class TJuiCallbackPageStateTrackerTest extends TestCase
 				. "position: {'my':\"center\",'at':\"center\"}, buttons: [1,2], open: function() {}, appendTo: null });",
 			reset($control->endScripts)
 		);
+	}
+
+	protected function respond(array $before, callable $change): string
+	{
+		$app = Prado::getApplication();
+		$service = $app->getService();
+		$app->setService(new TPageService());
+		try {
+			return $this->respondInPage($before, $change);
+		} finally {
+			$app->setService($service);
+		}
+	}
+
+	protected function respondInPage(array $before, callable $change): string
+	{
+		$page = new TTestCallbackPage();
+		$sortable = new TJuiSortable();
+		$sortable->setID('Sortable');
+		$page->getControls()->add($sortable);
+		foreach ($before as $key => $value) {
+			$sortable->getOptions()->$key = $value;
+		}
+		$tracker = new TJuiCallbackPageStateTracker($sortable);
+		$tracker->trackChanges();
+		$change($sortable);
+		$tracker->respondToChanges();
+
+		$writer = new TTextWriter();
+		$page->getClientScript()->renderEndScriptsCallback($writer);
+		return $writer->flush();
+	}
+
+	public function testCallbackSendsAnOptionThatTheControlAdds()
+	{
+		$script = $this->respond(['axis' => 'x'], function ($sortable) {
+			$sortable->getOptions()->delay = 5;
+		});
+
+		$this->assertStringContainsString('delay: 5', $script);
+		$this->assertStringNotContainsString('axis', $script);
+	}
+
+	public function testUpdateOfARemovedOptionSendsNullInsteadOfBrokenScript()
+	{
+		$script = $this->respond([], function ($sortable) {
+			$tracker = new TJuiCallbackPageStateTracker($sortable);
+			PradoUnit::invoke($tracker, 'updateJuiOptions', ['axis' => null, 'delay' => 5]);
+		});
+
+		$this->assertStringContainsString('axis: null, delay: 5', $script);
 	}
 }
