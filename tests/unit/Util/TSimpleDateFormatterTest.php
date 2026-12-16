@@ -1292,4 +1292,12 @@ class TSimpleDateFormatterTest extends \PHPUnit\Framework\TestCase
 	{
 		$this->assertSame(mktime(0, 0, 0, 2, 3, 2024), $this->parseWith('yyyy-MM-dd D', '2024-02-03 100'));
 	}
+
+	public function test_format_fraction_is_zero_padded_and_does_not_carry(): void
+	{
+		$formatter = new TSimpleDateFormatter('ss.SSS');
+		$this->assertSame('05.005', $formatter->format(new \DateTime('2024-01-01 00:00:05.005000')));
+		$this->assertSame('05.999', $formatter->format(new \DateTime('2024-01-01 00:00:05.999900')));
+		$this->assertSame('05.01', (new TSimpleDateFormatter('ss.SS'))->format(new \DateTime('2024-01-01 00:00:05.014000')));
+	}
 }

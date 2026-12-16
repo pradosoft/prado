@@ -272,8 +272,9 @@ class TSimpleDateFormatter
 				$microseconds = (int) $dt->format('u');
 
 				if ($sCount < 6) {
-					$divisor = pow(10, 6 - $sCount);
-					$value = (string) round($microseconds / $divisor);
+					// Rounded to the digits of the pattern, without carrying into the seconds.
+					$fraction = min((int) round($microseconds / 10 ** (6 - $sCount)), 10 ** $sCount - 1);
+					$value = sprintf('%0' . $sCount . 'd', $fraction);
 				} else {
 					$value = substr(sprintf('%06d', $microseconds), 0, $sCount);
 				}
