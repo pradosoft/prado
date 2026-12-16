@@ -306,13 +306,15 @@ class Prado
 	}
 
 	/**
-	 * Convert old Prado namespaces to PHP namespaces
+	 * Converts an old Prado namespace to a PHP namespace. The root segment `System`
+	 * becomes `Prado`; a name that only starts with "System", such as `SystemTools`,
+	 * keeps its root. A dotted name has its dots replaced by backslashes.
 	 * @param string $type old class name in Prado3 namespace format
 	 * @return string Equivalent class name in PHP namespace format
 	 */
 	protected static function prado3NamespaceToPhpNamespace($type): string
 	{
-		if (substr($type, 0, 6) === 'System') {
+		if (substr($type, 0, strcspn($type, '.\\')) === 'System') {
 			$type = 'Prado' . substr($type, 6);
 		}
 

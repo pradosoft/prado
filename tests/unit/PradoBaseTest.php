@@ -1456,4 +1456,47 @@ class PradoBaseTest extends \PHPUnit\Framework\TestCase
 		unset($_SERVER['HTTP_ACCEPT_LANGUAGE']);
 		$this->assertSame(['en'], Prado::getUserLanguages());
 	}
+
+	public function testPrado3NamespaceToPhpNamespace_convertsSystemRootInEitherNotation(): void
+	{
+		$convert = fn (string $type) => PradoUnit::invoke(Prado::class, 'prado3NamespaceToPhpNamespace', $type);
+
+		$this->assertSame('Prado\\Web\\UI\\TPage', $convert('System\\Web\\UI\\TPage'));
+		$this->assertSame('Prado\\Web\\UI\\TPage', $convert('System.Web.UI.TPage'));
+		$this->assertSame('Prado', $convert('System'));
+		$this->assertSame('Application\\Pages\\Home', $convert('Application.Pages.Home'));
+		$this->assertSame('Application\\Pages\\Home', $convert('Application\\Pages\\Home'));
+	}
+
+	public function testPrado3NamespaceToPhpNamespace_keepsNamesThatOnlyStartWithSystem(): void
+	{
+		$convert = fn (string $type) => PradoUnit::invoke(Prado::class, 'prado3NamespaceToPhpNamespace', $type);
+
+		$this->assertSame('SystemStatus', $convert('SystemStatus'));
+		$this->assertSame('SystemTools\\TMonitor', $convert('SystemTools.TMonitor'));
+		$this->assertSame('SystemTools\\TMonitor', $convert('SystemTools\\TMonitor'));
+	}
+
+	public function testGetPathOfNamespace_aliasStartingWithSystem_resolvesThroughThatAlias(): void
+	{
+		$aliases = PradoUnit::getStaticProp(Prado::class, '_aliases');
+		try {
+			Prado::setPathOfAlias('SystemTools', __DIR__);
+
+			$path = Prado::getPathOfNamespace('SystemTools.Harness.TNestedPathObject', '.php');
+		} finally {
+			PradoUnit::setStaticProp(Prado::class, '_aliases', $aliases);
+		}
+		$this->assertSame(realpath(__DIR__) . DIRECTORY_SEPARATOR . 'Harness' . DIRECTORY_SEPARATOR . 'TNestedPathObject.php', $path);
+	}
+
+	public function testCreateComponent_globalClassNameStartingWithSystem_instantiatesThatClass(): void
+	{
+		if (!class_exists('SystemPrefixedPradoBaseTestList', false)) {
+			class_alias(\Prado\Collections\TList::class, 'SystemPrefixedPradoBaseTestList');
+		}
+
+		$this->assertSame('SystemPrefixedPradoBaseTestList', Prado::using('SystemPrefixedPradoBaseTestList'));
+		$this->assertInstanceOf(\Prado\Collections\TList::class, Prado::createComponent('SystemPrefixedPradoBaseTestList'));
+	}
 }
