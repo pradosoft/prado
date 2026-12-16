@@ -12,6 +12,17 @@ use Prado\Security\Permissions\TPermissionsManager;
 use Prado\Security\TUserManager;
 use Prado\Util\TDbParameterModule;
 
+/**
+ * Handles the permission rule removal dynamic event of {@see TPermissionsManager} as refused.
+ */
+class TPermissionsActionTestRefuseRemoveBehavior extends \Prado\Util\TBehavior
+{
+	public function dyRemovePermissionRule($return, $permission, $rule, $callchain)
+	{
+		return true;
+	}
+}
+
 class TPermissionsActionTest extends \PHPUnit\Framework\TestCase
 {
 	protected $dbparam;
@@ -33,6 +44,7 @@ class TPermissionsActionTest extends \PHPUnit\Framework\TestCase
 	protected function tearDown(): void
 	{
 		$this->dbparam->remove($this->manager->getLoadParameter());
+		unset(Prado::getApplication()->getParameters()[$this->manager->getLoadParameter()]);
 		$this->manager->__destruct();
 		$this->manager = null;
 		$this->dbparam->__destruct();
@@ -296,4 +308,17 @@ class TPermissionsActionTest extends \PHPUnit\Framework\TestCase
 		self::assertEquals($v, $this->obj->getPermissionsManager());
 	}
 
+	public function testRemoveRuleReportsARefusedRemoval()
+	{
+		$this->obj->setPermissionsManager($this->manager);
+		self::assertTrue($this->obj->actionAddRule(['perm/add-rule', 'perm_name', 'allow', 'user1']));
+		$this->writer->flush();
+		$this->manager->attachBehavior('refuse', new TPermissionsActionTestRefuseRemoveBehavior());
+
+		self::assertTrue($this->obj->actionRemoveRule(['perm/remove-rule', 'perm_name', '0']));
+		$text = $this->writer->flush();
+		self::assertStringContainsString('Could not remove permission rule', $text);
+		self::assertStringNotContainsString('Could not add permission rule', $text);
+		self::assertEquals(1, count($this->manager->getDbConfigPermissionRules()['perm_name']));
+	}
 }
