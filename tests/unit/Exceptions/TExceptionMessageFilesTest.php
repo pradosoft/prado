@@ -129,6 +129,14 @@ class TExceptionMessageFilesTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('no_such_prado_key', (new TException('no_such_prado_key', 'A'))->getMessage());
 	}
 
+	public function testZeroErrorCodeIsTheMessage(): void
+	{
+		// Issue #1497: the error code '0' is a message; it rendered as an empty message.
+		$e = new TException('0');
+		$this->assertSame('0', $e->getMessage());
+		$this->assertSame('0', $e->getErrorCode());
+	}
+
 	public function testEmptyErrorCodeIsAnEmptyMessage(): void
 	{
 		$this->assertSame('', (new TException(''))->getMessage());
