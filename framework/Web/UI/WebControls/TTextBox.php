@@ -253,6 +253,7 @@ class TTextBox extends \Prado\Web\UI\WebControls\TWebControl implements \Prado\W
 
 	/**
 	 * Loads user input data.
+	 * A posted value that is not a scalar, such as an array from a `name[]` field, changes nothing.
 	 * This method is primarly used by framework developers.
 	 * @param string $key the key that can be used to retrieve data from the input data collection
 	 * @param array $values the input data collection
@@ -260,7 +261,9 @@ class TTextBox extends \Prado\Web\UI\WebControls\TWebControl implements \Prado\W
 	 */
 	public function loadPostData($key, $values)
 	{
-		$value = $values[$key];
+		if (!is_scalar($value = $values[$key] ?? null)) {
+			return false;
+		}
 		if ($this->getAutoTrim()) {
 			$value = trim($value);
 		}

@@ -63,4 +63,23 @@ class TTextBoxTest extends TestCase
 		$textbox->setConfig($config);
 		$this->assertSame('<b>bold</b>it', $textbox->getSafeText());
 	}
+
+	public function testLoadPostDataReadsAScalarValue()
+	{
+		$textbox = new TTextBox();
+		$textbox->setAutoTrim(true);
+		$this->assertTrue($textbox->loadPostData('tb', ['tb' => ' hello ']));
+		$this->assertSame('hello', $textbox->getText());
+		$this->assertFalse($textbox->loadPostData('tb', ['tb' => 'hello']));
+	}
+
+	public function testLoadPostDataIgnoresAnArrayValue()
+	{
+		$textbox = new TTextBox();
+		$textbox->setAutoTrim(true);
+		$textbox->setText('kept');
+		$this->assertFalse($textbox->loadPostData('tb', ['tb' => ['x']]));
+		$this->assertFalse($textbox->loadPostData('tb', []));
+		$this->assertSame('kept', $textbox->getText());
+	}
 }

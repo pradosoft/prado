@@ -37,4 +37,23 @@ class TCheckBoxTest extends TestCase
 		$this->assertSame('go()', $checkBox->getAttribute('onclick'));
 		$this->assertSame($expected, $this->renderControl($checkBox));
 	}
+
+	public function testLoadPostDataChecksOnAScalarValue()
+	{
+		$checkBox = new TCheckBox();
+		$this->assertTrue($checkBox->loadPostData('cb', ['cb' => 'on']));
+		$this->assertTrue($checkBox->getChecked());
+		$this->assertTrue($checkBox->loadPostData('cb', []));
+		$this->assertFalse($checkBox->getChecked());
+	}
+
+	public function testLoadPostDataIgnoresAnArrayValue()
+	{
+		$checkBox = new TCheckBox();
+		$checkBox->setChecked(true);
+		$checkBox->setValue('v');
+		$this->assertFalse($checkBox->loadPostData('cb', ['cb' => ['x']]));
+		$this->assertTrue($checkBox->getChecked());
+		$this->assertSame('v', $checkBox->getValue());
+	}
 }
