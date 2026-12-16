@@ -4,6 +4,7 @@ namespace Prado\Test\Unit\Xml;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Prado\Collections\TMap;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Xml\TXmlElement;
 
 use Prado\Exceptions\TInvalidDataTypeException;
@@ -1321,6 +1322,46 @@ class TXmlElementTest extends \PHPUnit\Framework\TestCase
 		self::assertSame([$child, $grandchild], $child->xpath('//*')->toArray());
 		self::assertFalse($parent->getHasAttribute());
 		self::assertFalse($child->getHasAttribute());
+	}
+
+	public function testInsertInheritedNamespacesTakesTheNearestAncestorsDeclaration()
+	{
+		$root = new TXmlElement('root');
+		$root->setAttribute('xmlns', 'urn:default');
+		$root->setAttribute('xmlns:a', 'urn:root-a');
+		$root->setAttribute('xmlns:b', 'urn:root-b');
+		$root->setAttribute('xmlnsish', 'not a declaration');
+		$middle = new TXmlElement('middle');
+		$middle->setAttribute('xmlns:a', 'urn:middle-a');
+		$leaf = new TXmlElement('leaf');
+		$leaf->setAttribute('xmlns:b', 'urn:leaf-b');
+		$root[] = $middle;
+		$middle[] = $leaf;
+
+		$added = PradoUnit::invoke($leaf, 'insertInheritedNamespaces');
+
+		self::assertEqualsCanonicalizing(['xmlns:a', 'xmlns'], $added);
+		self::assertSame(
+			['xmlns:b' => 'urn:leaf-b', 'xmlns:a' => 'urn:middle-a', 'xmlns' => 'urn:default'],
+			$leaf->getAttributes()->toArray()
+		);
+		self::assertSame([], PradoUnit::invoke($root, 'insertInheritedNamespaces'));
+	}
+
+	public function testXPathOnASubElementResolvesTheAncestorsNamespaces()
+	{
+		$root = new TXmlElement('root');
+		$root->setAttribute('xmlns:x', 'urn:x');
+		$g = new TXmlElement('x:g');
+		$h = new TXmlElement('x:h');
+		$root[] = $g;
+		$g[] = $h;
+
+		self::assertSame([$g], $g->xpath('/x:g')->toArray());
+		self::assertSame([$g, $h], $g->xpath('//x:*')->toArray());
+		self::assertSame([$h], $h->xpath('//x:h')->toArray());
+		self::assertFalse($g->getHasAttribute());
+		self::assertFalse($h->getHasAttribute());
 	}
 
 }
