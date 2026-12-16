@@ -96,4 +96,18 @@ class TDbParameterActionTest extends TestCase
 		$this->assertSame([], $this->_module->sets);
 		$this->assertStringContainsString('Set Parameter needs a key and Value', $this->_text->getCaptured());
 	}
+
+	public function testActionIndexShowsANullOrBooleanValue(): void
+	{
+		$this->_app->getParameters()['shellNull'] = null;
+		$this->_app->getParameters()['shellFalse'] = false;
+		$this->_app->getParameters()['shellInt'] = 5;
+
+		$this->assertTrue($this->_action->actionIndex(['param/index']));
+
+		$captured = $this->_text->getCaptured();
+		$this->assertMatchesRegularExpression('/^shellNull *$/m', $captured);
+		$this->assertMatchesRegularExpression('/^shellFalse +false$/m', $captured);
+		$this->assertMatchesRegularExpression('/^shellInt +5$/m', $captured);
+	}
 }
