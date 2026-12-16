@@ -12,7 +12,9 @@ namespace Prado\IO\HttpClient;
 
 use Prado\Caching\ICache;
 use Prado\IO\Http\TResponse;
+use Prado\IO\TStream;
 use Prado\TComponent;
+use Prado\TPropertyValue;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -35,11 +37,14 @@ use Psr\Http\Message\ResponseInterface;
  * | Response status other than 2xx, or `206 Partial Content` | Returned; not stored. |
  * | Response `Cache-Control: no-store` or `no-cache`, or `Vary: *` | Returned; not stored. |
  * | Response `Cache-Control: max-age` | Stored for the lesser of it and {@see getTtl Ttl}; `max-age=0` is not stored. |
+ * | Response body longer than {@see getMaxBodySize MaxBodySize} | Returned; not stored. |
  *
  * A stored response is found by the method, the URI, the values of the request headers
  * its `Vary` names, and always the `Authorization` and `Cookie` headers, so responses
  * are never shared across credentials.  The body is stored as a string and a cached
- * response has a new body stream each time.  {@see invalidate()} forgets the responses
+ * response has a new body stream each time.  At most one byte past
+ * {@see getMaxBodySize MaxBodySize} is read into memory; a longer body is returned from
+ * its start, copied into a `php://temp` stream first when it cannot seek.  {@see invalidate()} forgets the responses
  * of a URI.
  *
  * @author Brad Anderson <belisoful@icloud.com>
@@ -49,6 +54,12 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 {
 	/** The request headers every cache key includes. */
 	public const KEY_HEADERS = ['authorization', 'cookie'];
+
+	/** The default longest body, in bytes, that is stored: 4 MiB. */
+	public const DEFAULT_MAX_BODY_SIZE = 4194304;
+
+	/** @var int The longest body, in bytes, that is stored; 0 for no limit. */
+	private int $_maxBodySize = self::DEFAULT_MAX_BODY_SIZE;
 
 	/**
 	 * Builds the caching client.
@@ -87,12 +98,20 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 		if ($ttl === null) {
 			return $response;
 		}
+		if (!$response->getBody()->isSeekable()) {
+			$response = $this->bufferBody($response);
+		}
+		$body = $this->readBody($response);
+		if ($body === null) {
+			$response->getBody()->rewind();
+			return $response;
+		}
 		$entry = [
 			'status' => $response->getStatusCode(),
 			'reason' => $response->getReasonPhrase(),
 			'version' => $response->getProtocolVersion(),
 			'headers' => $response->getHeaders(),
-			'body' => $this->readBody($response),
+			'body' => $body,
 		];
 		$vary = $this->getVaryNames($response);
 		$this->getCache()->set($baseKey, $vary, $this->getTtl());
@@ -135,6 +154,27 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	public function getTtl(): int
 	{
 		return $this->_ttl;
+	}
+
+	/**
+	 * Returns the longest response body, in bytes, that is stored.
+	 * @return int The size; 0 for no limit.
+	 */
+	public function getMaxBodySize(): int
+	{
+		return $this->_maxBodySize;
+	}
+
+	/**
+	 * Sets the longest response body, in bytes, that is stored.  A longer response is
+	 * returned and not stored.
+	 * @param int|string $value The size; 0 for no limit, and a negative value is 0.
+	 * @return static The client.
+	 */
+	public function setMaxBodySize($value): static
+	{
+		$this->_maxBodySize = max(0, TPropertyValue::ensureInteger($value));
+		return $this;
 	}
 
 	/**
@@ -226,17 +266,51 @@ class TCachedHttpClient extends TComponent implements ClientInterface
 	}
 
 	/**
-	 * Reads the whole body of a response, from the start when the body is seekable.
-	 * @param ResponseInterface $response The response.
-	 * @return string The body.
+	 * Copies the body of a response that cannot seek into a `php://temp` stream, which
+	 * keeps up to 2 MiB in memory and the rest in a temporary file.  PRADO 4.4 wraps the
+	 * body in a `TCachingStream` instead, which 4.3 does not have.
+	 * @param ResponseInterface $response The response, with a body that cannot seek.
+	 * @throws \RuntimeException When the body fails to read.
+	 * @return ResponseInterface The response with the seekable copy, rewound, as its body.
 	 */
-	protected function readBody(ResponseInterface $response): string
+	protected function bufferBody(ResponseInterface $response): ResponseInterface
+	{
+		$source = $response->getBody();
+		$copy = TStream::fromTemp();
+		while (!$source->eof()) {
+			$chunk = $source->read(8192);
+			if ($chunk === '') {
+				break;
+			}
+			$copy->write($chunk);
+		}
+		$copy->rewind();
+		return $response->withBody($copy);
+	}
+
+	/**
+	 * Reads the body of a response from the start, up to one byte past
+	 * {@see getMaxBodySize MaxBodySize}.
+	 * @param ResponseInterface $response The response, with a seekable body.
+	 * @return ?string The body, or null when it is longer than {@see getMaxBodySize MaxBodySize}.
+	 */
+	protected function readBody(ResponseInterface $response): ?string
 	{
 		$body = $response->getBody();
-		if ($body->isSeekable()) {
-			$body->rewind();
+		$body->rewind();
+		$max = $this->getMaxBodySize();
+		if ($max === 0) {
+			return $body->getContents();
 		}
-		return $body->getContents();
+		$data = '';
+		while (!$body->eof() && strlen($data) <= $max) {
+			$chunk = $body->read(min(8192, $max + 1 - strlen($data)));
+			if ($chunk === '') {
+				break;
+			}
+			$data .= $chunk;
+		}
+		return strlen($data) > $max ? null : $data;
 	}
 
 	/**
