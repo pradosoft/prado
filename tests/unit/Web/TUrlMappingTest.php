@@ -8,6 +8,7 @@ use Prado\Web\TUrlMapping;
 use Prado\Web\TUrlMappingPattern;
 use Prado\Web\TUrlManager;
 use Prado\TApplication;
+use Prado\Test\Unit\PradoUnit;
 use Prado\Xml\TXmlDocument;
 
 /**
@@ -264,5 +265,27 @@ class TUrlMappingTest extends \PHPUnit\Framework\TestCase
 		$pattern->setPattern('test');
 		$pattern->setVerbs('!GET,POST');
 		$this->assertEquals(['!GET', 'POST'], $pattern->getVerbs());
+	}
+
+	public function testInitWithNullConfigLoadsNoPatterns()
+	{
+		$module = new TUrlMapping();
+		$module->init(null);
+		$this->assertSame([], PradoUnit::getProp($module, '_patterns'));
+	}
+
+	public function testNodeValueReplacingRegularExpressionLogsNotice()
+	{
+		$config = new TXmlDocument('1.0', 'utf8');
+		$config->loadFromString('<config><url ServiceParameter="Posts.ViewPost" RegularExpression="/^old$/">/^new$/</url></config>');
+		$logger = \Prado\Prado::getLogger();
+		$before = count($logger->getLogs(\Prado\Util\TLogger::NOTICE, TUrlMapping::class));
+		$module = new TUrlMapping();
+		$module->init($config);
+		$patterns = PradoUnit::getProp($module, '_patterns');
+		$this->assertSame('/^new$/', $patterns[0]->getRegularExpression());
+		$logs = $logger->getLogs(\Prado\Util\TLogger::NOTICE, TUrlMapping::class);
+		$this->assertCount($before + 1, $logs);
+		$this->assertStringContainsString('"/^old$/" for ServiceID="page" and ServiceParameter="Posts.ViewPost" was replaced by node value "/^new$/"', end($logs)[0]);
 	}
 }
