@@ -9,6 +9,14 @@ use Prado\TEventSubscription;
 use Prado\Util\Helpers\TProcessHelper;
 use Prado\Util\TSignalsDispatcher;
 
+class TProcessHelperTestWindows extends TProcessHelper
+{
+	public static function isSystemWindows(): bool
+	{
+		return true;
+	}
+}
+
 class TProcessHelperTest extends \PHPUnit\Framework\TestCase
 {
 	public $dispatcher = null;
@@ -250,5 +258,11 @@ class TProcessHelperTest extends \PHPUnit\Framework\TestCase
 			proc_terminate($process, 9);
 			proc_close($process);
 		}
+	}
+
+	public function testFilterCommandWindows()
+	{
+		self::assertSame('"' . PHP_BINARY . ' -v"', TProcessHelperTestWindows::filterCommand('@php -v'));
+		self::assertSame([PHP_BINARY, '-v'], TProcessHelperTestWindows::filterCommand(['@php', '-v']));
 	}
 }
