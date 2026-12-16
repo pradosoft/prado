@@ -562,6 +562,23 @@ class TShellApplicationTest extends \PHPUnit\Framework\TestCase
 		$this->assertNotContains('--verbose=3', $args);
 	}
 
+	public function testRunWithoutArgumentsReadsTheCommandLine()
+	{
+		$argv = $_SERVER['argv'] ?? null;
+		$_SERVER['argv'] = ['prado-cli', '-q', 'help', 'help'];
+		try {
+			try {
+				$this->_app->run();
+			} catch (\Throwable $e) {
+				// Only the parsed command line matters here.
+			}
+		} finally {
+			$_SERVER['argv'] = $argv;
+		}
+
+		$this->assertSame(1, $this->_app->getQuietMode());
+	}
+
 	public function testProcessActionArguments_keepsEqualsSignsInTheAliasValue()
 	{
 		$action = new ShellTestAction();
