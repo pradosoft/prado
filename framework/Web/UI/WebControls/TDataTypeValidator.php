@@ -26,7 +26,8 @@ use Prado\Util\TSimpleDateFormatter;
  * - <b>String</b> A string data type.
  * For <b>Date</b> type, the property {@see setDateFormat DateFormat}
  * will be used to determine how to parse the date string. If it is not
- * provided, the string will be assumed to be in GNU datetime format.
+ * provided, the string will be assumed to be in GNU datetime format,
+ * and any date that `strtotime()` reads is valid, including one before 1970.
  *
  * @author Wei Zhuo <weizhuo[at]gmail[dot]com>
  * @since 3.0
@@ -100,7 +101,7 @@ class TDataTypeValidator extends TBaseValidator
 					$formatter = new TSimpleDateFormatter($dateFormat);
 					return $formatter->isValidDate($value);
 				} else {
-					return strtotime($value) > 0;
+					return strtotime($value) !== false;
 				}
 		}
 		return true;
