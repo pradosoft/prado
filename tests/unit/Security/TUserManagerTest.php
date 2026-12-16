@@ -157,4 +157,32 @@ class TUserManagerTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($user->getIsGuest());
 		self::assertNull($userManager->getUser('badUser'));
 	}
+
+	public function testUsersWithoutANameAreSkipped()
+	{
+		$app = Prado::getApplication();
+		$type = $app->getConfigurationType();
+		$app->setConfigurationType(TApplication::CONFIG_TYPE_PHP);
+		try {
+			$userManager = new TUserManager();
+			$userManager->setPasswordMode('Clear');
+			$userManager->init(['users' => [[], ['name' => ' ', 'password' => ''], ['name' => 'Joe', 'password' => 'demo']]]);
+		} finally {
+			$app->setConfigurationType($type);
+		}
+		self::assertSame(['joe' => 'demo'], $userManager->getUsers());
+		self::assertFalse($userManager->validateUser('', ''));
+		self::assertNull($userManager->getUser(''));
+	}
+
+	public function testXmlUsersWithoutANameAreSkipped()
+	{
+		$config = new TXmlDocument('1.0', 'utf8');
+		$config->loadFromString('<users><user password="" /><user name=" " /><user name="Joe" password="demo" /></users>');
+		$userManager = new TUserManager();
+		$userManager->setPasswordMode('Clear');
+		$userManager->init($config);
+		self::assertSame(['joe' => 'demo'], $userManager->getUsers());
+		self::assertFalse($userManager->validateUser('', ''));
+	}
 }
