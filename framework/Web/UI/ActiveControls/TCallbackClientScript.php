@@ -320,7 +320,7 @@ class TCallbackClientScript extends \Prado\TApplicationComponent
 	 */
 	public function toggle($element, $effect = null, $options = [])
 	{
-		switch (strtolower($effect)) {
+		switch (strtolower((string) $effect)) {
 			case 'fade':
 				$method = 'fadeToggle';
 				break;
