@@ -125,13 +125,13 @@ class TResponse extends TMessage implements ResponseInterface
 	 * @param mixed $body The body: a {@see \Psr\Http\Message\StreamInterface}, a string, a resource, or null for none.
 	 * @param string $version The protocol version.
 	 * @param ?string $reason The reason phrase, or null for the standard phrase.
-	 * @throws \InvalidArgumentException When the status, a header, or the version is invalid.
+	 * @throws \InvalidArgumentException When the status, the reason phrase, a header, or the version is invalid.
 	 */
 	public function __construct(int $status = self::DEFAULT_STATUS, array $headers = [], mixed $body = null, string $version = self::DEFAULT_PROTOCOL_VERSION, ?string $reason = null)
 	{
 		parent::__construct();
 		$this->setStatusCodeDirect($this->filterStatusCode($status));
-		$this->setReasonPhraseDirect($reason ?? static::getStandardReasonPhrase($status));
+		$this->setReasonPhraseDirect($reason === null ? static::getStandardReasonPhrase($status) : $this->filterReasonPhrase($reason));
 		$this->setHeaders($headers);
 		$this->setProtocolVersionDirect($this->filterProtocolVersion($version));
 		if ($body !== null && $body !== '') {
@@ -195,12 +195,13 @@ class TResponse extends TMessage implements ResponseInterface
 	 * reason takes the standard phrase of the status.
 	 * @param int $code The status code, 100 to 599.
 	 * @param string $reasonPhrase The reason phrase, or `''` for the standard phrase.
-	 * @throws \InvalidArgumentException When the status code is out of range.
+	 * @throws \InvalidArgumentException When the status code is out of range or the reason phrase is invalid.
 	 * @return static The new instance.
 	 */
 	public function withStatus(int $code, string $reasonPhrase = ''): static
 	{
 		$code = $this->filterStatusCode($code);
+		$reasonPhrase = $this->filterReasonPhrase($reasonPhrase);
 		$clone = clone $this;
 		$clone->setStatusCodeDirect($code);
 		$clone->setReasonPhraseDirect($reasonPhrase === '' ? static::getStandardReasonPhrase($code) : $reasonPhrase);
@@ -277,5 +278,20 @@ class TResponse extends TMessage implements ResponseInterface
 			throw new \InvalidArgumentException("Invalid HTTP status code: {$code}.");
 		}
 		return $code;
+	}
+
+	/**
+	 * Validates a reason phrase: visible characters, spaces, tabs, and obs-text, as a
+	 * header value; CR, LF, NUL, and other control characters are rejected.
+	 * @param string $reason The reason phrase.
+	 * @throws \InvalidArgumentException When the reason phrase holds an invalid character.
+	 * @return string The reason phrase.
+	 */
+	protected function filterReasonPhrase(string $reason): string
+	{
+		if (preg_match('/^[\x20\x09\x21-\x7E\x80-\xFF]*$/D', $reason) !== 1) {
+			throw new \InvalidArgumentException('An HTTP reason phrase contains an invalid character.');
+		}
+		return $reason;
 	}
 }
