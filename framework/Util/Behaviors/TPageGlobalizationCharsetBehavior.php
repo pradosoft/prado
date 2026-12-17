@@ -29,7 +29,7 @@ class TPageGlobalizationCharsetBehavior extends \Prado\Util\TBehavior
 	private $_checkMetaCharset = false;
 
 	/**
-	 * This handles the TPage.OnInitComplete event to place no-cache
+	 * This handles the TPage.OnInitComplete event to place the charset
 	 * meta in the head.
 	 * @return array of events as keys and methods as values
 	 */
@@ -39,7 +39,7 @@ class TPageGlobalizationCharsetBehavior extends \Prado\Util\TBehavior
 	}
 
 	/**
-	 * This method places no-cache meta in the head.
+	 * This method places the charset meta of the globalization charset, or utf-8, in the head.
 	 * @param object $page object raising the event
 	 * @param mixed $param the parameter of the raised event
 	 */

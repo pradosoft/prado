@@ -228,11 +228,11 @@ class TShellWriter extends \Prado\TComponent implements \Prado\IO\ITextWriter
 	/**
 	 * renders a table widget.
 	 * ```php
-	 *  $writer->tableWidget(
+	 *  $writer->tableWidget([
 	 *		'headers' => ['title 1', 'title 2', 'count'],
 	 *		'rows' => [['a', 'b', 1], ['s', 't', 2], ['c', 'd', 3], ['e', 'f', 10],
 	 *			['span' => 'text spanning all columns']]
-	 * );
+	 * ]);
 	 * ```
 	 *
 	 * @param array $table

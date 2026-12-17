@@ -42,7 +42,7 @@ class TSignalParameter extends \Prado\TEventParameter
 	private int $_exitCode;
 
 	/** @var ?int The time of the alarm signal. */
-	private ?int $_alarmTime;
+	private ?int $_alarmTime = null;
 
 	/**
 	 * Constructor.

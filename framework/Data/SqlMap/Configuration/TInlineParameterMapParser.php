@@ -10,6 +10,7 @@
 
 namespace Prado\Data\SqlMap\Configuration;
 
+use Prado\Data\SqlMap\DataMapper\TSqlMapConfigurationException;
 use Prado\Data\SqlMap\DataMapper\TSqlMapUndefinedException;
 
 /**
@@ -50,9 +51,12 @@ class TInlineParameterMapParser
 
 	/**
 	 * Parse inline parameter with syntax as
-	 * #propertyName,type=string,dbype=Varchar,nullValue=N/A,handler=string#
+	 * #propertyName,type=string,dbType=Varchar,nullValue=N/A,typeHandler=string#
+	 * Each attribute is split at its first `=`.
 	 * @param string $token parameter token
 	 * @param array $scope file and node details for exception message.
+	 * @throws TSqlMapConfigurationException when an attribute has no `=`.
+	 * @throws TSqlMapUndefinedException when an attribute is not a parameter property.
 	 */
 	protected function parseMapping($token, $scope)
 	{
@@ -60,8 +64,17 @@ class TInlineParameterMapParser
 		$properties = explode(',', $token);
 		$mapping->setProperty(trim(array_shift($properties)));
 		foreach ($properties as $property) {
-			$prop = explode('=', $property);
+			$prop = explode('=', $property, 2);
 			$name = trim($prop[0]);
+			if (!isset($prop[1])) {
+				throw new TSqlMapConfigurationException(
+					'sqlmap_inline_property_value_required',
+					$name,
+					$scope['file'],
+					$scope['node'],
+					$token
+				);
+			}
 			$value = trim($prop[1]);
 			if ($mapping->canSetProperty($name)) {
 				$mapping->{'set' . $name}($value);

@@ -464,16 +464,14 @@ class TLogger extends \Prado\TComponent
 	 * A level filter is specified by an integer, whose bits indicate the levels interested.
 	 * For example, (TLogger::INFO | TLogger::WARNING) specifies INFO and WARNING levels.
 	 * A category filter is specified by an array of categories to filter.
-	 * A message whose category name starts with any filtering category
-	 * will be returned. For example, a category filter array('Prado\Web','Prado\IO')
-	 * will return messages under categories such as 'Prado\Web', 'Prado\IO',
-	 * 'Prado\Web\UI', 'Prado\Web\UI\WebControls', etc.
-	 * A control client id filter is specified by an array of control client id
-	 * A message whose control client id starts with any filtering naming panels
-	 * will be returned. For example, a category filter array('ctl0_body_header',
-	 * 'ctl0_body_content_sidebar')
-	 * will return messages under categories such as 'ctl0_body_header', 'ctl0_body_content_sidebar',
-	 * 'ctl0_body_header_title', 'ctl0_body_content_sidebar_savebutton', etc.
+	 * A filter matches a category equal to it; a filter ending in `*` matches every category
+	 * that starts with the text before the `*`. A filter prefixed with `!` or `~` excludes
+	 * the categories it matches. For example, a category filter array('Prado\Web*', '!Prado\Web\UI*')
+	 * will return messages under categories such as 'Prado\Web' and 'Prado\Web\THttpRequest',
+	 * but not 'Prado\Web\UI\WebControls'.
+	 * A control client id filter is specified by an array of control client ids and matches
+	 * the same way. For example, a control filter array('ctl0_body_header*')
+	 * will return messages of controls such as 'ctl0_body_header' and 'ctl0_body_header_title'.
 	 * A timestamp filter is specified as an interger or float number.
 	 * A message whose registered timestamp is less or equal the filter value will be returned.
 	 * Level filter, category filter, control filter and timestamp filter are combinational, i.e., only messages

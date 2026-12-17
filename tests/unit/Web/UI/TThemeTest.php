@@ -336,8 +336,30 @@ class TThemeTest extends \PHPUnit\Framework\TestCase
 		$label->setPage($page);
 		$label->setID('Label2');
 		$page->getControls()->add($label);
-		
+
 		$this->assertTrue($theme->applySkin($label));
+	}
+
+	public function testApplySkin_ConfigInitExpression()
+	{
+		$page = new TPage();
+		$page->setID('TestPage');
+
+		$theme = $this->_createSkin(TLabel::class, 0, [
+			'text' => [
+				TTemplate::PROP_TYPE => TTemplate::CONFIG_INIT_EXPRESSION,
+				TTemplate::PROP_NAME => 'Text',
+				TTemplate::PROP_VALUE => '"Init " . (2 + 3)',
+			],
+		]);
+
+		$label = new TLabel();
+		$label->setPage($page);
+		$label->setID('Label3');
+		$page->getControls()->add($label);
+
+		$this->assertTrue($theme->applySkin($label));
+		$this->assertSame('Init 5', $label->getText());
 	}
 
 	// ================================================================================

@@ -18,8 +18,8 @@ use Psr\Http\Message\ResponseInterface;
  *
  * THttpResponseException reports a 4xx or 5xx response as an error.  A PSR-18
  * {@see THttpClient} returns such a response without throwing; a layer that treats it as
- * a failure throws this exception, such as {@see \Prado\IO\Rest\TRestClient} or a
- * client whose {@see THttpClient::setHttpErrors HttpErrors} is true.  The exception code
+ * a failure throws this exception, such as a client whose
+ * {@see THttpClient::setHttpErrors HttpErrors} is true.  The exception code
  * is the status code.
  * ```php
  * try {

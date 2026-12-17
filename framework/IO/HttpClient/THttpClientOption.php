@@ -24,7 +24,7 @@ use Prado\TEnumerable;
  * | {@see TIMEOUT} | float | Seconds for the whole transfer; 0 for no limit. |
  * | {@see CONNECT_TIMEOUT} | float | Seconds to connect; 0 for no limit. |
  * | {@see VERIFY} | bool\|string | Whether to verify the TLS peer, or the CA file or directory to verify it with. |
- * | {@see DECODE_CONTENT} | bool | Whether to ask for and decode a compressed body (`gzip`, `deflate`). |
+ * | {@see DECODE_CONTENT} | bool | Whether to ask for and decode a compressed body (`gzip`, `deflate`); {@see TStreamHttpHandler} ignores it. |
  * | {@see SINK} | StreamInterface\|resource\|string | Where the response body is written: a stream, a stream resource, or a file path. |
  * | {@see PROGRESS} | callable | Called as `(int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded)`; a total is 0 when unknown. |
  * | {@see TOKEN} | {@see \Prado\IO\Async\TCancellationToken} | Cancels the transfer. |

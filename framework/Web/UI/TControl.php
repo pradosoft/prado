@@ -1198,7 +1198,7 @@ class TControl extends \Prado\TApplicationComponent implements IAdapterControl, 
 	 * Finds all child and grand-child controls that are of the specified type.
 	 * @template T
 	 * @param class-string<T> $type the class name
-	 * @param bool $strict whether the type comparison is strict or not. If false, controls of the parent classes of the specified class will also be returned.
+	 * @param bool $strict whether the type comparison is strict or not. If false, controls of the subclasses of the specified class will also be returned.
 	 * @return T[] list of controls found
 	 */
 	public function findControlsByType($type, $strict = true)

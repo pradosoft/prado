@@ -234,7 +234,7 @@ class TEventParameter extends \Prado\TComponent implements IEventParameter, Arra
 	 * An ArrayAccess parameter receives the offset unchanged.
 	 * @param mixed $offset the offset to normalize
 	 * @return mixed the offset for indexing the parameter
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	private function normalizeOffset(mixed $offset): mixed
 	{

@@ -48,6 +48,19 @@ class TShellDbCronActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertInstanceOf(TShellDbCronAction::class, $this->obj);
 	}
 	
+	public function testActionsWithoutCronModule()
+	{
+		// The first call reports the missing module; later calls must not dereference null.
+		self::assertTrue($this->obj->actionRun(['cron']));
+		self::assertTrue($this->obj->actionTasks(['cron/tasks']));
+		self::assertTrue($this->obj->actionIndex(['cron/index']));
+		self::assertTrue($this->obj->actionAdd(['cron/add', 'name', 'id', '* * * * *']));
+		self::assertTrue($this->obj->actionUpdate(['cron/update', 'name']));
+		self::assertTrue($this->obj->actionRemove(['cron/remove', 'name']));
+		self::assertNull($this->obj->getCronModule());
+		self::assertEquals(1, preg_match("/TDbCronManager is not found/", $this->writer->flush()));
+	}
+
 	public function testActionRun()
 	{
 		$app = Prado::getApplication();

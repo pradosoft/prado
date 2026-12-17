@@ -45,7 +45,8 @@ class TJuiEventParameter extends TCallbackEventParameter
 	/**
 	 * getControl
 	 *
-	 * Compatibility method to get a control from its clientside id
+	 * Compatibility method to get a control from its clientside id.  Every `_` of the
+	 * client id is read as an ID separator, so a control whose ID contains `_` is not found.
 	 * @param mixed $id
 	 * @return \Prado\Web\UI\TControl control, or null if not found
 	 */

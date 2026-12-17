@@ -107,6 +107,25 @@ class TTimeZoneParameterBehaviorTest extends \PHPUnit\Framework\TestCase
 		self::assertNull($params->asa(TTimeZoneParameterBehavior::APP_PARAM_ROUTE_BEHAVIOR_NAME));
 	}
 
+	public function testSetEnabled_withoutParameterInstallsNoRoute()
+	{
+		$app = Prado::getApplication();
+		$params = $app->getParameters();
+		$this->obj->setTimeZoneParameter(null);
+		$app->attachBehavior('timezonetest', $this->obj);
+		self::assertNull($params->asa(TTimeZoneParameterBehavior::APP_PARAM_ROUTE_BEHAVIOR_NAME));
+
+		// A route without a parameter would send every parameter change to setTimeZone.
+		$this->obj->setEnabled(false);
+		$this->obj->setEnabled(true);
+		self::assertNull($params->asa(TTimeZoneParameterBehavior::APP_PARAM_ROUTE_BEHAVIOR_NAME));
+		$params['test:Other'] = 'Europe/Rome';
+		self::assertEquals('UTC', $this->obj->getTimeZone());
+
+		$app->detachBehavior('timezonetest');
+		unset($params['test:Other']);
+	}
+
 	public function testDetach_releasesTheRoute()
 	{
 		$app = Prado::getApplication();

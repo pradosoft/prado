@@ -335,7 +335,9 @@ class THttpSession extends \Prado\TApplicationComponent implements \IteratorAggr
 	}
 
 	/**
-	 * @return string|THttpSessionCookieMode how to use cookie to store session ID. Defaults to THttpSessionCookieMode::Allow.
+	 * @return string|THttpSessionCookieMode how to use cookie to store session ID, read from the
+	 *   `session.use_cookies` and `session.use_only_cookies` INI settings. PHP's defaults give
+	 *   THttpSessionCookieMode::Only.
 	 */
 	public function getCookieMode()
 	{

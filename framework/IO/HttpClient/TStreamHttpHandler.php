@@ -29,8 +29,9 @@ use Psr\Http\Message\ResponseInterface;
  * stopped between reads.  A transfer that fails or stops once the timeout has passed
  * throws the `httpclient_timeout` network exception.
  * {@see THttpClientOption::CONNECT_TIMEOUT} is not separate.  The
- * wrapper does not decode compressed bodies, so the handler sends no `Accept-Encoding`
- * of its own.  Protocol versions other than 1.0 are sent as 1.1.
+ * wrapper does not decode compressed bodies, so the handler ignores
+ * {@see THttpClientOption::DECODE_CONTENT} and sends no `Accept-Encoding` of its own.
+ * Protocol versions other than 1.0 are sent as 1.1.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.3.3

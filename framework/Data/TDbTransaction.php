@@ -89,7 +89,7 @@ class TDbTransaction extends TDataTransaction
 	 * raises {@see onRollback OnRollback} after, when this returns true.
 	 * @return bool whether the transaction was rolled back; false when it was inactive or
 	 *   its outcome is unknown.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function endOnClose(): bool
 	{

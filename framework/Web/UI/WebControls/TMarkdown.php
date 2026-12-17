@@ -31,8 +31,9 @@ use Parsedown;
  *
  * TMarkdown also performs syntax highlighting for code blocks whose language
  * is recognized by {@see \Prado\Web\UI\WebControls\TTextHighlighter}.
- * The language of a code block must be specified in the first line of the block
- * and enclosed within a pair of square brackets (e.g. [php]).
+ * The language of a code block is the info string of a fenced code block
+ * (e.g. a block opened by ```php), which the Markdown parser renders as
+ * `<code class="language-php">`.
  *
  * @author Wei Zhuo <weizhuo[at]gmail[dot]com>
  * @since 3.0.1

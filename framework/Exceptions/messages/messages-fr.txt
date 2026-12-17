@@ -243,6 +243,7 @@ radiobuttonlist_selectedindices_unsupported	= TRadioButtonList.SelectedIndices i
 logrouter_configfile_invalid			= TLogRouter.ConfigFile ''{0}'' does not exist.
 logrouter_routeclass_required			= Class attribute is required in <route> configuration.
 logrouter_routetype_required			= Log route must be an instance of TLogRoute or its derived class.
+logrouter_routetype_invalid				= Log route must be an instance of TLogRoute or its derived class.
 
 filelogroute_logpath_invalid			= TFileLogRoute.LogPath ''{0}'' must be a directory in namespace format and must be writable by the Web server process.
 filelogroute_maxfilesize_invalid		= TFileLogRoute.MaxFileSize must be greater than 0.
@@ -296,6 +297,10 @@ wizard_step_invalid						= The step to be activated cannot be found in wizard st
 wizard_command_invalid					= Invalid wizard navigation command ''{0}''.
 
 table_tablesection_outoforder			= TTable table sections must be in the order of: Header, Body and Footer.
+tableheaderrow_tablesection_readonly	= TTableHeaderRow.TableSection is read-only.
+tablefooterrow_tablesection_readonly	= TTableFooterRow.TableSection is read-only.
+
+form_defaultbutton_invalid				= TForm.DefaultButton ''{0}'' does not refer to an existing control.
 
 completewizardstep_steptype_readonly	= TCompleteWizardStep.StepType is read-only.
 

@@ -133,7 +133,7 @@ class TFileLogRoute extends TLogRoute
 	}
 
 	/**
-	 * @return int maximum log file size in kilo-bytes (KB). Defaults to 1024 (1MB).
+	 * @return int maximum log file size in kilo-bytes (KB). Defaults to 512 (512KB).
 	 */
 	public function getMaxFileSize()
 	{

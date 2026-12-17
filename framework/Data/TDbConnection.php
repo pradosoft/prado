@@ -205,7 +205,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	 * needed in the current process.
 	 *
 	 * @param array $exprops by reference, list of property names to exclude.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function _getZappableSleepProps(&$exprops)
 	{
@@ -343,7 +343,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	 *
 	 * @param string $dsn the DSN string to inspect
 	 * @return ?string the charset value from the DSN, or null if not present
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function extractCharsetFromDsn(string $dsn): ?string
 	{
@@ -455,7 +455,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	/**
 	 * @return string the Unix domain socket path used for MySQL or PostgreSQL
 	 *   connections, or empty string when TCP/IP is used.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function getSocket(): string
 	{
@@ -481,7 +481,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	 * the next {@see setActive open}.
 	 *
 	 * @param string $value the Unix socket path, or empty string to use TCP/IP.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function setSocket(string $value): void
 	{
@@ -515,7 +515,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	 *   {@see getConnectionString()}, though in practice this is always the
 	 *   first transformation applied before charset injection).
 	 * @return string the DSN, with socket parameters applied when appropriate.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function applySocketToDsn(string $dsn): string
 	{
@@ -738,7 +738,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	 * was configured.
 	 *
 	 * Driver query used:
-	 *   mysql    — SELECT @@character_set_client
+	 *   mysql    — SELECT @@character_set_connection
 	 *   pgsql    — SELECT pg_client_encoding()
 	 *   sqlite   — PRAGMA encoding
 	 *   firebird — MON$ATTACHMENTS ⋈ RDB$CHARACTER_SETS; falls back to the
@@ -842,7 +842,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	 * Creates a new {@see IDataTransaction} for this connection.
 	 *
 	 * @return IDataTransaction A new transaction from this connection.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function createTransaction(): IDataTransaction
 	{
@@ -1221,7 +1221,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	 * include mysql, pgsql, oci, sqlsrv, dblib, and ibm.
 	 *
 	 * @return bool true if the driver exposes `PDO::ATTR_AUTOCOMMIT`.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function getHasAutoCommit(): bool
 	{
@@ -1351,7 +1351,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	 * Call this at the top of any method that requires an open connection.
 	 *
 	 * @throws TDbException if the connection is not active.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function assertActive()
 	{
@@ -1363,7 +1363,7 @@ class TDbConnection extends \Prado\TComponent implements IDbConnection
 	/**
 	 * @param string $dsn
 	 * @return ?string Driver name from dsn, or null if invalid or not found.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function extractDriverFromDsn(string $dsn): ?string
 	{

@@ -16,10 +16,10 @@ use Psr\Http\Message\StreamInterface;
 /**
  * TCurlTransfer class.
  *
- * TCurlTransfer holds the state of one cURL transfer of a {@see TCurlHttpHandler} or
- * {@see TCurlMultiHttpHandler}: the request, its options, the cURL handle, the response
- * body sink, the response header lines collected so far, the decoder of the response
- * body, and the first exception a cURL callback raised.  The cURL callbacks write to it while the transfer runs.
+ * TCurlTransfer holds the state of one cURL transfer of a {@see TCurlHttpHandler}: the
+ * request, its options, the cURL handle, the response body sink, the response header
+ * lines collected so far, the decoder of the response body, and the first exception a
+ * cURL callback raised.  The cURL callbacks write to it while the transfer runs.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.3.3

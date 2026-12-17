@@ -30,7 +30,7 @@ class TOracleCommandBuilder extends TDbCommandBuilder
 	 * Uses Oracle MERGE with USING (SELECT ... FROM DUAL) and no AS keyword for aliases.
 	 * @param array $data name-value pairs of data to be inserted.
 	 * @return IDataCommand insert-or-ignore MERGE command.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function createInsertOrIgnoreCommand(array $data): IDataCommand
 	{
@@ -55,7 +55,7 @@ class TOracleCommandBuilder extends TDbCommandBuilder
 	 * @param null|array $updateData null, column-name list, explicit col=>value map, or mixed; controls what is updated on conflict.
 	 * @param null|array $conflictColumns conflict target columns; null = primary key columns.
 	 * @return IDataCommand upsert MERGE command.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function createUpsertCommand(array $data, ?array $updateData = null, ?array $conflictColumns = null): IDataCommand
 	{
@@ -236,7 +236,7 @@ class TOracleCommandBuilder extends TDbCommandBuilder
 	 * @param string $sql SQL text.
 	 * @param string $keyword keyword as a regular expression fragment, such as `ORDER\s+BY`.
 	 * @return ?array `[offset, length]` of the keyword in `$sql`, or null when absent.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function findClause($sql, $keyword)
 	{

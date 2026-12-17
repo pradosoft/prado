@@ -24,7 +24,7 @@ use Prado\TPropertyValue;
 class TPageTopAnchorBehavior extends TBehavior
 {
 	/**
-	 * @var string the page theme is set to this parameter key
+	 * @var string the name of the anchor placed at the top of the form
 	 */
 	private $_topAnchor = 'top';
 

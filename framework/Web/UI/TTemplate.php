@@ -785,7 +785,7 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	 * A `<%# %>` tag anywhere in a mixed value makes the result `CONFIG_DATABIND`.
 	 * Otherwise a `<%! %>` tag anywhere in a mixed value makes the result `CONFIG_INIT_EXPRESSION`.
 	 * `<%% %>` statement tags are not recognized in attribute values.
-	 * Mixing `~`, `$`, `[` and `/` tags with text and the `<%! %>` tag are supported since 4.4.0.
+	 * Mixing `~`, `$`, `[` and `/` tags with text and the `<%! %>` tag are supported since 4.3.3.
 	 * @param string $propName property name from template
 	 * @param string $value raw attribute value to parse
 	 * @return array [PROP_TYPE, PROP_VALUE, PROP_NAME] packed property info

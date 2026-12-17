@@ -439,7 +439,7 @@ class TDbParameterModule extends TDbModule implements IPermissions
 	 */
 	public function set($key, $value, $autoLoad = true, $setParameter = true)
 	{
-		if (empty($key)) {
+		if ($key === null || (string) $key === '') {
 			throw new TInvalidOperationException('dbparametermodule_set_no_blank_key');
 		}
 

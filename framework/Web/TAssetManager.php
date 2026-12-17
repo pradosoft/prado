@@ -1301,6 +1301,7 @@ class TAssetManager extends \Prado\TModule
 			'forceCopy' => $options['forceCopy'] ?? $this->getForceCopy(),
 			'linkAssets' => $this->getLinkAssets(),
 			'fileMode' => $this->getFileMode(),
+			'atomic' => $options['atomic'] ?? $this->getAtomic(),
 		];
 
 		if (!is_dir($dst)) {
@@ -1364,6 +1365,7 @@ class TAssetManager extends \Prado\TModule
 	 * | forceCopy     | bool       | copy even when the destination already exists           |
 	 * | linkAssets    | bool       | publish a symbolic link instead of a copy               |
 	 * | fileMode      | ?int       | permissions applied to the copied file                  |
+	 * | atomic        | bool       | copy through {@see writeAtomic} (temp file then rename) |
 	 *
 	 * @param string $srcPath the source file path.
 	 * @param string $dstPath the destination file path.
@@ -1405,7 +1407,13 @@ class TAssetManager extends \Prado\TModule
 				}
 			} else {
 				Prado::trace("Publishing file $srcPath to $dstPath", TAssetManager::class);
-				@copy($srcPath, $dstPath);
+				if ($options['atomic'] ?? $this->getAtomic()) {
+					$this->writeAtomic($dstPath, function ($tmp) use ($srcPath) {
+						@copy($srcPath, $tmp);
+					});
+				} else {
+					@copy($srcPath, $dstPath);
+				}
 				$fileMode = $options['fileMode'] ?? $this->getFileMode();
 				if ($fileMode !== null) {
 					@chmod($dstPath, $fileMode);

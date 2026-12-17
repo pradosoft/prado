@@ -218,12 +218,18 @@ class TDbTableColumn extends \Prado\TComponent implements IDbColumn
 		return $this->getInfo('NumericScale');
 	}
 
+	/**
+	 * Returns the exclusive upper bound of the absolute value of the column's integer part,
+	 * `10 ** (precision - scale)`.
+	 * @return null|float|int the bound, or null when the column has no numeric precision.
+	 */
 	public function getMaxiumNumericConstraint()
 	{
 		if (($precision = $this->getNumericPrecision()) !== null) {
 			$scale = $this->getNumericScale();
 			return $scale === null ? pow(10, (int) $precision) : pow(10, (int) $precision - (int) $scale);
 		}
+		return null;
 	}
 
 	/**

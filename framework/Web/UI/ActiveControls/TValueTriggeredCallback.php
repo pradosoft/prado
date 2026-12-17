@@ -114,7 +114,7 @@ class TValueTriggeredCallback extends TTriggeredCallback
 	}
 
 	/**
-	 * @return string corresponding javascript class name for TEventTriggeredCallback.
+	 * @return string corresponding javascript class name for TValueTriggeredCallback.
 	 */
 	protected function getClientClassName()
 	{

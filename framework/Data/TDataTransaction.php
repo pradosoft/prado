@@ -133,7 +133,7 @@ class TDataTransaction extends \Prado\TComponent implements IDataTransaction
 	/**
 	 * Raises the OnCommit event after the connection commits the transaction.
 	 * The sender is this inactive transaction, and the parameter is null.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function onCommit()
 	{
@@ -144,7 +144,7 @@ class TDataTransaction extends \Prado\TComponent implements IDataTransaction
 	 * Raises the OnRollback event after the connection rolls back the transaction,
 	 * by {@see rollback()} or by the closing of the connection.
 	 * The sender is this inactive transaction, and the parameter is null.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function onRollback()
 	{

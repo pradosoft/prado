@@ -1,7 +1,7 @@
 <?php
 
 /**
- * TBaseValidator class file
+ * TValidationDataType class file
  *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @link https://github.com/pradosoft/prado

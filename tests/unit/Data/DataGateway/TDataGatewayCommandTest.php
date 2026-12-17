@@ -176,6 +176,19 @@ class TDataGatewayCommandTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame(['a', 'b', 'c', 'd'], $this->names());
 	}
 
+	public function testDeleteRaisesOnExecuteCommand()
+	{
+		$command = $this->command();
+		$seen = null;
+		$command->attachEventHandler('OnExecuteCommand', function ($sender, $param) use (&$seen) {
+			$seen = $param->getResult();
+			$param->setResult(42);
+		});
+		$this->assertSame(42, $command->delete(new TSqlCriteria('name = :name', [':name' => 'a'])));
+		$this->assertSame(1, $seen);
+		$this->assertSame(['b', 'c'], $this->names());
+	}
+
 	public function testCreateCriteriaFromStringRequiresAnArgumentPerField()
 	{
 		$this->assertDbErrorCode('dbtablegateway_mismatch_args_exception', fn () => $this->command()->createCriteriaFromString('findByNameAndKind', 'NameAndKind', ['a']));

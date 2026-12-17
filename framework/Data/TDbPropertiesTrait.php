@@ -297,7 +297,7 @@ trait TDbPropertiesTrait
 	 * @param string $property the property that holds the identifier, for the error message.
 	 * @throws TInvalidDataValueException when the identifier is not valid.
 	 * @return string the identifier.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function ensureSqlIdentifier(string $value, string $property): string
 	{

@@ -31,7 +31,7 @@ use Prado\Data\DataGateway\IDataCriteria;
  * | {@see createIndexedFindCommand()} | a select command for a criteria AND index tuples |
  *
  * @author Brad Anderson <belisoful@icloud.com>
- * @since 4.4.0
+ * @since 4.3.3
  */
 interface IDataCriteriaBuilder
 {

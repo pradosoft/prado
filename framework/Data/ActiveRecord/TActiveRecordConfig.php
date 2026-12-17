@@ -94,7 +94,7 @@ class TActiveRecordConfig extends TDataSourceConfig
 	public const DEFAULT_GATEWAY_CLASS = \Prado\Data\ActiveRecord\TActiveRecordGateway::class;
 
 	/**
-	 * Defaults to {@see \Prado\Data\ActiveRecord\TActiveRecordConfig::DEFAULT_GATEWAY_CLASS DEFAULT_MANAGER_CLASS}
+	 * Defaults to {@see \Prado\Data\ActiveRecord\TActiveRecordConfig::DEFAULT_MANAGER_CLASS DEFAULT_MANAGER_CLASS}
 	 * @var string
 	 */
 	private $_managerClass = self::DEFAULT_MANAGER_CLASS;
@@ -157,7 +157,7 @@ class TActiveRecordConfig extends TDataSourceConfig
 	}
 
 	/**
-	 * @return string the implementation class of ActiveRecordManager. Defaults to {@see \Prado\Data\ActiveRecord\TActiveRecordConfig::DEFAULT_GATEWAY_CLASS DEFAULT_MANAGER_CLASS}
+	 * @return string the implementation class of ActiveRecordManager. Defaults to {@see \Prado\Data\ActiveRecord\TActiveRecordConfig::DEFAULT_MANAGER_CLASS DEFAULT_MANAGER_CLASS}
 	 */
 	public function getManagerClass()
 	{

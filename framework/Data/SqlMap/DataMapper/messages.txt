@@ -24,6 +24,7 @@ sqlmap_invalid_property					= Invalid property ''{0}'' for class ''{1}'' for tag
 
 # TInlineParameterMapParser.php
 sqlmap_undefined_property_inline_map	= Invalid attribute ''{0}'' in ''{3}'' for inline parameter in statement ''{2}'' in file {1}.
+sqlmap_inline_property_value_required	= Attribute ''{0}'' in ''{3}'' for inline parameter in statement ''{2}'' in file {1} has no value.
 
 # TSqlMapCacheModel.php
 sqlmap_unable_to_find_implemenation		= Unable to find cache implementation class ''{0}''.
@@ -64,3 +65,8 @@ sqlmap_invalid_delegate					= Invalid callback row delegate ''{1}'' in mapped st
 sqlmap_invalid_prado_cache				= Unable to find Prado cache module for SQLMap cache ''{0}''.
 
 sqlmap_non_groupby_array_list_type		= Expecting GroupBy property in result map ''{0}'' since {1}::{2} is an array or TList type.
+
+sqlmap_can_not_extend_select_key		= A SQLMap <selectKey> cannot extend another statement.
+sqlmap_use_set_to_store_cache			= The SQLMap cache stores a value with set(); add() is not supported.
+sqlmap_must_enable_custom_paging		= TSqlMapPagedList.CustomPaging cannot be set; it is enabled by the paged list.
+sqlmap_property_must_be_list			= A SQLMap group-by property must hold a TList or an array.

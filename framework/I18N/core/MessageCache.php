@@ -28,7 +28,7 @@ class MessageCache
 	protected $cache;
 
 	/**
-	 * Caceh life time, default is 1 year.
+	 * Cache life time in seconds, default is 3153600 (36.5 days).
 	 */
 	protected $lifetime = 3153600;
 

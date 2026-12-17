@@ -46,25 +46,25 @@ use Prado\Exceptions\TInvalidDataTypeException;
  */
 class TComponentReflection extends \Prado\TComponent
 {
-	/** @var array<string,\ReflectionClass> Shared cache of ReflectionClass instances, keyed by lowercase FQN.  @since 4.4.0 */
+	/** @var array<string,\ReflectionClass> Shared cache of ReflectionClass instances, keyed by lowercase FQN.  @since 4.3.3 */
 	private static array $_reflection_cache = [];
 
 	/** @var array<string,?\ReflectionMethod> Cached ReflectionMethod instances. Class-level entries use
 	 *   "{class}::{method}" lowercased (shared across all instances). Behavior-contributed methods use
 	 *   "{spl_object_id of behavior}::{method}" (shared across any component the behavior is attached to).
-	 *   @since 4.4.0 */
+	 *   @since 4.3.3 */
 	private static array $_reflection_method_cache = [];
 
 	/** @var array<string,?\ReflectionProperty> Cached ReflectionProperty instances, keyed by
 	 *   "{class}::{property}" lowercased (shared across all instances).
-	 *   @since 4.4.0 */
+	 *   @since 4.3.3 */
 	private static array $_reflection_property_cache = [];
 
 	/** @var array<string,array> Cached attribute instances, lowercased keys. A class entry is
 	 *   "class::{class}::{0|1 inherit}::{attribute}"; a member entry is "method::{declaring class}::{method}::{attribute}"
 	 *   or "property::{declaring class}::{property}::{attribute}", shared by every subclass that inherits the
 	 *   member; a member map is "methods::{class}::{attribute}" or "properties::{class}::{attribute}".
-	 *   @since 4.4.0 */
+	 *   @since 4.3.3 */
 	private static array $_reflection_attribute_cache = [];
 
 	private $_className;
@@ -90,7 +90,7 @@ class TComponentReflection extends \Prado\TComponent
 	 *
 	 * @param object|string $class Fully-qualified class name or object instance to reflect.
 	 * @return ?\ReflectionClass The cached instance, or `null` on failure.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public static function getReflectionClassByType(string|object $class): ?\ReflectionClass
 	{
@@ -122,7 +122,7 @@ class TComponentReflection extends \Prado\TComponent
 	 * @param string        $method Method name.
 	 * @return ?\ReflectionMethod Cached instance, or `null` when the method is
 	 *   not found on the class or its behaviors.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public static function getReflectionMethodByType(string|object $class, string $method): ?\ReflectionMethod
 	{
@@ -189,7 +189,7 @@ class TComponentReflection extends \Prado\TComponent
 	 * @param string        $property Property name (without `$` prefix).
 	 * @return ?\ReflectionProperty Cached instance, or `null` when the property
 	 *   is not declared at any level.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public static function getReflectionPropertyByType(string|object $class, string $property): ?\ReflectionProperty
 	{
@@ -247,7 +247,7 @@ class TComponentReflection extends \Prado\TComponent
 	 * @param string $attribute The attribute class to match.
 	 * @param bool $inherit Whether the parent classes' attributes are included.
 	 * @return array<int,object> The attribute instances, the class's own first.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public static function getClassAttributesByType(string|object $class, string $attribute, bool $inherit = true): array
 	{
@@ -281,7 +281,7 @@ class TComponentReflection extends \Prado\TComponent
 	 * @param string $method Method name.
 	 * @param string $attribute The attribute class to match, as `instanceof`.
 	 * @return array<int,object> The attribute instances.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public static function getMethodAttributesByType(string|object $class, string $method, string $attribute): array
 	{
@@ -304,7 +304,7 @@ class TComponentReflection extends \Prado\TComponent
 	 * @param string $property Property name (without `$` prefix).
 	 * @param string $attribute The attribute class to match, as `instanceof`.
 	 * @return array<int,object> The attribute instances.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public static function getPropertyAttributesByType(string|object $class, string $property, string $attribute): array
 	{
@@ -327,7 +327,7 @@ class TComponentReflection extends \Prado\TComponent
 	 * @param object|string $class Class name or instance.
 	 * @param string $attribute The attribute class to match, as `instanceof`.
 	 * @return array<string,array<int,object>> Attribute instances keyed by method name.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public static function getMethodsWithAttributeByType(string|object $class, string $attribute): array
 	{
@@ -362,7 +362,7 @@ class TComponentReflection extends \Prado\TComponent
 	 * @param object|string $class Class name or instance.
 	 * @param string $attribute The attribute class to match, as `instanceof`.
 	 * @return array<string,array<int,object>> Attribute instances keyed by property name.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public static function getPropertiesWithAttributeByType(string|object $class, string $attribute): array
 	{
@@ -589,7 +589,7 @@ class TComponentReflection extends \Prado\TComponent
 	 * [name]=>the attribute class name,
 	 * [arguments]=>the attribute arguments,
 	 * [class]=>the class that declares the attribute.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function getAttributes()
 	{

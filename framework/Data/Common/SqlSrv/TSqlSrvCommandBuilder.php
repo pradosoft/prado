@@ -22,7 +22,7 @@ use Prado\Data\TDbCommand;
  *
  * @author Wei Zhuo <weizho[at]gmail[dot]com>
  * @author Brad Anderson <belisoful@icloud.com> insertOrIgnore, upsert
- * @since 4.4.0
+ * @since 4.3.3
  */
 class TSqlSrvCommandBuilder extends TDbCommandBuilder
 {

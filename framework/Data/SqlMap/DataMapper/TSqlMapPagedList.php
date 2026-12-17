@@ -191,7 +191,7 @@ class TSqlMapPagedList extends TPagedList
 	 */
 	public function getIsLastPage()
 	{
-		return ($this->_nextPageList === null) || $this->_nextPageList->getCount() < 1;
+		return ($this->_nextPageList === null) || count($this->_nextPageList) < 1;
 	}
 
 	/**

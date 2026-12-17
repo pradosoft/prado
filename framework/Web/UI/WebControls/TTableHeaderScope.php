@@ -1,7 +1,7 @@
 <?php
 
 /**
- * TTableHeaderCell class file
+ * TTableHeaderScope class file
  *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @link https://github.com/pradosoft/prado

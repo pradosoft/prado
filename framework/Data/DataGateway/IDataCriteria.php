@@ -23,7 +23,7 @@ namespace Prado\Data\DataGateway;
  *
  * Required for portability — see {@see \Prado\Data\IDataConnection} for the full driver-portability roadmap.
  * @author Brad Anderson <belisoful@icloud.com>
- * @since 4.4.0
+ * @since 4.3.3
  */
 interface IDataCriteria
 {
@@ -38,12 +38,12 @@ interface IDataCriteria
 	public function getOrdersBy();
 
 	/**
-	 * @return int maximum rows to return; -1 (the default) means no limit.
+	 * @return ?int maximum rows to return; null (the default) or a negative value means no limit.
 	 */
 	public function getLimit();
 
 	/**
-	 * @return int rows to skip; -1 (the default) means no offset.
+	 * @return ?int rows to skip; null (the default) or a negative value means no offset.
 	 */
 	public function getOffset();
 

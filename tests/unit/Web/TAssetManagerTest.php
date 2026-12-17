@@ -3287,6 +3287,42 @@ class TAssetManagerTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * copyDirectory passes the per-call `atomic` option to copyDirectoryFile, which then
+	 * writes each file through writeAtomic; without it the Atomic property decides.
+	 */
+	public function testCopyDirectoryHonorsAtomicOption()
+	{
+		$manager = new class () extends TAssetManager {
+			/** @var string[] destination paths written through writeAtomic. */
+			public $atomicWrites = [];
+			protected function writeAtomic(string $dst, callable $writer): string
+			{
+				$this->atomicWrites[] = $dst;
+				return parent::writeAtomic($dst, $writer);
+			}
+		};
+		$manager->setBaseUrl('/');
+		$manager->init(null);
+		$src = __DIR__ . '/data/testassets';
+
+		$manager->setAtomic(true);
+		$manager->copyDirectory($src, self::$assetDir . DIRECTORY_SEPARATOR . 'atomic-off', ['atomic' => false, 'forceCopy' => true]);
+		self::assertSame([], $manager->atomicWrites);
+		self::assertTrue(is_file(self::$assetDir . '/atomic-off/js/app.js'));
+
+		$manager->setAtomic(false);
+		$manager->copyDirectory($src, self::$assetDir . DIRECTORY_SEPARATOR . 'atomic-on', ['atomic' => true, 'forceCopy' => true]);
+		self::assertNotEmpty($manager->atomicWrites);
+		self::assertContains(self::$assetDir . DIRECTORY_SEPARATOR . 'atomic-on' . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'app.js', $manager->atomicWrites);
+		self::assertFileEquals($src . '/js/app.js', self::$assetDir . '/atomic-on/js/app.js');
+
+		$manager->atomicWrites = [];
+		$manager->setAtomic(true);
+		$manager->copyDirectory($src, self::$assetDir . DIRECTORY_SEPARATOR . 'atomic-default', ['forceCopy' => true]);
+		self::assertNotEmpty($manager->atomicWrites);
+	}
+
+	/**
 	 * virtualAssetPath supplies the path a virtual asset publishes under, so overriding it
 	 * relocates the asset without touching the target resolution.
 	 */

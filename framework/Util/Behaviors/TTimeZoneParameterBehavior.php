@@ -102,7 +102,7 @@ class TTimeZoneParameterBehavior extends TBehavior
 	public function setEnabled($enabled)
 	{
 		$enabled = TPropertyValue::ensureBoolean($enabled);
-		if ($enabled && !$this->_paramBehavior && $this->getOwner()) {
+		if ($enabled && !$this->_paramBehavior && $this->getOwner() && $this->_timeZoneParameter) {
 			$this->_paramBehavior = new TMapRouteBehavior($this->_timeZoneParameter, [$this, 'setTimeZone']);
 			Prado::getApplication()->getParameters()->attachBehavior(self::APP_PARAM_ROUTE_BEHAVIOR_NAME, $this->_paramBehavior);
 		} elseif (!$enabled && $this->_paramBehavior) {

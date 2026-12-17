@@ -90,8 +90,8 @@ class TIbmCommandBuilder extends TDbCommandBuilder
 	 *
 	 * Uses `FETCH FIRST n ROWS ONLY` for limit-only queries, and
 	 * `OFFSET m ROWS FETCH FIRST n ROWS ONLY` for limit+offset (requires DB2 11.1+ LUW).
-	 * For older DB2 versions that do not support the OFFSET clause, a
-	 * ROW_NUMBER() subquery is used as a fallback.
+	 * An offset without a limit uses a ROW_NUMBER() subquery.  An offset of 0 without
+	 * a limit leaves the SQL unchanged.
 	 *
 	 * @param string $sql SQL query string.
 	 * @param int $limit maximum number of rows, -1 to ignore.
@@ -103,7 +103,7 @@ class TIbmCommandBuilder extends TDbCommandBuilder
 		$limit = $limit !== null ? (int) $limit : -1;
 		$offset = $offset !== null ? (int) $offset : -1;
 
-		if ($limit < 0 && $offset < 0) {
+		if ($limit < 0 && $offset <= 0) {
 			return $sql;
 		}
 		if ($offset > 0 && $limit >= 0) {

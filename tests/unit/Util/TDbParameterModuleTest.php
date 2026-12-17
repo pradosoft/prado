@@ -218,6 +218,23 @@ class TDbParameterModuleTest extends \PHPUnit\Framework\TestCase
 		self::assertFalse($this->obj->exists($key));
 	}
 	
+	public function testSetKeyZero()
+	{
+		$this->obj->set('0', 'zero', true, false);
+		self::assertEquals('zero', $this->obj->get('0', false));
+		$this->obj->remove('0');
+		self::assertFalse($this->obj->exists('0'));
+
+		foreach (['', null] as $blank) {
+			try {
+				$this->obj->set($blank, 'value', true, false);
+				self::fail('A blank key was set.');
+			} catch (TInvalidOperationException $e) {
+				self::assertEquals('dbparametermodule_set_no_blank_key', $e->getErrorCode());
+			}
+		}
+	}
+
 	public function testExists()
 	{
 		$key = 'testparam';
