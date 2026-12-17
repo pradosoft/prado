@@ -264,7 +264,7 @@ abstract class TResource extends TComponent implements IResource
 
 	/**
 	 * Returns the stream metadata, the whole array or a single key.
-	 * @param ?string $key A single metadata key (see {@see TStreamMetadataKey}), or null for the whole array.
+	 * @param ?string $key A single {@see stream_get_meta_data()} key, such as `uri` or `mode`, or null for the whole array.
 	 * @return mixed The {@see stream_get_meta_data()} array, one value, or null.
 	 */
 	public function getMetadata(?string $key = null): mixed

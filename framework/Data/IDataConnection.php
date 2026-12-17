@@ -107,17 +107,11 @@ interface IDataConnection
 	/**
 	 * Begins a new transaction.
 	 *
-	 * Each call allocates a **new** {@see IDataTransaction} object.  Any
-	 * previously returned transaction object is superseded: calling
-	 * {@see IDataTransaction::beginTransaction()} on it will throw because it is
-	 * no longer the connection's current transaction.
+	 * Each call allocates a **new** {@see IDataTransaction} object, which supersedes
+	 * any previously returned transaction object.
 	 *
 	 * Throws an exception if a transaction is already active. Commit or roll back
 	 * the current transaction before starting a new one.
-	 *
-	 * To reuse the same transaction object for sequential work units without
-	 * allocating a new one, call {@see IDataTransaction::beginTransaction()}
-	 * directly on the returned object after commit or rollback.
 	 *
 	 * @return IDataTransaction the transaction object for the new work unit.
 	 */
@@ -140,12 +134,8 @@ interface IDataConnection
 	 * while a transaction is open.  This method returns the object stored when
 	 * {@see beginTransaction()} was last called, regardless of its state.
 	 *
-	 * The primary use case is the supersession guard inside
-	 * {@see IDataTransaction::beginTransaction()}: before reactivating a
-	 * completed transaction object the implementation checks that it is still
-	 * the last one on the connection.  If {@see beginTransaction()} has been
-	 * called again since, a newer object is stored here and the old one is
-	 * considered superseded.
+	 * A transaction object other than the one returned here has been superseded
+	 * by a later call to {@see beginTransaction()}.
 	 *
 	 * @return null|IDataTransaction the last transaction object, or null if
 	 *   {@see beginTransaction()} has never been called on this connection.

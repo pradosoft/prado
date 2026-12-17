@@ -32,8 +32,8 @@ use Psr\Http\Message\StreamInterface;
  * capabilities.  Closing the resource frees this view only; the underlying stream
  * stays open (its owner closes it).
  *
- * This is distinct from the future general-purpose custom-protocol base
- * `Util/TStreamWrapper`, which registers user-defined URL schemes.
+ * The wrapper serves only its own `prado-stream://` scheme; it is not a base for
+ * user-defined URL schemes.
  *
  * ```php
  * use Prado\IO\TStream;

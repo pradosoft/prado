@@ -297,6 +297,7 @@ class TTheme extends \Prado\TApplicationComponent implements ITheme
 						}
 						break;
 					case TTemplate::CONFIG_EXPRESSION:
+					case TTemplate::CONFIG_INIT_EXPRESSION:		// a skin applies just before the control's Init
 						$control->setSubProperty($propName, $this->evaluateExpression($value[TTemplate::PROP_VALUE]));
 						break;
 					case TTemplate::CONFIG_ASSET:

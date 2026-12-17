@@ -21,7 +21,7 @@ use Prado\Exceptions\TDbException;
  * TSqlSrvMetaData loads SQL Server database table and column information.
  *
  * @author Wei Zhuo <weizho[at]gmail[dot]com>
- * @since 4.4.0
+ * @since 4.3.3
  */
 class TSqlSrvMetaData extends TDbMetaData
 {
@@ -296,8 +296,8 @@ class TSqlSrvMetaData extends TDbMetaData
 
 	/**
 	 * Returns all table names in the database.
-	 * @param string $schema the schema of the tables. Defaults to empty string, meaning the current or default schema.
-	 * If not empty, the returned table names will be prefixed with the schema name.
+	 * @param string $schema the schema of the tables. Defaults to 'dbo'.
+	 * Table names of a schema other than 'dbo' are prefixed with the schema name.
 	 * @return array all table names in the database.
 	 */
 	public function findTableNames($schema = 'dbo')

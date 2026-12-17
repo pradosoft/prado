@@ -18,9 +18,8 @@ use Psr\Http\Message\StreamInterface;
  * TCurlHttpHandler class.
  *
  * TCurlHttpHandler sends a request with a cURL easy handle.  `curl_exec()` blocks until
- * the transfer ends, so a fiber that sends through it blocks every other fiber;
- * {@see TCurlMultiHttpHandler} is its asynchronous counterpart.  {@see THttpClient}
- * chooses this handler for a request sent from the main fiber when cURL is loaded.
+ * the transfer ends, so a fiber that sends through it blocks every other fiber.
+ * {@see THttpClient} chooses this handler when cURL is loaded.
  *
  * The handler restricts cURL to the http and https protocols and follows no redirect.
  * The path is sent as given: cURL removes no `.` or `..` segment (`CURLOPT_PATH_AS_IS`).
@@ -29,7 +28,7 @@ use Psr\Http\Message\StreamInterface;
  * chunked` when the size is unknown.  The `Expect: 100-continue` handshake is off.  With
  * {@see THttpClientOption::DECODE_CONTENT} true and zlib loaded, the handler asks for
  * `gzip, deflate` unless the request has its own `Accept-Encoding`, and decodes a `gzip`
- * or `deflate` body itself, as {@see TSocketHttpHandler} does: the decoded response
+ * or `deflate` body itself: the decoded response
  * moves `Content-Encoding` and `Content-Length` to `X-Encoded-Content-Encoding` and
  * `X-Encoded-Content-Length`.  A body in another coding is returned as it arrived.
  *

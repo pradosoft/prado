@@ -96,8 +96,8 @@ class TEscCharsetConverter
 	}
 
 	/**
-	 * Convert an Escape Character Code Encoding to the iconv character
-	 * encoding.
+	 * Convert an iconv character encoding to its Escape Character Code
+	 * Encoding.
 	 * @param string $charset The iconv charset encoding to be encoded
 	 * @return ?string The ESC character code representing the encoding
 	 *   or null if not found.

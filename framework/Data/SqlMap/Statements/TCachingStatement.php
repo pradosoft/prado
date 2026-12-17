@@ -70,7 +70,7 @@ class TCachingStatement extends \Prado\TComponent implements IMappedStatement
 
 	public function executeInsert($connection, $parameter)
 	{
-		return $this->executeInsert($connection, $parameter);
+		return $this->_mappedStatement->executeInsert($connection, $parameter);
 	}
 
 	public function executeQueryForList($connection, $parameter, $result = null, $skip = -1, $max = -1, $delegate = null)

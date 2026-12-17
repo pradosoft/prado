@@ -41,8 +41,7 @@ interface IDataTransaction
 	 * Commits the transaction.
 	 *
 	 * The transaction becomes inactive after commit completes. To start another
-	 * work unit, call {@see beginTransaction()} on this object (reuse pattern)
-	 * or call {@see IDataConnection::beginTransaction()} for a fresh object.
+	 * work unit, call {@see IDataConnection::beginTransaction()} for a new object.
 	 */
 	public function commit();
 
@@ -50,8 +49,7 @@ interface IDataTransaction
 	 * Rolls back (aborts) the transaction.
 	 *
 	 * The transaction becomes inactive after rollback completes. To start another
-	 * work unit, call {@see beginTransaction()} on this object (reuse pattern)
-	 * or call {@see IDataConnection::beginTransaction()} for a fresh object.
+	 * work unit, call {@see IDataConnection::beginTransaction()} for a new object.
 	 */
 	public function rollback();
 }

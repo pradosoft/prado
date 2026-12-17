@@ -16,9 +16,9 @@ namespace Prado\Data\Common;
  * Optional capability of a table-info object from a data store without a fixed
  * column structure, such as a MongoDB collection.  When {@see isSchemaless()}
  * returns true, the column metadata of the table info is not authoritative, and
- * the record's own properties define the persisted fields.  The prado-activerecord
- * package's `TActiveRecordGateway` checks this capability when it builds insert and
- * update values.
+ * the record's own properties define the persisted fields.
+ * {@see \Prado\Data\ActiveRecord\TActiveRecordGateway} checks this capability when it
+ * builds insert and update values.
  *
  * | Table info | Implements | Field set |
  * |---|---|---|
@@ -30,7 +30,7 @@ namespace Prado\Data\Common;
  * namespace.
  *
  * @author Brad Anderson <belisoful@icloud.com>
- * @since 4.4.0
+ * @since 4.3.3
  */
 interface IDataSchemalessTableInfo
 {

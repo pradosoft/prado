@@ -19,6 +19,7 @@ namespace Prado\Web\UI\WebControls;
  * - Button: a button tag is rendered
  *
  * @author LANDWEHR Computer und Software GmbH <programmierung@landwehr-software.de>
+ * @since 3.3.0
  */
 class TButtonTag extends \Prado\TEnumerable
 {

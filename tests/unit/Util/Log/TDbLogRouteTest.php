@@ -5,6 +5,7 @@ namespace Prado\Test\Unit\Util\Log;
 use Prado\Util\TDbLogRoute;
 use Prado\Util\TLogger;
 use Prado\Util\TSysLogRoute;
+use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TInvalidDataValueException;
 
 class TTestDbLogRoute extends TDbLogRoute {
@@ -40,6 +41,15 @@ class TDbLogRouteTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals(30, $route->getRetainPeriod());
 		
 		$route->setRetainPeriod('PT45S');
+		$this->assertEquals(45, $route->getRetainPeriod());
+
+		$this->assertNull(TDbLogRoute::timespanToSeconds('PT45X'));
+		try {
+			$route->setRetainPeriod('PT45X');
+			$this->fail('An invalid time span did not throw.');
+		} catch (TConfigurationException $e) {
+			$this->assertEquals('dblogroute_bad_retain_period', $e->getErrorCode());
+		}
 		$this->assertEquals(45, $route->getRetainPeriod());
 	}
 	
@@ -128,6 +138,23 @@ class TDbLogRouteTest extends \PHPUnit\Framework\TestCase
 		$route->collectLogs($logger, true); // all and the "new" (but delayed) are deleted
 		$this->assertEquals(0, $route->getDBLogCount());
 		
+	}
+
+	public function testCollectStoresANonStringMessageAsADump()
+	{
+		$logger = new TLogger();
+		$route = new TTestDbLogRoute();
+		$route->init(null);
+		$route->deleteDBLog();
+
+		$logger->log(['key' => 'value'], TLogger::INFO, self::class);
+		$route->collectLogs($logger);
+		$route->collectLogs(true);
+
+		$rows = $route->getDBLogs()->readAll();
+		$this->assertCount(1, $rows);
+		$this->assertStringContainsString("'key' => 'value'", $rows[0]['message']);
+		$route->deleteDBLog();
 	}
 
 	public function testLogTableNameRejectsSql()

@@ -68,6 +68,9 @@ class TShellCronAction extends TShellAction
 				return null;
 			}
 		}
+		if (!$this->_cron) {
+			return null;
+		}
 		if (!$this->_cron->asa(TShellCronLogBehavior::class)) {
 			$this->_cron->attachBehavior(TCronModule::SHELL_LOG_BEHAVIOR, new TShellCronLogBehavior($this->getWriter()));
 		}
@@ -105,6 +108,9 @@ class TShellCronAction extends TShellAction
 	public function actionTasks($args)
 	{
 		$module = $this->getCronModule();
+		if (!$module) {
+			return true;
+		}
 
 		$time = $module->getLastCronTime();
 		$this->_outWriter->writeLine("\n Last cron run was " . ($time == 0 ? 'never' : date('Y-m-d H:i:s', (int) $time)) . "");
@@ -171,6 +177,9 @@ class TShellCronAction extends TShellAction
 	public function actionIndex($args)
 	{
 		$module = $this->getCronModule();
+		if (!$module) {
+			return true;
+		}
 
 		$infos = $module->getTaskInfos(true);
 		$this->_outWriter->writeLine();

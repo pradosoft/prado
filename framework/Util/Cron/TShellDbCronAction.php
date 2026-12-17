@@ -58,6 +58,9 @@ class TShellDbCronAction extends TShellCronAction
 	public function actionAdd($args)
 	{
 		$module = $this->getCronModule();
+		if (!$module) {
+			return true;
+		}
 		$taskName = $args[1] ?? null;
 		$id = $args[2] ?? null;
 		$schedule = $args[3] ?? null;
@@ -133,6 +136,9 @@ class TShellDbCronAction extends TShellCronAction
 	public function actionUpdate($args)
 	{
 		$module = $this->getCronModule();
+		if (!$module) {
+			return true;
+		}
 		if (!($taskName = ($args[1] ?? null))) {
 			$this->_outWriter->writeError("Cannot update a task without a name");
 			return true;
@@ -184,6 +190,9 @@ class TShellDbCronAction extends TShellCronAction
 	public function actionRemove($args)
 	{
 		$module = $this->getCronModule();
+		if (!$module) {
+			return true;
+		}
 		if (!($taskName = $args[1] ?? null)) {
 			$this->_outWriter->writeError("Cannot remove a task without a name");
 			return true;

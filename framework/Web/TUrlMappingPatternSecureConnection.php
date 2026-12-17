@@ -47,7 +47,7 @@ class TUrlMappingPatternSecureConnection extends \Prado\TEnumerable
 
 	/**
 	 * Force use unsecured connection, if in secured mode
-	 * prefixing with https://example.com/path/to/app
+	 * prefixing with http://example.com/path/to/app
 	 */
 	public const DisableIfSecure = 'DisableIfSecure';
 }

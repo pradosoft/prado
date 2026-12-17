@@ -180,11 +180,6 @@ parameters:
 			count: 2
 			path: framework/TComponent.php
 
-		-
-			message: '#^Instanceof between string and Prado\\TEnumerable will always evaluate to false\.$#'
-			identifier: instanceof.alwaysFalse
-			count: 1
-			path: framework/TPropertyValue.php
 
 		-
 			message: '#^Method Prado\\Util\\Behaviors\\TBehaviorParameterLoader\:\:__set\(\) with return type void returns mixed but should not return anything\.$#'
@@ -222,23 +217,8 @@ parameters:
 			count: 1
 			path: framework/Util/TDbLogRoute.php
 
-		-
-			message: '#^Result of && is always false\.$#'
-			identifier: booleanAnd.alwaysFalse
-			count: 1
-			path: framework/Util/TDbLogRoute.php
 
-		-
-			message: '#^Strict comparison using \=\=\= between DateInterval and false will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: framework/Util/TDbLogRoute.php
 
-		-
-			message: '#^Strict comparison using \=\=\= between int\|null and false will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: framework/Util/TDbLogRoute.php
 
 		-
 			message: '#^Call to an undefined method Prado\\IService\:\:attachEventHandler\(\)\.$#'

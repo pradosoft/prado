@@ -51,7 +51,6 @@ use Prado\Prado;
  * print_r($records->readAll());
  *
  * // Update the row
- * $table->updateByPk($record1, $id);
  * $table->update(array('name'=>'Updated Name'), 'id = ?', $id);
  *
  * // Delete a record by primary key
@@ -160,7 +159,7 @@ class TTableGateway extends \Prado\TComponent
 	 * a missing or inaccessible table is caught as `TDbException` and returns `false`.
 	 *
 	 * @return bool true if the table (or view) exists and is accessible, false otherwise.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function getTableExists(): bool
 	{
@@ -224,7 +223,7 @@ class TTableGateway extends \Prado\TComponent
 	 * Execute arbituary sql command with binding parameters.
 	 * @param string $sql SQL query string.
 	 * @param array $parameters binding parameters, positional or named.
-	 * @return \Prado\Data\TDbDataReader query results.
+	 * @return array|false the first row of the results, or false when there is none.
 	 */
 	public function findBySql($sql, $parameters = [])
 	{
@@ -310,14 +309,14 @@ class TTableGateway extends \Prado\TComponent
 	 *
 	 * For scalar primary keys:
 	 * ```php
-	 * $table->findAllByPk($key1, $key2, ...);
-	 * $table->findAllByPk(array($key1, $key2, ...));
+	 * $table->findAllByPks($key1, $key2, ...);
+	 * $table->findAllByPks(array($key1, $key2, ...));
 	 * ```
 	 *
 	 * For composite keys:
 	 * ```php
-	 * $table->findAllByPk(array($key1, $key2), array($key3, $key4), ...);
-	 * $table->findAllByPk(array(array($key1, $key2), array($key3, $key4), ...));
+	 * $table->findAllByPks(array($key1, $key2), array($key3, $key4), ...);
+	 * $table->findAllByPks(array(array($key1, $key2), array($key3, $key4), ...));
 	 * ```
 	 * @param mixed $keys primary keys
 	 * @return TDbDataReader data reader.
@@ -443,7 +442,7 @@ class TTableGateway extends \Prado\TComponent
 	 * Inserts a new record, silently ignoring if a duplicate key conflict occurs.
 	 * @param array $data new record data.
 	 * @return mixed last insert id, true on ignore, or false on failure.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function insertOrIgnore(array $data): mixed
 	{
@@ -460,7 +459,7 @@ class TTableGateway extends \Prado\TComponent
 	 *   string-keyed column→value pairs: explicit override values; mixed: both.
 	 * @param null|array $conflictColumns conflict target columns; null = primary key.
 	 * @return mixed last insert id, true on update, or false on failure.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function upsert(array $data, ?array $updateData = null, ?array $conflictColumns = null): mixed
 	{

@@ -454,7 +454,7 @@ class TTarFileExtractor
 	 * Linux's `MAXSYMLINKS`; a longer chain is treated as a loop.
 	 *
 	 * @var int
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	private const MAX_LINK_DEPTH = 40;
 
@@ -525,8 +525,8 @@ class TTarFileExtractor
 	/**
 	 * When true, extraction uses a private staging directory so that the destination
 	 * is left untouched on failure.  When false (the default), files are written
-	 * directly to the destination; {@see $_restoreOnFailure} controls whether a
-	 * lightweight backup-and-restore safety net is applied in that case.
+	 * directly to the destination, and a pre-existing file is backed up before it is
+	 * overwritten and restored on failure.
 	 * @var bool
 	 * @since 4.3.3
 	 */
@@ -678,16 +678,13 @@ class TTarFileExtractor
 	 * Enables or disables atomic extraction.
 	 *
 	 * When false (the default) files are written directly to the destination.
-	 * If {@see getRestoreOnFailure()} is also true (the default), pre-existing
-	 * files are backed up before overwriting and restored on failure.
+	 * Pre-existing files are backed up before overwriting and restored on failure.
 	 *
 	 * When true, files are staged in a private temp directory first; the
 	 * destination is modified only during the final merge phase, which backs up
 	 * any overwritten files so they can be restored on failure.  Atomic mode
 	 * provides a stronger all-or-nothing guarantee at the cost of extra I/O and
 	 * temporary disk space.
-	 *
-	 * Note: {@see getRestoreOnFailure()} has no bearing on atomic extraction.
 	 *
 	 * @param bool $value
 	 * @return static $this For method chaining.
@@ -3702,7 +3699,7 @@ class TTarFileExtractor
 	 * @param string  $path     Path to check (absolute, or relative to the working directory).
 	 * @param ?string $realDest Physical destination from {@see _resolvePhysicalPath()}; null fails every check.
 	 * @return bool
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	private function _isPhysicallyInside(string $path, ?string $realDest): bool
 	{
@@ -3725,7 +3722,7 @@ class TTarFileExtractor
 	 * @param int    $depth Links followed so far.
 	 * @return ?string The physical path, or null for a link loop, an unreadable link,
 	 *   or a path that climbs above the root.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function _resolvePhysicalPath(string $path, int $depth = 0): ?string
 	{
@@ -3765,7 +3762,7 @@ class TTarFileExtractor
 	 *
 	 * @param string $path
 	 * @return bool
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	private function _isAbsolutePath(string $path): bool
 	{

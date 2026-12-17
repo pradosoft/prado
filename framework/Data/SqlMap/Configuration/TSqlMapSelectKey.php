@@ -33,7 +33,8 @@ class TSqlMapSelectKey extends TSqlMapStatement
 	}
 
 	/**
-	 * @param string $value select generated key type, 'post' or 'pre'.
+	 * @param string $value select generated key type, 'post' or 'pre'; any value other
+	 *   than 'post', compared without case, is 'pre'.
 	 */
 	public function setType($value)
 	{

@@ -22,9 +22,7 @@ use Psr\Http\Message\ResponseInterface;
  * behaviors.  The `$options` keys are the {@see THttpClientOption} constants.
  *
  * A handler throws {@see THttpNetworkException} when no response arrives and
- * {@see THttpRequestException} when the request cannot be sent.  A handler that waits
- * on the event loop, such as {@see TSocketHttpHandler}, yields to other fibers while it
- * waits; {@see IAsyncHttpHandler} also returns the response as a future.
+ * {@see THttpRequestException} when the request cannot be sent.
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.3.3

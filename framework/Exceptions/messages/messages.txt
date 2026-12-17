@@ -54,6 +54,7 @@ arraysubscription_no_change				= TArraySubscription.{0} cannot be changed after 
 arraysubscription_no_null_key			= TArraySubscription cannot subscribe to a null key on an ArrayAccess object.
 arraysubscription_index_invalid			= TArraySubscription is in List mode (isAssociative = false) but the key ''{0}'' is not valid (count: {1}).
 eventsubscription_no_setcollection		= TEventSubscription.Array cannot be set directly.
+eventsubscription_no_setarray			= TEventSubscription.Array cannot be set directly.
 eventsubscription_no_change				= TEventSubscription.{0} cannot be changed after being subscribed.
 
 application_includefile_invalid			= Unable to find application configuration {0}. Make sure it is in namespace format and the file ends with ".xml" or ".php".
@@ -425,6 +426,10 @@ radiobuttonlist_selectedindices_unsupported	= TRadioButtonList.SelectedIndices i
 logrouter_configfile_invalid			= TLogRouter.ConfigFile ''{0}'' does not exist.
 logrouter_routeclass_required			= Class attribute is required in <route> configuration.
 logrouter_routetype_required			= Log route must be an instance of TLogRoute or its derived class.
+logrouter_routetype_invalid				= Log route must be an instance of TLogRoute or its derived class.
+
+logroute_bad_level						= TLogRoute.Levels ''{0}'' has bits that are not log levels.
+logroute_bad_prefix_callback			= TLogRoute.PrefixCallback must be callable.
 
 dblogroute_connectionid_invalid			= TDbLogRoute unable to create the Database Connection ID ''{0}''.
 dblogroute_insert_failed				= TDbLogRoute unable to insert the log into the ''{0}''.
@@ -494,6 +499,10 @@ wizard_step_invalid						= The step to be activated cannot be found in wizard st
 wizard_command_invalid					= Invalid wizard navigation command ''{0}''.
 
 table_tablesection_outoforder			= TTable table sections must be in the order of: Header, Body and Footer.
+tableheaderrow_tablesection_readonly	= TTableHeaderRow.TableSection is read-only.
+tablefooterrow_tablesection_readonly	= TTableFooterRow.TableSection is read-only.
+
+form_defaultbutton_invalid				= TForm.DefaultButton ''{0}'' does not refer to an existing control.
 
 completewizardstep_steptype_readonly	= TCompleteWizardStep.StepType is read-only.
 

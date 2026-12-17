@@ -209,7 +209,12 @@ class TTimeScheduler extends \Prado\TComponent
 			$year = '(?:19[7-9][0-9]|20[0-9][0-9])';
 			$yearStar = '\*(?:\/[0-9]?[0-9])?';
 			$yearRegex = $year . '(?:\-' . $year . ')?(?:\/[0-9]?[0-9])?';
-			$fullValidator = '/^(?:(@(?:annually|yearly|monthly|weekly|daily|hourly))|' .
+			// Build the shortcut alternation from the keys of $_intervals (longest first so no
+			// shorter key shadows a longer one), so every documented shortcut resolves.
+			$shortcutKeys = array_map(static fn ($k) => substr($k, 1), array_keys(self::$_intervals));
+			usort($shortcutKeys, static fn ($a, $b) => strlen($b) <=> strlen($a));
+			$shortcuts = implode('|', array_map(static fn ($k) => preg_quote($k, '/'), $shortcutKeys));
+			$fullValidator = '/^(?:(@(?:' . $shortcuts . '))|' .
 				'(?#minute)((?:' . $minuteStar . '|' . $minuteRegex . ')(?:\,(?:' . $minuteStar . '|' . $minuteRegex . '))*)[\s]+' .
 				'(?#hour)((?:' . $hourStar . '|' . $hourRegex . ')(?:\,(?:' . $hourStar . '|' . $hourRegex . '))*)[\s]+' .
 				'(?#DoM)(\?|(?:(?:' . $domStar . '|' . $domRegex . ')(?:,(?:' . $domStar . '|' . $domRegex . '))*))[\s]+' .
@@ -243,11 +248,9 @@ class TTimeScheduler extends \Prado\TComponent
 				throw new TInvalidDataValueException('timescheduler_invalid_string', $schedule);
 			}
 			if ($matches[1]) {
-				foreach (self::$_intervals as $interval => $intervalSchedule) {
-					if ($interval == $matches[1]) {
-						$schedule = $intervalSchedule;
-					}
-				}
+				// The validator matches a shortcut case-insensitively, so the lookup does too;
+				// an exact compare left a mixed-case shortcut unresolved and looped forever.
+				$schedule = self::$_intervals[strtolower($matches[1])];
 			}
 		} while ($matches[1]);
 

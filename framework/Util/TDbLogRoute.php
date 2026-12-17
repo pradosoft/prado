@@ -153,7 +153,7 @@ class TDbLogRoute extends TLogRoute
 		$sql = 'INSERT INTO ' . $this->_logTable . '(level, category, prefix, logtime, message) VALUES (:level, :category, :prefix, :logtime, :message)';
 		$command = $this->getDbConnection()->createCommand($sql);
 		foreach ($logs as $log) {
-			$command->bindValue(':message', (string) $log[TLogger::LOG_MESSAGE]);
+			$command->bindValue(':message', $this->messageToString($log[TLogger::LOG_MESSAGE]));
 			$command->bindValue(':level', $log[TLogger::LOG_LEVEL]);
 			$command->bindValue(':category', $log[TLogger::LOG_CATEGORY]);
 			$command->bindValue(':prefix', $this->getLogPrefix($log));
@@ -447,27 +447,27 @@ class TDbLogRoute extends TLogRoute
 			$this->_retainPeriod = $value;
 			return $this;
 		}
-		if (!($value = TPropertyValue::ensureString($value))) {
-			$value = null;
-		}
-		$seconds = false;
-		if ($value && ($seconds = static::timespanToSeconds($value)) === false) {
+		$seconds = null;
+		if (($value = TPropertyValue::ensureString($value)) && ($seconds = static::timespanToSeconds($value)) === null) {
 			throw new TConfigurationException('dblogroute_bad_retain_period', $value);
 		}
 
-		$this->_retainPeriod = ($seconds !== false) ? $seconds : $value;
+		$this->_retainPeriod = $seconds;
 
 		return $this;
 	}
 
 	/**
 	 * @param string $timespan The time span to compute the number of seconds.
-	 * @return ?int the number of seconds of the time span.
+	 * @return ?int the number of seconds of the time span, or null when it is not a valid
+	 *   ISO 8601 duration.
 	 * @since 4.3.0
 	 */
 	public static function timespanToSeconds(string $timespan): ?int
 	{
-		if (($interval = new \DateInterval($timespan)) === false) {
+		try {
+			$interval = new \DateInterval($timespan);
+		} catch (\Exception $e) {
 			return null;
 		}
 

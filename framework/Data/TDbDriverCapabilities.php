@@ -33,8 +33,7 @@ use Prado\Data\Common\Sqlite\TSqliteMetaData;
  *
  * This class replaces the driver-branching logic that was previously scattered
  * across {@see TDbConnection}, {@see TDbTransaction}, and
- * {@see \Prado\Data\Common\TDbMetaData}.  Scaffold input selection has moved
- * with Active Record to the prado-activerecord package.
+ * {@see \Prado\Data\Common\TDbMetaData}.
  *
  * Capability groups:
  *  - **Charset resolution** — {@see resolveCharset}, {@see getCharsetSetSql},
@@ -66,7 +65,7 @@ use Prado\Data\Common\Sqlite\TSqliteMetaData;
  *   The last returned value wins.
  *
  * @author Brad Anderson <belisoful@icloud.com>
- * @since 4.4.0
+ * @since 4.3.3
  */
 class TDbDriverCapabilities
 {
@@ -91,9 +90,8 @@ class TDbDriverCapabilities
 	 *   Modern SQL Server connections use `'sqlsrv'` ({@see TDbDriver::DRIVER_SQLSRV})
 	 *   or `'dblib'` ({@see TDbDriver::DRIVER_DBLIB}).
 	 *
-	 * All capability methods in this class that accept a driver name delegate
-	 * alias resolution to this method, so callers may pass either the canonical
-	 * or the legacy name interchangeably.
+	 * The charset resolvers {@see resolveCharset} and {@see unresolveCharset} resolve
+	 * aliases with this method; the other capability methods expect the canonical name.
 	 *
 	 * @param string $driver PDO driver name, possibly a legacy alias.
 	 * @return string the canonical PDO driver name.

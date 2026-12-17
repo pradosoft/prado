@@ -163,11 +163,15 @@ class TTimeSchedulerTest extends \PHPUnit\Framework\TestCase
 			} catch(\Exception $e) {
 			}
 		}
-		$analogs = ['@annually', '@yearly', '@monthly', '@weekly', '@daily', '@hourly'];
+		$analogs = ['@annually', '@yearly', '@monthly', '@weekly', '@midnight', '@daily', '@hourly', '@DAILY', '@Midnight'];
 		foreach ($analogs as $schedule) {
 			$this->obj->setSchedule($schedule);
 			$this->assertEquals($schedule , $this->obj->getSchedule());
 		}
+		$this->obj->setSchedule('@midnight');
+		$midnight = $this->obj->getNextTriggerTime(strtotime('2021-03-04 10:00:00'));
+		$this->obj->setSchedule('@daily');
+		$this->assertEquals($this->obj->getNextTriggerTime(strtotime('2021-03-04 10:00:00')), $midnight);
 		$this->obj->setSchedule($schedule = '@'.(time() - 120));
 		$this->assertEquals($schedule , $this->obj->getSchedule());
 	}

@@ -11,7 +11,7 @@
 namespace Prado\Web\UI\WebControls;
 
 /**
- * TValidationSummaryDisplayStylw class.
+ * TValidationSummaryDisplayStyle class.
  * TValidationSummaryDisplayStyle defines the enumerable type for the possible styles
  * that a {@see \Prado\Web\UI\WebControls\TValidationSummary} can display the collected error messages.
  *

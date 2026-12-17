@@ -200,12 +200,10 @@ class TIbmCommandBuilderTest extends \PHPUnit\Framework\TestCase
 	public function test_apply_limit_offset_zero_offset_only(): void
 	{
 		$builder = new TIbmCommandBuilder();
-		$upper = PHP_INT_MAX;
 
-		$this->assertSame(
-			'SELECT * FROM (SELECT prado_inner.*, ROW_NUMBER() OVER() AS prado_rownum FROM (SELECT a FROM t) AS prado_inner) AS prado_outer WHERE prado_rownum BETWEEN 1 AND ' . $upper,
-			$builder->applyLimitOffset('SELECT a FROM t', -1, 0)
-		);
+		// An offset of 0 skips nothing, so no ROW_NUMBER() wrapper adds its prado_rownum column.
+		$this->assertSame('SELECT a FROM t', $builder->applyLimitOffset('SELECT a FROM t', -1, 0));
+		$this->assertSame('SELECT a FROM t', $builder->applyLimitOffset('SELECT a FROM t', null, '0'));
 	}
 
 	public function test_rewrite_limit_offset_sql(): void

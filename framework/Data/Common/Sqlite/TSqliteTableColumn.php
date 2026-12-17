@@ -68,7 +68,7 @@ class TSqliteTableColumn extends TDbTableColumn
 	 *
 	 * @param string $dbtype declared type in lowercase.
 	 * @return string PHP type.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function getAffinityType($dbtype)
 	{

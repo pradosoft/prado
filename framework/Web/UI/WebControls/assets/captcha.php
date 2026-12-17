@@ -30,8 +30,8 @@ if (isset($_GET['options'])) {
 	if (strlen($str) > 32) {
 		$hash = substr($str, 0, 32);
 		$str = substr($str, 32);
-		if (md5($privateKey . $str) === $hash) {
-			$options = unserialize($str);
+		if (hash_equals(md5($privateKey . $str), $hash)) {
+			$options = unserialize($str, ['allowed_classes' => false]);
 			$publicKey = $options['publicKey'];
 			$tokenLength = $options['tokenLength'];
 			$caseSensitive = $options['caseSensitive'];

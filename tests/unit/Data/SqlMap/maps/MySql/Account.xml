@@ -48,7 +48,7 @@
 			<flushInterval hours="24"/>
 			<flushOnExecute  statement="UpdateAccountViaInlineParameters"/>
 			<flushOnExecute  statement="UpdateAccountViaParameterMap"/>
-			<property name="size" value="10"/>
+			<property name="cacheSize" value="10"/>
 		</cacheModel>
 		
 		<!--

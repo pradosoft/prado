@@ -20,8 +20,7 @@ use Psr\Http\Message\UriInterface;
  * Uniform Resource Identifier for any resource the IO layer addresses: files
  * (`file://`), in-process streams (`php://`), wrapped streams (`compress.zlib://`),
  * and sockets (`tcp://`, `udp://`, `unix://`).  The short name TUri
- * is taken by {@see \Prado\Web\TUri}, which extends this class as the
- * Prado-specific PSR-7 URI.
+ * is taken by {@see \Prado\Web\TUri}, the URI of the web layer.
  *
  * Instances are immutable: every `with*` method returns a clone with one
  * component changed and never mutates the receiver.  The scheme and host are
@@ -86,7 +85,7 @@ class TResourceUri extends TComponent implements UriInterface
 
 	/**
 	 * Builds the exception thrown when a URI cannot be parsed.  Override to throw a
-	 * domain-specific exception (see {@see \Prado\Web\TUri}).
+	 * domain-specific exception.
 	 * @param string $uri The offending URI.
 	 * @return \Throwable The exception to throw.
 	 */

@@ -244,6 +244,7 @@ radiobuttonlist_selectedindices_unsupported	= TRadioButtonList.SelectedIndices h
 logrouter_configfile_invalid			= TLogRouter.ConfigFile ''{0}'' tidak ada.
 logrouter_routeclass_required			= Atribut Class diperlukan dalam konfigurasi <route>.
 logrouter_routetype_required			= Rute catatan harus turunan dari TLogRoute atau kelas turunannya.
+logrouter_routetype_invalid				= Rute catatan harus turunan dari TLogRoute atau kelas turunannya.
 
 filelogroute_logpath_invalid			= TFileLogRoute.LogPath ''{0}'' harus berupa direktori dalam format namespace dan harus bisa ditulis oleh proses server Web.
 filelogroute_maxfilesize_invalid		= TFileLogRoute.MaxFileSize harus lebih besar dari 0.
@@ -297,6 +298,10 @@ wizard_step_invalid				= Langkah yang diaktifkan tidak bisa ditemukan dalam kole
 wizard_command_invalid				= Perintah navigasi bimbingan ''{0}'' tidak benar.
 
 table_tablesection_outoforder			= Seksi tabel TTable harus dalam urutan: Header, Body dan Footer.
+tableheaderrow_tablesection_readonly	= TTableHeaderRow.TableSection is read-only.
+tablefooterrow_tablesection_readonly	= TTableFooterRow.TableSection is read-only.
+
+form_defaultbutton_invalid				= TForm.DefaultButton ''{0}'' does not refer to an existing control.
 
 completewizardstep_steptype_readonly	= TCompleteWizardStep.StepType hanya-baca.
 

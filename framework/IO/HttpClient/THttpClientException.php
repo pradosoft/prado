@@ -18,14 +18,14 @@ use Psr\Http\Message\RequestInterface;
  * THttpClientException class.
  *
  * THttpClientException is the PSR-18 {@see ClientExceptionInterface} base of every
- * failure of a {@see THttpClient} or a client built on it, such as
- * {@see \Prado\IO\Rest\TRestClient}.  A client throws one of its subclasses:
+ * failure of a {@see THttpClient} or a client built on it.  A client throws one of its
+ * subclasses:
  *
  * | Exception | Failure |
  * |---|---|
  * | {@see THttpNetworkException} | No response: DNS failure, refused connection, timeout, or a broken transfer. |
  * | {@see THttpRequestException} | The request cannot be sent: an unsupported scheme, a malformed request, or too many redirects. |
- * | {@see THttpResponseException} | A 4xx or 5xx response, thrown only by layers that ask for it, such as `TRestClient`. |
+ * | {@see THttpResponseException} | A 4xx or 5xx response, thrown only when {@see THttpClient::setHttpErrors HttpErrors} is true or by a layer that asks for it. |
  *
  * {@see getRequest()} returns the request that failed, or null when there is none.
  *

@@ -126,7 +126,7 @@ class TFirebirdCommandBuilder extends TDbCommandBuilder
 
 	/**
 	 * @return ?TFirebirdTableColumn the first identity column of the table, or null when there is none.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function getIdentityColumn()
 	{
@@ -143,7 +143,7 @@ class TFirebirdCommandBuilder extends TDbCommandBuilder
 	 * {@see getLastInsertID()} never reports the identity of an earlier insert
 	 * after a new command has been created. The MERGE-based insertOrIgnore and
 	 * upsert commands carry no `RETURNING` row, so their last insert id is null.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function clearInsertIdentity(): void
 	{
@@ -157,7 +157,7 @@ class TFirebirdCommandBuilder extends TDbCommandBuilder
 	 * back with the statement and {@see getLastInsertID()} returns it.
 	 * @param array $data name-value pairs of new data to be inserted.
 	 * @return TDbCommand insert command
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function createInsertCommand($data)
 	{

@@ -79,7 +79,8 @@ class TSignalParameterTest extends \PHPUnit\Framework\TestCase
 	public function testAlarmTime()
 	{
 		$param = new TTestSignalParameter();
-		
+		self::assertNull($param->getAlarmTime());
+
 		$param->setAlarmTime($ref = time());
 		self::assertEquals($ref, $param->getAlarmTime());
 		$param->setAlarmTime($ref = time() - 2);

@@ -35,7 +35,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	public const DEFAULT_DATA_GATEWAY_CLASS = \Prado\Data\DataGateway\TDataGatewayCommand::class;
 
 	/**
-	 * Defaults to {@see \Prado\Data\ActiveRecord\TActiveRecordGateway::DEFAULT_GATEWAY_CLASS DEFAULT_GATEWAY_CLASS}
+	 * Defaults to {@see \Prado\Data\ActiveRecord\TActiveRecordGateway::DEFAULT_DATA_GATEWAY_CLASS DEFAULT_DATA_GATEWAY_CLASS}
 	 * @var string
 	 */
 	private $_dataGatewayClass = self::DEFAULT_DATA_GATEWAY_CLASS;
@@ -235,7 +235,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * {@see \Prado\Data\DataGateway\TDataGatewayEventParameter::getResult Result} property contains
 	 * the data return from the database. The data returned can be changed
 	 * by setting the {@see \Prado\Data\DataGateway\TDataGatewayEventParameter::setResult Result} property.
-	 * This method also raises the OnCreateCommand event on the ActiveRecord
+	 * This method also raises the OnExecuteCommand event on the ActiveRecord
 	 * object calling this gateway.
 	 * @param TDataGatewayCommand $sender originator
 	 * @param \Prado\Data\DataGateway\TDataGatewayResultEventParameter $param
@@ -291,7 +291,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * Return record data from sql query.
 	 * @param TActiveRecord $record active record finder instance.
 	 * @param TActiveRecordCriteria $criteria sql query
-	 * @return \Prado\Data\TDbDataReader result.
+	 * @return array|false the first row of the results, or false when there is none.
 	 */
 	public function findRecordBySql(TActiveRecord $record, $criteria)
 	{

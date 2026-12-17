@@ -661,7 +661,8 @@ class THttpClient extends TApplicationComponent implements ClientInterface
 	}
 
 	/**
-	 * Returns whether compressed bodies are asked for and decoded.
+	 * Returns whether compressed bodies are asked for and decoded.  {@see TStreamHttpHandler}
+	 * neither asks for nor decodes them.
 	 * @return bool Whether content is decoded.
 	 */
 	public function getDecodeContent(): bool

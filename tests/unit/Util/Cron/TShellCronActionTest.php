@@ -47,6 +47,16 @@ class TShellCronActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals($v, $this->obj->getCronModule());
 	}
 	
+	public function testActionsWithoutCronModule()
+	{
+		// The first call reports the missing module; later calls must not dereference null.
+		self::assertTrue($this->obj->actionRun(['cron']));
+		self::assertTrue($this->obj->actionTasks(['cron/tasks']));
+		self::assertTrue($this->obj->actionIndex(['cron/index']));
+		self::assertNull($this->obj->getCronModule());
+		self::assertEquals(1, preg_match("/" . preg_quote($this->getTestCronClass(), '/') . " is not found/", $this->writer->flush()));
+	}
+
 	public function testPerformAction()
 	{
 		

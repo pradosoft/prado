@@ -133,7 +133,9 @@ class TArraySubscription
 	 * @param null|bool|int $isAssociative Is the array an associative array.  false is
 	 *   the list from (0...n-1).  When false, this will use `array_splice` to insert
 	 *   the item.  Default 1 for true except for TList.
-	 * @param bool $autoSubscribe Should the
+	 * @param ?bool $autoSubscribe Whether to subscribe the item on construction.  Null
+	 *   subscribes when $key or $item is given; true always subscribes; false does not.
+	 *   Default null.
 	 */
 	public function __construct(mixed &$array = null, mixed $key = null, mixed $item = null, null|int|float $priority = null, null|bool|int $isAssociative = 1, ?bool $autoSubscribe = null)
 	{

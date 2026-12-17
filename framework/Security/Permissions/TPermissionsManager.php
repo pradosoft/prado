@@ -177,10 +177,10 @@ class TPermissionsManager extends \Prado\TModule implements IPermissions
 
 	public const PERM_PERMISSIONS_MANAGE_RULES = 'permissions_manage_rules';
 
-	/** @var string[] roles that get all permissions, default [] */
+	/** @var ?string[] roles that get all permissions, default null */
 	private $_superRoles;
 
-	/** @var string[] Default roles to give all users, default [] */
+	/** @var ?string[] Default roles to give all users, default null */
 	private $_defaultRoles;
 
 	/** @var array<string, \Prado\Security\TAuthorizationRuleCollection> contains the rules for each permission */
@@ -752,7 +752,6 @@ class TPermissionsManager extends \Prado\TModule implements IPermissions
 			$roles = array_map('trim', explode(',', $roles));
 		}
 		$this->_superRoles = array_filter($roles);
-		;
 	}
 
 	/**

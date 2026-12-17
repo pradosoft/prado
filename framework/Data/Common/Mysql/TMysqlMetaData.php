@@ -244,7 +244,7 @@ class TMysqlMetaData extends TDbMetaData
 	 * @param ?string $schemaName database name, null to use the connection default.
 	 * @param string $tableName the requested table name, possibly mis-cased.
 	 * @return string the actual stored table name, or the input when unresolved.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function resolveTableNameCase($schemaName, $tableName)
 	{

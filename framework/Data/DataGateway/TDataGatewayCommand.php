@@ -19,7 +19,7 @@ use Prado\Exceptions\TDbException;
 
 /**
  * TDataGatewayCommand is the command builder and executor class for
- * TTableGateway. The prado-activerecord package's TActiveRecordGateway uses
+ * TTableGateway. {@see \Prado\Data\ActiveRecord\TActiveRecordGateway} uses
  * it in the same way.
  *
  * TDataGatewayCommand builds the TDbCommand for TTableGateway commands such
@@ -84,7 +84,7 @@ class TDataGatewayCommand extends \Prado\TComponent
 	{
 		$command = $this->getBuilder()->createDeleteCommandFromCriteria($criteria);
 		$this->onCreateCommand($command, $criteria);
-		return $command->execute();
+		return $this->onExecuteCommand($command, $command->execute());
 	}
 	/**
 	 * Updates the table with new data.
@@ -234,7 +234,7 @@ class TDataGatewayCommand extends \Prado\TComponent
 	 * @param array $values the supplied PK value(s).
 	 * @throws TDbException on PK absence, missing values, or arity mismatch.
 	 * @return array list of value-arrays suitable for {@see \Prado\Data\Common\IDataCommandBuilder::createIndexCriteria}.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	protected function normalizeCompositeKeyValues(array $primary, array $values): array
 	{
@@ -303,7 +303,7 @@ class TDataGatewayCommand extends \Prado\TComponent
 	/**
 	 * Find one matching records for arbituary SQL.
 	 * @param TSqlCriteria $criteria $criteria
-	 * @return TDbDataReader record reader.
+	 * @return array|false the first matching row, or false when there is none.
 	 */
 	public function findBySql($criteria)
 	{
@@ -396,7 +396,7 @@ class TDataGatewayCommand extends \Prado\TComponent
 	 * Inserts a new record, silently ignoring if a duplicate key conflict occurs.
 	 * @param array $data new record data.
 	 * @return mixed last insert id, true on ignore, or false on failure.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function insertOrIgnore(array $data): mixed
 	{
@@ -418,7 +418,7 @@ class TDataGatewayCommand extends \Prado\TComponent
 	 * @param null|array $updateData column=>value pairs to update on conflict; null = all non-PK columns.
 	 * @param null|array $conflictColumns conflict target columns; null = primary key.
 	 * @return mixed last insert id, true on update, or false on failure.
-	 * @since 4.4.0
+	 * @since 4.3.3
 	 */
 	public function upsert(array $data, ?array $updateData = null, ?array $conflictColumns = null): mixed
 	{
