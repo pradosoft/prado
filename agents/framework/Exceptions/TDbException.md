@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Represents an exception related to database operations. Extends `TSystemException`.
+Represents an exception related to database operations. Extends [TSystemException](./TSystemException.md). The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
 
 ## Hierarchy
 
@@ -21,12 +21,13 @@ TDbException
 
 ## Subclasses
 
-- `[TDbConnectionException](./TDbConnectionException.md)` - Connection failures
+- [TDbConnectionException](./TDbConnectionException.md) - Connection failures
+- `TActiveRecordException` (`Prado\Data\ActiveRecord\Exceptions`) - ActiveRecord errors
 
 ## Usage
 
 ```php
-throw new TDbException('db_query_error', $sqlState, $errorCode);
+throw new TDbException('dbdatareader_rewind_invalid');
 ```
 
 ## See Also

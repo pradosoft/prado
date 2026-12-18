@@ -12,9 +12,12 @@ Provides parameter passed during callback requests. Contains the callback reques
 
 ## Key Properties/Methods
 
+- `__construct($response, $parameter)` - Takes the `THttpResponse` and the callback request parameter
 - `getCallbackParameter()` - The callback request parameter
-- `getNewWriter()` - Returns new [TCallbackResponseWriter](./TCallbackResponseWriter.md) for rendering
-- `getResponseData()` / `setResponseData($value)` - Data to return to client
+- `getNewWriter()` - Returns a NEW `THtmlWriter` (backed by a [TCallbackResponseWriter](./TCallbackResponseWriter.md)) from `$response->createHtmlWriter(null)`; each writer gets its own boundary, so reuse one writer to put several controls' output into one replacement
+- `getResponseData()` / `setResponseData($value)` - Data to return to the client; delegated to the response's [TCallbackResponseAdapter](./TCallbackResponseAdapter.md)
+
+Declaration: `class TCallbackEventParameter extends \Prado\TEventParameter`, since 3.1. [TActivePageAdapter](./TActivePageAdapter.md) creates it and passes it to `ICallbackEventHandler::raiseCallbackEvent()`.
 
 ## See Also
 

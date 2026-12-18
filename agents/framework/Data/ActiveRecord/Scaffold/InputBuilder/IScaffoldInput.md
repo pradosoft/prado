@@ -34,7 +34,7 @@ $builder->loadScaffoldInput($parent, $item, $column, $record): void
 
 ## When This Interface Matters
 
-`TScaffoldInputBase::createInputBuilder($record)` selects the correct builder based on the PDO driver. For drivers with no built-in handler, it raises the **`fxActiveRecordScaffoldInputClass`** global event on the connection. Event handlers must return the fully-qualified class name of a class implementing `IScaffoldInput`. The first returned value wins.
+`TScaffoldInputBase::createInputBuilder($record)` selects the correct builder based on the PDO driver. It first raises the **`fxActiveRecordScaffoldInputClass`** global event on the connection (sender the connection, parameter the driver name), so a handler may serve any driver, built in or not. Handlers return the fully-qualified class name of a class implementing `IScaffoldInput`, or `null` to decline. The first returned value wins; when none is returned, the driver selects a built-in builder.
 
 ## Implementing for a Custom Driver
 

@@ -8,14 +8,13 @@
 **Namespace:** `Prado\Util\Math`
 
 ## Overview
-TURational is an unsigned rational number implementation extending TRational. Used for EXIF and GPS IFD data which store unsigned rational values. Supports 32-bit unsigned integers on both 32-bit and 64-bit PHP.
+`TURational` (@since 4.3.0) is the unsigned [`TRational`](TRational.md), as the EXIF and GPS IFD store unsigned rationals. The numerator and denominator are unsigned 32-bit integers, which are PHP ints on 64-bit PHP and floats above `PHP_INT_MAX` on 32-bit PHP. `setValue()` (inherited from `TRational`) with exactly one negative part is `0/1`, and with two negative parts takes their absolute values.
 
-## Key Properties/Methods
+## Properties and Methods
 
-- `getIsUnsigned()` - Returns true (TURational is always unsigned)
-- `setNumerator($value)` - Sets unsigned numerator (0 to 4294967295)
-- `setDenominator($value)` - Sets unsigned denominator (0 to 4294967295)
-- `getValue()` - Returns float value; INF is 0xFFFFFFFF/0, NAN is 0/0
+- `static getIsUnsigned(): bool` - Returns true
+- `setNumerator($value)` / `setDenominator($value)` - Clamp to 0 through 4294967295 (`TBitHelper::PHP_INT32_UMAX`); return `$this` (typed `TURational`)
+- `getValue()` - Returns the float value; INF is `4294967295/0`, NAN is any other zero denominator
 
 ## See Also
 

@@ -12,12 +12,12 @@ Iterator for traversing items in a paged TList. Used by [TPagedDataSource](./TPa
 
 ## Implementation
 
-Implements PHP's Iterator interface.
+Implements `\Iterator`. The `$count` is clamped to the items remaining in the list (`list count - startIndex`).
 
 ## Constructor
 
 ```php
-public function __construct(TList $list, int $startIndex, int $count)
+public function __construct(TList $list, $startIndex, $count)
 ```
 
 - `$list` - The TList to iterate
@@ -28,7 +28,7 @@ public function __construct(TList $list, int $startIndex, int $count)
 
 - `rewind()` - Reset to start of page
 - `key()` - Return position within page (0-based)
-- `current()` - Return item at current position
+- `current()` - Return `$list->itemAt($startIndex + position)`
 - `next()` - Advance to next item
 - `valid()` - Check if still within page bounds
 

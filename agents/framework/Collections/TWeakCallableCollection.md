@@ -68,10 +68,10 @@ public function remove(mixed $item, null|bool|float $priority = false): int
 public function removeAt(int $index): mixed
 public function removeAtIndexInPriority(int $index, numeric $priority = null): mixed
 protected function internalRemoveAtIndexInPriority(int $index, numeric $priority = null): mixed
-public function clear(): void
+public function clear(): void   // removes the last item of the first priority until none remain, then resets the WeakMap and event handler count
 ```
 
-All public removal methods call `scrubWeakReferences()` first. The internal `internalRemoveAtIndexInPriority` resolves the stored item back to a real callable via `filterItemForOutput` before returning, and calls `weakCustomRemove()`.
+`remove($item, $priority)` finds a plain callable that a `TEventHandler` wraps as well as a direct match (an exact match is tried first), with or without `$priority`. All public removal methods call `scrubWeakReferences()` first. The internal `internalRemoveAtIndexInPriority` resolves the stored item back to a real callable via `filterItemForOutput` before returning, and calls `weakCustomRemove()`.
 
 ### Search
 
@@ -104,13 +104,13 @@ public function getPriorityCount(numeric $priority = null): int    // scrubs bef
 ```php
 protected function scrubWeakReferences(): void
 ```
-If `DiscardInvalid` is true and the WeakMap reports a change (`weakChanged()`), iterates `$_d` in reverse order per priority, removes any entry whose WeakReference is `null`, decrements `$_c`, clears `$_fd`, and calls `weakResetCount()`.
+If `DiscardInvalid` is true and the WeakMap reports a change (`weakChanged()`), follows the two-pass contract of [TWeakCollectionTrait](./TWeakCollectionTrait.md): pass 1 records each stale `WeakReference` (an entry is a bare weak/`TEventHandler` item or an `[receiver, method]` array; the receiver is the checked slot); pass 2 splices exactly those entries out of the current `$_d`, drops emptied priorities, then recomputes `$_c` and `$_eventHandlerCount` from the live data, clears `$_fd`, and calls `weakResetCount()`. The recount keeps the counters right when a destructor inserted or removed entries meanwhile.
 
 ```php
 protected function weakCustomAdd(object $object): void
 protected function weakCustomRemove(object $object): void
 ```
-Proxy to `weakAdd()`/`weakRemove()` from [TWeakCollectionTrait](./TWeakCollectionTrait.md). For `TEventHandler` items, registers/deregisters the handler's *inner object* (not the `TEventHandler` shell) and adjusts `$_eventHandlerCount`.
+Proxy to `weakAdd()`/`weakRemove()` from [TWeakCollectionTrait](./TWeakCollectionTrait.md) and mirror each other. For `TEventHandler` items, registers/deregisters the handler's *inner object* (not the `TEventHandler` shell) and adjusts `$_eventHandlerCount`; a `TEventHandler` without a handler object is counted but not tracked, and one whose object is already collected marks the WeakMap changed. A stored `WeakReference` is resolved to its object on removal. The insert path tracks the object after the insert, so a failed insert changes nothing.
 
 ### DiscardInvalid Lifecycle
 
@@ -160,7 +160,9 @@ Construction order matters: if `$discardInvalid = false` or (`null` + `$readOnly
 - **`$_fd` flat cache** — Inherited from [TPriorityList](./TPriorityList.md). `scrubWeakReferences()` sets it to `null` after purging dead entries. `flattenPriorities()` regenerates it. The flat cache contains the weakened (un-resolved) callables; `filterItemsForOutput` is always applied before exposing them.
 - **Read-only + DiscardInvalid** — A read-only list can still have dead WeakReferences purged if `DiscardInvalid` is explicitly set to `true`. This is useful for lists that are fixed in content but still need to exclude GC'd handlers.
 - **Precision** — Priority precision is inherited from [TPriorityList](./TPriorityList.md) (default 8 decimal places). Priorities are stored as string-keyed array keys.
-- **Re-entrancy guard** — `scrubWeakReferences()` uses `isScrubbing()` / `setScrubbing()` from [TWeakCollectionTrait](./TWeakCollectionTrait.md) (added in 4.3.3) to prevent PHP's cyclic GC from triggering a nested scrub mid-loop.
+- **Re-entrancy** — `scrubWeakReferences()` is identity-based (see the trait's scrubbing contract) and uses `isScrubbing()` / `setScrubbing()` (4.3.3) to prevent a nested scrub from PHP's cyclic GC.
+- **Output filtering** — `filterItemsForOutput()` drops (and reindexes) an entry whose referent was freed after the scrub when `DiscardInvalid` is true, else outputs `null` so indices match `itemAt()`. `toPriorityArray()` omits priorities left empty, and `itemsAtPriority()` returns `null` for an empty one.
+- **Read-only scrub** — `setDiscardInvalid(true)` removes dead entries from a read-only list directly (the parent's removal is blocked by `ReadOnly`).
 
 ## See Also
 
@@ -170,3 +172,9 @@ Construction order matters: if `$discardInvalid = false` or (`null` + `$readOnly
 - [ICollectionFilter](./ICollectionFilter.md) — Input/output conversion contract
 - [TWeakList](./TWeakList.md) — List variant (non-callable) with weak values
 - [TWeakMap](./TWeakMap.md) — Map variant with weak values
+
+## Change Log
+
+- 4.3.3 — Scrubbing is identity-based and recounts `_c`/`_eventHandlerCount`, so destructors that mutate the collection mid-scrub no longer corrupt it.
+- 4.3.3 — `remove()` finds a callable wrapped in a `TEventHandler` (with or without a priority); `clear()` survives destructors that insert or remove entries.
+- 4.3.3 — A read-only list scrubs dead entries when `DiscardInvalid` is turned on.

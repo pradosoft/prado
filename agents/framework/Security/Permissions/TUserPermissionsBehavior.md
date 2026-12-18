@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Security\Permissions`
 
 ## Overview
-Behavior attached to [IUser](../IUser.md) (via `TUserPermissionsBehavior`). Adds permission checking via `can()` method and delegates role hierarchy checks to [TPermissionsManager](./TPermissionsManager.md).
+Class behavior that [TPermissionsManager](./TPermissionsManager.md) attaches to [IUser](../IUser.md) (priority -10, so [TUser](../TUser.md) gets it). Adds `can()` permission checking and extends role checks with the role hierarchy kept by [TPermissionsManager](./TPermissionsManager.md).
 
 ## Interfaces Implemented
 
@@ -19,9 +19,9 @@ Behavior attached to [IUser](../IUser.md) (via `TUserPermissionsBehavior`). Adds
 
 | Method | Description |
 |--------|-------------|
-| `can(string $permission, mixed $extraData = null): bool` | Checks if user has permission |
-| `dyDefaultRoles(array $roles, TCallChain $chain)` | Merges default roles from manager |
-| `dyIsInRole(bool $return, string $role, TCallChain $chain)` | Checks role hierarchy |
+| `can($permission, $extraData = null): bool` | Looks up the permission's rules in the manager and evaluates them against the owner user, request type and client IP. Returns `true` when the permission has no rules. |
+| `dyDefaultRoles($roles, $callchain)` | Merges the manager's `DefaultRoles` into the roles |
+| `dyIsInRole($return, $role, $callchain)` | Returns true if the chain result is true or the user's roles contain `$role` in the manager's hierarchy |
 
 ## Usage
 
@@ -34,3 +34,4 @@ $user->can('blog.post.edit', ['username' => 'owner']);  // With extra data
 
 - [TPermissionsManager](./TPermissionsManager.md) - Central permission manager
 - [TUser](../TUser.md) - User class this attaches to
+- [TPermissionsBehavior](./TPermissionsBehavior.md) - Event-side permission enforcement

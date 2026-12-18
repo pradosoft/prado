@@ -37,8 +37,8 @@ Both paths support **culture-specific template variants** (via [TGlobalization](
 
 ### Template Loading
 
-- `getTemplateByClassName(string $className): ?TTemplate` — Reflects on `$className` to find its source file; appends `.tpl` extension; delegates to `getTemplateByFileName()`.
-- `getTemplateByFileName(string $fileName, ?string $tplClass = null, ?string $culture = null): ?TTemplate` — Full loading pipeline:
+- `getTemplateByClassName(string $className): ?ITemplate` — Reflects on `$className` to find its source file; appends `.tpl` extension; delegates to `getTemplateByFileName()`.
+- `getTemplateByFileName(string $fileName, ?string $tplClass = null, ?string $culture = null): ?ITemplate` — Full loading pipeline:
   1. Resolves `$tplClass` to `$_defaultTemplateClass` if null; returns `null` if class doesn't implement [ITemplate](./ITemplate.md).
   2. Calls `getLocalizedTemplate()` to find a culture-variant file.
   3. If no application cache: returns `new $tplClass(file_get_contents($fileName), ...)` directly.

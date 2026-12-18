@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TButtonTag defines the enumerable type for the possible tag names that a TButton can render.
+TButtonTag extends `\Prado\TEnumerable` and defines the possible tag names that a TButton can render. (`@since 3.3.0`)
 
 ## Constants
 

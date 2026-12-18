@@ -54,17 +54,21 @@ $players = PlayerRecord::finder()->with_team()->findAll();
 
 ## Key Methods
 
-### `collectForeignObjects(&$results)`
+### `collectForeignObjects(&$results)` (protected)
 
-Gets the foreign key index values from the results and finds the corresponding foreign objects.
+Gets the foreign key index values from the results, finds the corresponding foreign objects, and populates each source record's relation property.
 
 ### `getRelationForeignKeys()`
 
-Returns foreign key field names as key and object properties as value.
+Returns the foreign key between the source table and the foreign record, as source column names (keys) mapped to foreign column names (values).
+
+### `setObjectProperty($source, $properties, &$collections)` (protected)
+
+Sets the relation property to the single matching foreign record, or to `null` when none matches. Throws `TActiveRecordException` (`ar_belongs_to_multiple_result`) when more than one foreign record matches.
 
 ### `updateAssociatedRecords()`
 
-Updates the source object first, then saves the foreign object.
+Saves the foreign object first, then copies the foreign key values from it into the source record's key columns. Returns `true` when a foreign object was present and `false` when the relation property is `null`. Active Record runs the BELONGS_TO pass before the source record is saved.
 
 ## See Also
 

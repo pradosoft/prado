@@ -6,26 +6,21 @@
 ## Class Info
 **Location:** `framework/TModule.php`
 **Namespace:** `Prado`
-**Extends:** `TApplicationComponent`
+**Extends:** [`TApplicationComponent`](TApplicationComponent.md)
+**Implements:** [`IModule`](IModule.md)
 
 ## Overview
-Base class for all application modules. Modules are persistent services registered in `application.xml` and initialized once per request.
+Abstract base class for all application modules. Modules are persistent services registered in `application.xml` and initialized once per request.
 
-### Interface (IModule)
+### Interface ([`IModule`](IModule.md))
 
-```php
-interface IModule {
-    public function init($config);   // called once during application init
-    public function getID(): string;
-    public function setID(string $id): void;
-}
-```
+`init($config)` (called once during application init), `getID()`, `setID($id)`. `TModule` implements `getID()`/`setID()` over a private ID and `init()` as a call to `dyInit($config)`.
 
 ### Lifecycle
 
-1. `TApplication` reads `application.xml`, creates each module instance.
-2. Sets module `ID` from the `id` attribute.
-3. Calls `init($configElement)` passing the XML config element.
+1. `TApplication` reads `application.xml`, registers each module as a lazy-module tuple, and creates the instance (immediately, unless `lazy="true"`, in which case on first `getModule($id)`).
+2. Sets module `ID` and the other configured properties (`setSubProperty()`).
+3. Raises `dyPreInit($configElement)`, then calls `init($configElement)` passing the XML config element.
 4. Module becomes available via `$app->getModule($id)`.
 
 ### Creating a Module
@@ -72,12 +67,12 @@ Both events are declared in the class doc-block PHPDoc so IDEs and static analys
 
 ### IDbModule
 
-Marker interface for modules that own a database connection. Consumed by `TDbParameterModule` and `TPermissionsManager` when locating a DB-capable module.
+[`IDbModule`](Util/IDbModule.md) is a marker interface for modules that own a database connection. Consumed by `TDbParameterModule` and `TPermissionsManager` when locating a DB-capable module.
 
 ### IPluginModule / TDbPluginModule
 
-- `IPluginModule` — marker for Composer-installable extension modules.
-- `TDbPluginModule` — extends `TModule` with a `TDbConnection` via `ConnectionID` property.
+- [`IPluginModule`](Util/IPluginModule.md) — marker for Composer-installable extension modules.
+- [`TDbPluginModule`](Util/TDbPluginModule.md) — extends `TModule` with a `TDbConnection` via `ConnectionID` property.
 
 ---
 
@@ -85,18 +80,7 @@ Marker interface for modules that own a database connection. Consumed by `TDbPar
 
 Base for application services. Services handle the actual response generation; only one service runs per request.
 
-### Interface (IService)
-
-```php
-interface IService {
-    public function init($config);
-    public function run();              // generates response
-    public function getID(): string;
-    public function setID(string $id): void;
-    public function getEnabled(): bool;
-    public function setEnabled(bool $v): void;
-}
-```
+See [`TService`](TService.md) and [`IService`](IService.md) for the full contract.
 
 ### Built-in Services
 
@@ -126,4 +110,4 @@ $this->getSession();        // THttpSession
 $this->getUser();           // IUser
 ```
 
-Also provides `publishAssets($path)` for publishing framework assets and global event listening via `listen()`/`unlisten()`.
+Also provides `publishAsset()` / `publishFilePath()` for publishing assets and global event listening via `listen()`/`unlisten()`.

@@ -8,20 +8,25 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TButtonColumn contains user-defined command buttons (like Add/Remove) for each row in a DataGrid. Button captions can be static or bound to data fields.
 
-## Key Properties/Methods
+TButtonColumn extends `TDataGridColumn` (since 3.0). It renders a command button in each Item, AlternatingItem, SelectedItem and EditItem cell. The caption and, for image buttons, the image URL can be static or bound to data fields.
 
-- `Text` - Static button caption
-- `DataTextField` - Data field for dynamic button caption
-- `DataTextFormatString` - Format string for caption
-- `ImageUrl` - Image URL for image buttons
-- `ButtonType` - Type of button (LinkButton, PushButton, ImageButton)
-- `CommandName` - Command name for OnCommand event
-- `CausesValidation` - Whether button triggers validation
-- `ValidationGroup` - Group of validators to trigger
-- `initializeCell()` - Creates the button in the cell
-- `dataBindColumn()` - Binds data to button caption
+## Properties
+
+All are viewstate-backed.
+
+- `Text` (string, default `''`) - Static caption; also used as the tooltip of image buttons.
+- `DataTextField` (string, default `''`) / `DataTextFormatString` (string, default `''`) - Bind the caption to a data field.
+- `ImageUrl` (string, default `''`) - Image of an `ImageButton`.
+- `DataImageUrlField` / `DataImageUrlFormatString` (string, default `''`) - Bind the image URL to a data field (ImageButton only).
+- `ButtonType` ([`TButtonColumnType`](./TButtonColumnType.md), default `LinkButton`) - Creates a `TLinkButton`, `TButton` or `TImageButton`.
+- `CommandName` (string, default `''`) - Command name of the button.
+- `CausesValidation` (bool, default `true`) and `ValidationGroup` (string, default `''`).
+
+## Methods
+
+- `initializeCell()` - Creates the button and registers it on the cell as `Button`. The `OnDataBinding` handler is attached only when a data text field (or, for image buttons, an image URL field) is set.
+- `dataBindColumn($sender, $param)` - Sets the formatted text (and image URL) on the button.
 
 ## See Also
 

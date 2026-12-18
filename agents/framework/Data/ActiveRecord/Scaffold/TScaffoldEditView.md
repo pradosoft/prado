@@ -34,15 +34,15 @@ The Active Record class to be edited.
 
 ### `RecordPk`
 
-The primary key value of the record to be edited (can be an array for composite keys).
+The primary key value of the record to be edited; a scalar is wrapped into an array, and an array supports composite keys. An empty value (for example `null`) selects a new, empty record. Setting it discards the cached record object. Stored in view state.
 
 ### `EditRenderer`
 
-The class name of a custom edit renderer implementing [`IScaffoldEditRenderer`](./IScaffoldEditRenderer.md).
+The class name (namespace path) of a custom edit renderer, default `''` (use the generated column inputs). It is created with `Prado::createComponent()` and replaces the internal input repeater. A class that does not implement [`IScaffoldEditRenderer`](./IScaffoldEditRenderer.md) raises `TConfigurationException` (`scaffold_invalid_edit_renderer`).
 
-### `ValidationGroup`
+### `ValidationGroup` (read-only)
 
-The validation group name for validators (auto-generated based on control ID).
+The validation group name for validators, `'group_' . getUniqueID()`. The template assigns it to the Save button.
 
 ## Child Controls
 
@@ -50,21 +50,27 @@ The validation group name for validators (auto-generated based on control ID).
 |---------|------|-------------|
 | `SaveButton` | `TButton` | Button to save the Active Record |
 | `ClearButton` | `TButton` | Button to clear the editor inputs |
-| `CancelButton` | `TButton` | Button to cancel the edit action |
+| `CancelButton` | `TButton` | Button with `CommandName="cancel"`; hidden (`Visible="false"`) by default and shown by `TScaffoldView` |
+
+The Save button has `CommandName="save"`; the Clear and Cancel buttons do not cause validation. All three are read-only properties (`getSaveButton()`, `getClearButton()`, `getCancelButton()`).
 
 ## Key Methods
 
 ### `initializeEditForm()`
 
-Initializes the editor form, creating input controls based on table columns or using a custom renderer.
+Public. Initializes the editor form: data binds the input repeater to the table columns, or, with an `EditRenderer`, creates the renderer once and calls its `setData($record)`. It runs on `onLoad()` when the control is visible, and `TScaffoldListView` calls it after an "edit" command.
 
-### `doSave()`
+### `bubbleEvent($sender, $param)`
 
-Validates the page and saves the record.
+Handles the `save` command (calls `doSave()`; bubbling stops only when the save fails) and the `clear` command (resets `RecordPk` to `null` and re-initializes the form). Other commands, such as `cancel`, keep bubbling to the parent (`TScaffoldView`).
 
-### `getScaffoldInputBuilder($record)`
+### `doSave()` (protected)
 
-Creates the appropriate scaffold input builder based on the database driver.
+When the page is valid, loads each column input through the scaffold input builder's `loadScaffoldInput()` (or calls the renderer's `updateRecord($record)`) and then calls `$record->save()`. When validation fails, a custom renderer's `updateRecord()` still runs to preserve the entered data. Returns `true` when the record has been saved.
+
+### `getScaffoldInputBuilder($record)` (protected)
+
+Returns the input builder from `TScaffoldInputBase::createInputBuilder($record)` for the record's database driver, cached per record class.
 
 ## Custom Rendering
 
@@ -72,7 +78,7 @@ To provide a custom edit form:
 
 1. Create a class implementing `IScaffoldEditRenderer`
 2. Set the `EditRenderer` property to your class name
-3. The `updateRecord()` method will be called before save
+3. `setData($record)` receives the record when the form is initialized (the interface extends `IDataRenderer`), and `updateRecord($record)` is called before `save()`
 
 ## Validation
 

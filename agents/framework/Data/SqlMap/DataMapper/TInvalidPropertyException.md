@@ -14,7 +14,7 @@ Exception thrown when property access fails.
 
 ## Description
 
-`TInvalidPropertyException` is thrown when `TPropertyAccess` cannot access a property path.
+`TInvalidPropertyException` is an empty subclass of [`TSqlMapException`](./TSqlMapException.md) that `TPropertyAccess` throws when it cannot read or write a property path (`sqlmap_invalid_property`) or when the target of a nested path is not an object (`sqlmap_invalid_property_type`). `TParameterMap` converts the exception into a `TSqlMapException` (`sqlmap_unable_to_get_property_for_parameter`).
 
 ## See Also
 

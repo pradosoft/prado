@@ -1,6 +1,6 @@
 # Util/SUMMARY.md
 
-Cross-cutting utilities: behavior/mixin system, logging, scheduled tasks, POSIX signal handling, parameter modules, and helpers.
+Cross-cutting utilities: behavior/mixin system, logging, scheduled tasks, POSIX signal handling, parameter modules, Composer reflection, and helpers. The RPC clients are in `pradosoft/prado-rpc`.
 
 ## Classes
 
@@ -39,6 +39,8 @@ Cross-cutting utilities: behavior/mixin system, logging, scheduled tasks, POSIX 
 - **`TSignalParameter`** — Event parameter for signal events.
 
 - **`TUtf8Converter`** — UTF-8 encoding conversions.
+
+- **[`TComposerReflection`](TComposerReflection.md)** — Reads installed Composer packages, their `extra` data and install paths (@since 4.3.3).
 
 - **`TSimpleDateFormatter`** — Non-locale date formatting.
 

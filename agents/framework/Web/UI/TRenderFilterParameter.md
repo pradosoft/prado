@@ -30,7 +30,7 @@ The parameter tracks which representation is *current* (authoritative) and lazil
 | Action | Effect |
 |---|---|
 | `getFilterDOM()` | Parses HTML → DOM (if needed); makes DOM the current resource |
-| `getFilterText()` | Serialises DOM → HTML (if DOM is current); makes string the current resource |
+| `getFilterText()` | Serializes DOM → HTML (if DOM is current); makes string the current resource |
 | `setFilterText($html)` | Sets string; discards DOM cache and parse errors; string becomes current |
 | `setFilterDOM($dom)` | Sets DOM; DOM becomes current |
 
@@ -43,9 +43,9 @@ The parameter tracks which representation is *current* (authoritative) and lazil
 - `getFilterErrors(): ?array` — `LibXMLError[]` from the last parse, or `null` when no errors occurred.
 - `getHasFilterError(): bool` — `true` when the last parse captured at least one libxml error.
 - `walkElements(callable $callback, ?DOMNode $node = null, bool $recursive = true): void` — Depth-first traversal of every `DOMElement` in the document (or a subtree). Callback signature: `(DOMElement $el, TRenderFilterParameter $p, int $depth): void`. The visit list is snapshotted before the first callback fires, so DOM mutations during the walk do not affect which elements are visited.
-- `postRaiseEvent(...)` — `IEventCycleParameter` hook. Serialises DOM → HTML after all handlers run so `TControl::processRenderFilter` always receives a valid string.
+- `postRaiseEvent(...)` — `IEventCycleParameter` hook. Serializes DOM → HTML after all handlers run so `TControl::processRenderFilter` always receives a valid string.
 
-## Array-Access Behaviour
+## Array-Access Behavior
 
 ```php
 $param[TRenderFilterParameter::RENDER_FILTER_TEXT]      // proxies getFilterText()
@@ -84,10 +84,10 @@ $control->onRenderFilter[] = function ($sender, TRenderFilterParameter $param) {
 
 ## Patterns & Gotchas
 
-- **DOM parsed with `LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD`** — no `<html>/<head>/<body>` wrappers are added. The processing instruction `<?xml encoding="UTF-8">` is injected for correct encoding and then removed after parsing.
+- **DOM parsed with `LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD`** — no `<html>/<head>/<body>` wrappers are added. The processing instruction `<?xml encoding="UTF-8">` is injected for correct encoding and then removed after parsing. Only the injected encoding prefix is removed — newer libxml parses it as a comment, and libxml can place the doctype before it — so source comments are kept.
 - **`false` return from `getFilterDOM()`** — means libxml reported a fatal parse failure. The HTML string remains current and unmodified. Check `getFilterErrors()` for details.
 - **Parse errors are always retained** — even when parsing succeeded, libxml warnings/notices are captured. Only `null` means "no errors at all".
-- **`postRaiseEvent` serialises automatically** — handlers that work exclusively through the DOM API do not need to call `getFilterText()` themselves.
+- **`postRaiseEvent` serializes automatically** — handlers that work exclusively through the DOM API do not need to call `getFilterText()` themselves.
 
 ## See Also
 
@@ -96,3 +96,7 @@ $control->onRenderFilter[] = function ($sender, TRenderFilterParameter $param) {
 - [TControl](./TControl.md)
 
 **@since 4.3.3**
+
+## Change Log
+
+- 4.3.3 — `getFilterDOM()` removes only the injected encoding prefix, so source comments and processing instructions are kept.

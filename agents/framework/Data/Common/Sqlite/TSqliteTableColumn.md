@@ -6,13 +6,15 @@
 ## Class Info
 **Location:** `framework/Data/Common/Sqlite/TSqliteTableColumn.php`
 **Namespace:** `Prado\Data\Common\Sqlite`
+**Extends:** [`TDbTableColumn`](../TDbTableColumn.md)
+**Since:** 3.1
 
 ## Overview
-`TSqliteTableColumn` provides SQLite-specific column metadata. `DbType` is the declared type in lowercase without its size (`VARCHAR(45)` → `varchar`).
+`TSqliteTableColumn` is the column metadata created by [`TSqliteMetaData`](./TSqliteMetaData.md). `DbType` is the declared type in lowercase without its size (`VARCHAR(45)` becomes `varchar`).
 
-## PHP Type
+## Type Mapping
 
-`getPHPType()` looks the declared type up in a type map, then falls back to `getAffinityType()`, which applies the SQLite affinity rules in order:
+`getPHPType()` looks the lower-cased declared type up in a type map, then falls back to `getAffinityType()` (@since 4.3.3), which applies the SQLite affinity rules in order:
 
 | Declared type | PHP type |
 |---|---|
@@ -25,12 +27,17 @@
 | contains `real`, `floa`, or `doub` | `float` |
 | anything else (NUMERIC affinity: `date`, `datetime`, `money`, ...) | `string` |
 
-`getPdoType()` follows: `integer` → `PDO::PARAM_INT`, `boolean` → `PDO::PARAM_BOOL`, else `PDO::PARAM_STR`.
+`getParamType()` is inherited and follows `getPHPType()`: `integer` is `PARAM_INT`, `boolean` is `PARAM_BOOL`, anything else `PARAM_STR`.
 
 ## Auto-Increment
 
-`getAutoIncrement()` and `hasSequence()` are true only for a lone `INTEGER PRIMARY KEY`, the rowid alias.
+`getAutoIncrement()` and `hasSequence()` are true only for a lone `INTEGER PRIMARY KEY`, the rowid alias. `getSequenceName()` stays null.
+
+## Change Log
+
+- 4.3.3 — `getPHPType()` maps SQLite types and type affinity; the type map was empty, so every column was `string`.
 
 ## See Also
 
-- [TDbTableColumn](../TDbTableColumn.md) - Base class
+- [TDbTableColumn](../TDbTableColumn.md) - Base class and info keys
+- [TSqliteMetaData](./TSqliteMetaData.md) - Populates the info array

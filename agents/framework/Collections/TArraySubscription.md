@@ -53,7 +53,7 @@ $sub->getIsAssociative(): null|bool|int
 $sub->setIsAssociative(null|bool|int $value): static
 ```
 
-All setters throw `TInvalidOperationException` if called while subscribed.
+All setters throw `TInvalidOperationException` if called while subscribed (`arraysubscription_no_change`, naming the property). `subscribe()` into a list array (`IsAssociative` false) with a key outside `0..count()` throws `TInvalidDataValueException` (`arraysubscription_index_invalid`); a `null` key into an associative `ArrayAccess` that is neither `TMap` nor `TList` also throws. The array is held as a PHP array reference or a `WeakReference` to an `ArrayAccess` collection.
 
 ## Usage Examples
 
@@ -103,3 +103,8 @@ new TEventSubscription(
 - **Auto-subscribe logic** — `autoSubscribe: null` subscribes automatically if `$key !== null || $item !== null`. Pass `autoSubscribe: false` to prevent auto-subscription when constructing with values.
 - **`ICollectionFilter`** — if the collection implements `ICollectionFilter`, items are filtered through `filterItemForInput`/`filterItemForOutput` automatically (e.g., [TWeakList](./TWeakList.md) wraps/unwraps `WeakReference`).
 - **List mode (`isAssociative: false`)** — uses `array_splice($array, $key, 0, [$item])` for insertion, which preserves index ordering. The stored key is reset to `null` after insertion because the index may shift.
+
+## Change Log
+
+- 4.3.3 — The list-index bounds check rejects a key below 0 or above `count()` (it used `&&` and never fired).
+- 4.3.3 — `setIsAssociative()` while subscribed names `IsAssociative` in its error (it named `Key`).

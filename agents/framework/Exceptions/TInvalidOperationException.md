@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Represents an exception caused by an invalid operation, such as calling a method in an invalid state. Extends `TSystemException`.
+Represents an exception caused by an invalid operation, such as calling a method in an invalid state. Extends [TSystemException](./TSystemException.md). The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
 
 ## Hierarchy
 
@@ -22,10 +22,10 @@ TInvalidOperationException
 ## Usage
 
 ```php
-throw new TInvalidOperationException('operation_not_allowed', get_class($this));
+throw new TInvalidOperationException('component_property_readonly', $this::class, $name);
 ```
 
-## Common Error Codes
+## Typical Causes
 
 - Modifying read-only property
 - Operation after object disposal

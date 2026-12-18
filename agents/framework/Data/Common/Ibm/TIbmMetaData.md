@@ -10,26 +10,39 @@
 **Since:** 4.3.3
 
 ## Overview
-`TIbmMetaData` loads IBM DB2 database table and column information from `SYSCAT.*` catalog views. Requires the `pdo_ibm` PHP extension. Tested against DB2 LUW 9.7+.
+`TIbmMetaData` introspects IBM DB2 tables and views from the `SYSCAT.*` catalog views into [`TIbmTableInfo`](./TIbmTableInfo.md) objects with [`TIbmTableColumn`](./TIbmTableColumn.md) columns. It is selected for the PDO `ibm` driver by `TDbDriverCapabilities::getMetaDataClass()`. It requires the `pdo_ibm` extension and is tested against DB2 LUW 9.7+.
 
-Schema is required for all table lookups. When not specified, `DefaultSchema` is resolved by querying `VALUES CURRENT SCHEMA`. All identifiers are uppercased for catalog queries; PHP-facing identifiers are returned lowercase.
+A schema is required for every table lookup: the one in a `schema.table` name, otherwise `DefaultSchema`. Names are upper-cased for the catalog queries; column ids and key column names are returned lower-cased.
+
+## Introspection
+
+| Information | Source |
+|---|---|
+| Columns | `SYSCAT.COLUMNS` (`COLNO`, `COLNAME`, `TYPENAME`, `LENGTH`, `SCALE`, `NULLS`, `DEFAULT`, `IDENTITY`) for the schema and table |
+| Primary keys | `SYSCAT.KEYCOLUSE` joined to `SYSCAT.TABCONST` (`TYPE = 'P'`), in `COLSEQ` order |
+| Foreign keys | `SYSCAT.REFERENCES` joined to `SYSCAT.KEYCOLUSE`, as `['table' => ..., 'keys' => [col => refcol]]` with lower-cased names |
+| View flag | `SYSCAT.TABLES.TYPE = 'V'` |
+
+A table with no columns throws `TDbException('dbmetadata_invalid_table_view')`.
+
+## Column Info Built
+
+`processColumn()` fills `ColumnId` (lower-cased), `ColumnName` (`"UPPER"`, double-quoted), `ColumnIndex`, `AllowNull` (`NULLS = 'Y'`), `AutoIncrement` (`IDENTITY = 'Y'`), `DefaultValue` (non-empty `DEFAULT`), `IsPrimaryKey`, `IsForeignKey`, and `DbType` (lower-cased `TYPENAME`). For `decimal`, `numeric`, `decfloat`, `float`, `double`, and `real`, `LENGTH` becomes `NumericPrecision` and a positive `SCALE` becomes `NumericScale`; any other type with a positive `LENGTH` gets `ColumnSize`.
 
 ## Properties
 
 | Property | Description |
 |----------|-------------|
-| `DefaultSchema` | Schema used when no schema prefix is given. Defaults to `VALUES CURRENT SCHEMA`. Can be set explicitly (uppercased automatically). |
+| `DefaultSchema` | Schema used when no schema prefix is given. Unset, it resolves on first read from `VALUES CURRENT SCHEMA`. `setDefaultSchema()` upper-cases the value. |
 
-## Key Methods
+## Methods
 
 | Method | Description |
 |--------|-------------|
 | `createTableInfo($table)` | Queries `SYSCAT.COLUMNS` to build [`TIbmTableInfo`](./TIbmTableInfo.md). Supports `schema.table` notation. |
-| `findTableNames($schema = '')` | Returns all base table names (`TYPE = 'T'`) for the given schema; defaults to `DefaultSchema`. |
+| `findTableNames($schema = '')` | Lower-cased base table names (`TYPE = 'T'`, views excluded) of the schema; `''` means `DefaultSchema`. Names of the default schema are bare; names of another schema are prefixed `schema.`. |
 | `getConstraintKeys($schemaName, $tableName)` | Returns `[$primary, $foreign]` from `SYSCAT.KEYCOLUSE`, `SYSCAT.TABCONST`, `SYSCAT.REFERENCES`. |
-| `quoteTableName($name)` | Double-quote delimited: `"SCHEMA"."TABLE"`. |
-| `quoteColumnName($name)` | Double-quote delimited: `"COLUMN"`. |
-| `quoteColumnAlias($name)` | Double-quote delimited. |
+| `quoteTableName($name)`, `quoteColumnName($name)`, `quoteColumnAlias($name)` | Wrap the name in double quotes; a dotted table name is quoted per segment: `"SCHEMA"."TABLE"`. |
 
 ## Gotchas
 

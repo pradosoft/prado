@@ -13,25 +13,25 @@ Static helper class for programmatic translation access outside of templates. Pr
 
 ### `Translation::init($catalogue = 'messages')`
 
-Initialize the translation system for a catalogue. Called automatically by [TTranslate](./TTranslate.md).
+Initializes the static `MessageFormat` of a catalogue once. Called by [TTranslate](./TTranslate.md). It reads `TGlobalization::getTranslationConfiguration()` (missing keys are tolerated: `type` `''`, `source` `'.'`, `filename` `''`), builds the source through `MessageSource::factory()`, sets the current culture, attaches a `MessageCache` when the configuration has a `cache` path, applies the `marker` as untranslated prefix/suffix, and, when `autosave` is truthy, attaches `saveMessages()` to `OnEndRequest` (once).
 
-### `Translation::formatter($catalogue = 'messages')`
+### `Translation::formatter($catalogue = 'messages'): MessageFormat`
 
-Get the `MessageFormat` instance for a catalogue.
-
-### `Translation::get($message, $args = [], $catalogue = 'messages')`
-
-Shortcut for translating with substitution.
+The `MessageFormat` of a catalogue that `init()` has created (call `init()` first).
 
 ```php
 use Prado\I18N\Translation;
 
-$translated = Translation::get('Hello {name}', ['{name}' => 'Alice'], 'messages');
+Translation::init('messages');
+$text = Translation::formatter('messages')->format('Hello {name}', ['{name}' => 'Alice']);
 ```
 
 ### `Translation::saveMessages()`
 
-Save untranslated messages to the catalogue. Called automatically at end of request if `autosave` is enabled.
+Saves untranslated messages of every initialized catalogue, once per process, when the configuration's `autosave` is truthy.
+
+## Change Log
+- 4.3.3 — `init()` and `saveMessages()` tolerate absent translation-configuration keys, and `autosave` is read as a boolean (`'false'` no longer counts as set).
 
 ## See Also
 

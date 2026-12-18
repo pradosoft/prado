@@ -8,20 +8,20 @@
 **Namespace:** `Prado\Util\Helpers`
 
 ## Overview
-Enum for Windows process priority levels.
+Enumerable ([`TEnumerable`](../../TEnumerable.md), @since 4.3.0) of the Windows base priority numbers (the numbers Windows reports for a process's priority class). [`TProcessHelper::getProcessPriority()`](TProcessHelper.md) maps the PowerShell priority class names onto these values and then onto its Linux-style `WINDOWS_*_PRIORITY` values.
 
 ## Constants
 
-| Constant | Value | Description |
-|----------|-------|-------------|
-| `Idle` | `0x00004000` | Idle priority |
-| `BelowNormal` | `0x00004080` | Below normal priority |
-| `Normal` | `0x00000020` | Normal priority |
-| `AboveNormal` | `0x00008000` | Above normal priority |
-| `High` | `0x00000080` | High priority |
-| `Realtime` | `0x00000100` | Realtime priority |
+| Constant | Value |
+|----------|-------|
+| `Idle` | 4 |
+| `BelowNormal` | 6 |
+| `Normal` | 8 |
+| `AboveNormal` | 10 |
+| `HighPriority` | 13 |
+| `Realtime` | 24 |
 
 ## See Also
 
-- `[TProcessHelper](TProcessHelper.md)` - Process utilities
-- `[TProcessWindowsPriorityName](TProcessWindowsPriorityName.md)` - Priority name mappings
+- [`TProcessHelper`](TProcessHelper.md) - Process utilities
+- [`TProcessWindowsPriorityName`](TProcessWindowsPriorityName.md) - Priority name mappings

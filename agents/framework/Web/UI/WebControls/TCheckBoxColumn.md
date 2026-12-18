@@ -8,14 +8,18 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TCheckBoxColumn represents a checkbox column bound to a field in a data source. The checked state is determined by the bound data field.
 
-## Key Properties/Methods
+TCheckBoxColumn extends `TDataGridColumn` (since 3.0). It renders a centered `TCheckBox` in Item, AlternatingItem, SelectedItem and EditItem cells; the checked state comes from the bound data field.
 
-- `DataField` - Field name from data source for checkbox state
-- `ReadOnly` - Whether checkbox can be edited (default false)
-- `initializeCell()` - Creates checkbox in cell
-- `dataBindColumn()` - Binds data to checkbox checked state
+## Properties
+
+- `DataField` (string, default `''`) - Field providing the checked state. When empty, the whole data item is used (cast to bool).
+- `ReadOnly` (bool, default `false`) - When `true`, the checkbox is disabled in edit mode.
+
+## Methods
+
+- `initializeCell()` - Adds the checkbox (registered as `CheckBox`); it is enabled only on EditItem rows of a non-read-only column. `OnDataBinding` is attached only when `DataField` is set.
+- `dataBindColumn($sender, $param)` - Sets `Checked` from the boolean value of the field.
 
 ## See Also
 

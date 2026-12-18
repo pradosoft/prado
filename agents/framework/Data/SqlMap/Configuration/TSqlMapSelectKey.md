@@ -14,15 +14,16 @@ Select key configuration for retrieving generated primary keys.
 
 ## Description
 
-`TSqlMapSelectKey` corresponds to the `<selectKey>` element nested inside an `<insert>`. It configures how to retrieve database-generated primary keys after an insert.
+`TSqlMapSelectKey` corresponds to the `<selectKey>` element nested inside an `<insert>`. It configures how to retrieve database-generated primary keys, either before (`type="pre"`) or after (`type="post"`) the insert.
 
 ## Key Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `ResultClass` | `string` | The PHP type for the generated key |
-| `Type` | `string` | `"pre"` or `"post"` - when to execute the select |
-| `Property` | `string` | The property name to receive the key value |
+| `Type` | `string` | `"pre"` or `"post"` - when to execute the select (default `"post"`). Any value other than `post` (case-insensitive) is stored as `"pre"` |
+| `Property` | `string` | The property name of the parameter object that receives the key value (default `null`) |
+
+`getIsAfter()` returns `true` when the type is `"post"`. `setExtends()` is unsupported and throws [`TSqlMapConfigurationException`](../DataMapper/TSqlMapConfigurationException.md) with the code `sqlmap_can_not_extend_select_key`. Extends `TSqlMapStatement` (not a `TComponent` directly). Other statement properties (`ID`, `ResultClass`, ...) are inherited from [`TSqlMapStatement`](./TSqlMapStatement.md).
 
 ## Usage
 

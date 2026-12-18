@@ -24,7 +24,7 @@ Inherits from `Prado\TComponent`.
 $conn = new TDbConnection($dsn, $dbuser, $dbpass);
 $manager = new TSqlMapManager($conn);
 $manager->configureXml('mydb-sqlmap.xml');
-$sqlmap = $manager->getSqlMapGateway();
+$sqlmap = $manager->getSqlmapGateway();
 $result = $sqlmap->queryForObject('Products');
 ```
 

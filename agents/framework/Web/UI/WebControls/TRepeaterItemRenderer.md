@@ -12,9 +12,10 @@ TRepeaterItemRenderer is a convenient base class for defining item renderers spe
 
 ## Key Properties/Methods
 
-- `bubbleEvent($sender, $param)` - Wraps command events with TRepeaterCommandEventParameter
+- `bubbleEvent($sender, $param)` - For a `TCommandEventParameter`, raises a bubble event carrying a `TRepeaterCommandEventParameter` (this renderer as the item, `$sender` as the command source) and returns `true`; otherwise returns `false` so the event keeps bubbling. `@since 3.1.0`
 
 ## See Also
 
 - [TItemDataRenderer](./TItemDataRenderer.md)
 - [TRepeater](./TRepeater.md)
+- [TRepeaterCommandEventParameter](./TRepeaterCommandEventParameter.md)

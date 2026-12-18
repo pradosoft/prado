@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\ActiveControls`
 
 ## Overview
-Individual radio button item used within [TActiveRadioButtonList](./TActiveRadioButtonList.md). Extends [TActiveRadioButton](./TActiveRadioButton.md) but overrides `renderInputTag` to avoid emitting duplicate JavaScript since the parent list handles callback registration.
+Individual radio button item used within [TActiveRadioButtonList](./TActiveRadioButtonList.md). Extends [TActiveRadioButton](./TActiveRadioButton.md) but overrides the protected `renderInputTag($writer, $clientID, $onclick)`, which calls `TRadioButton::renderInputTag()` directly (skipping the `TActiveRadioButton` implementation), to avoid emitting duplicate JavaScript since the parent list handles callback registration.
 
 ## See Also
 

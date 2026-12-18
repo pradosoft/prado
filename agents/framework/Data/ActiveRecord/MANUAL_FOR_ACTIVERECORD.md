@@ -227,10 +227,13 @@ Create TDbCommand via TDbCommandBuilder
 Bind parameters using column values
     |
     v
+Raise OnCreateCommand event (command prepared, not yet executed)
+    |
+    v
 Execute command
     |
     v
-Raise OnCreateCommand / OnExecuteCommand events
+Raise OnExecuteCommand event (result available)
     |
     v
 For insert: update post-insert ID
@@ -275,7 +278,7 @@ Sets record state to LOADED
 
 ### 3.1 Record Definition
 
-To define an active record class, extend `TActiveRecord` and declare public properties for each column:
+To define an active record class, extend [`TActiveRecord`](TActiveRecord.md) and declare public properties for each column:
 
 ```php
 use Prado\Data\ActiveRecord\TActiveRecord;
@@ -295,7 +298,7 @@ Each public property corresponds to a column in the database table. The property
 
 ### 3.2 Table Name Configuration
 
-By default, the table name is derived from the class name. You can override this in three ways:
+`TActiveRecordGateway::getRecordTableName()` resolves the table name in this order: the `TABLE` constant, then the `table()` method, then the class name. An empty `TABLE` value or an empty `table()` result throws `TActiveRecordException` (`ar_invalid_tablename_property` or `ar_invalid_tablename_method`).
 
 **Option 1: TABLE Constant**:
 
@@ -328,7 +331,9 @@ class UserRecord extends TActiveRecord
 
 **Option 3: Default (class name)**:
 
-If neither constant nor method is provided, the class name is used as the table name, converted to lowercase.
+If neither constant nor method is provided, the class name without its namespace is used as the table name, converted to lowercase (`App\Records\UserRecord` maps to `userrecord`; before 4.3.3 the namespace was included).
+
+Table metadata (columns, primary keys, foreign keys) is read through the record's connection and kept per connection by the gateway; the optional `Cache` of the manager stores it between requests.
 
 ### 3.3 Column Mapping
 
@@ -385,13 +390,17 @@ STATE_LOADED --> STATE_DELETED (after successful delete)
 
 **Checking State**:
 
+`$_recordState` is protected, so only the record class itself (or a subclass) can read it:
+
 ```php
-if ($record->_recordState === TActiveRecord::STATE_NEW) {
+if ($this->_recordState === self::STATE_NEW) {
     // New record, will be inserted
-} elseif ($record->_recordState === TActiveRecord::STATE_LOADED) {
+} elseif ($this->_recordState === self::STATE_LOADED) {
     // Existing record, will be updated
 }
 ```
+
+`save()` on a deleted record, and `delete()` on a new or deleted record, throw `TActiveRecordException` (`ar_save_invalid`, `ar_delete_invalid`).
 
 ### 3.5 Save Operations
 
@@ -415,7 +424,7 @@ public function save()
             return true;
         }
     } else {
-        throw new TActiveRecordException('ar_save_invalid');
+        throw new TActiveRecordException('ar_save_invalid', $this::class);
     }
     
     return false;
@@ -429,7 +438,7 @@ public function save()
 $user = new UserRecord();
 $user->username = 'alice';
 $user->email = 'alice@example.com';
-$user->password_hash = password_hash('secret');
+$user->password_hash = password_hash('secret', PASSWORD_DEFAULT);
 $user->created_at = date('Y-m-d H:i:s');
 $user->status = 'active';
 $user->save();
@@ -439,6 +448,8 @@ $user = UserRecord::finder()->findByPk(1);
 $user->email = 'newemail@example.com';
 $user->save();
 ```
+
+`save()` returns `true` when the gateway reports at least one affected row and `false` when an `OnInsert`/`OnUpdate` handler sets `IsValid` to false or when the statement affects no row (for example an update that writes the values the row already holds, on drivers that count only changed rows). A column that is NOT NULL, has no default and is not a sequence, but holds `null`, throws `TActiveRecordException` (`ar_value_must_not_be_null`). After an insert, the sequence (auto-increment) column of the record is set from the last insert ID.
 
 ### 3.6 Delete Operations
 
@@ -450,7 +461,7 @@ $user->delete();
 // Now $user is in STATE_DELETED
 ```
 
-**Static Delete by Primary Key**:
+**Delete by Primary Key** (called on the finder; returns the number of rows deleted):
 
 ```php
 // Delete single record
@@ -461,6 +472,9 @@ UserRecord::finder()->deleteByPk(1, 2, 3, 4);
 
 // With composite keys
 UserRecord::finder()->deleteByPk([$key1, $key2]);
+
+// deleteAllByPks() is an alias of deleteByPk()
+UserRecord::finder()->deleteAllByPks([1, 2, 3]);
 ```
 
 **Delete with Criteria**:
@@ -470,8 +484,10 @@ UserRecord::finder()->deleteByPk([$key1, $key2]);
 $deleted = UserRecord::finder()->deleteAll('status = ?', ['inactive']);
 
 // With named parameters
-$deleted = UserRecord::finder()->deleteAll('last_login < ?', ['2024-01-01']);
+$deleted = UserRecord::finder()->deleteAll('last_login < :date', [':date' => '2024-01-01']);
 ```
+
+`deleteByPk()` and `deleteAll()` on the finder do not raise `OnDelete` and do not change a record's state; only the instance `delete()` does.
 
 ---
 
@@ -520,22 +536,24 @@ $users = UserRecord::finder()->findAll();
 // Find with condition
 $activeUsers = UserRecord::finder()->findAll('status = ?', ['active']);
 
-// Find with ordering
-$sortedUsers = UserRecord::finder()->findAll(
-    '1=1',
-    [],  // no parameters
-    ['created_at' => 'DESC']
+// Find with ordering (a trailing ORDER BY moves into the criteria OrdersBy)
+$sortedUsers = UserRecord::finder()->findAll('1=1 ORDER BY created_at DESC');
+
+// Find with pagination: embed LIMIT/OFFSET in the condition ...
+$page = UserRecord::finder()->findAll(
+    'status = ? ORDER BY name ASC LIMIT 10 OFFSET 20',
+    ['active']
 );
 
-// Find with pagination
-$page = UserRecord::finder()->findAll(
-    'status = ?',
-    ['active'],
-    ['name' => 'ASC'],
-    10,  // limit
-    20   // offset
-);
+// ... or use a criteria object
+$criteria = new TActiveRecordCriteria('status = ?', ['active']);
+$criteria->setOrdersBy(['name' => 'ASC']);
+$criteria->setLimit(10);
+$criteria->setOffset(20);
+$page = UserRecord::finder()->findAll($criteria);
 ```
+
+`findAll()` takes only a criteria (a condition string or a `TSqlCriteria`) and its parameters; it has no ordering, limit or offset arguments. A `TSqlCriteria` argument is cloned, so the caller's object is not modified by `find()`.
 
 **findAllByPks()**:
 
@@ -609,15 +627,18 @@ $user = UserRecord::finder()->findByEmailAndStatus('admin@example.com', 'active'
 
 **Underscore Syntax for AND/OR**:
 
+The text after `findBy`/`findAllBy`/`deleteBy`/`deleteAllBy` must be column names joined by `And`, `Or`, `_And_` or `_Or_` (case-insensitive), with each column name followed by an operator except the last. A leading underscore after the prefix is allowed; a trailing one is not. There is no default operator, and two column names with no operator between them do not parse.
+
 ```php
-// Use underscores for explicit control
-$user = UserRecord::finder()->findBy_Username_Or_Status_('admin', 'active');
+// Underscores separate column names from the operator
+$user = UserRecord::finder()->findBy_Username_Or_Status('admin', 'active');
 // Becomes: WHERE username = ? OR status = ?
 
-// AND is default between conditions
 $user = UserRecord::finder()->findByEmailAndStatusAndLevel('admin@example.com', 'active', 5);
 // Becomes: WHERE email = ? AND status = ? AND level = ?
 ```
+
+A condition that does not match the table's columns throws `TDbException` (`dbtablegateway_mismatch_column_name`), and fewer arguments than columns throws `TDbException` (`dbtablegateway_mismatch_args_exception`). `countBy...()` is not a dynamic method; use `count($condition, $parameters)`.
 
 **Dynamic Delete Methods**:
 
@@ -631,19 +652,15 @@ UserRecord::finder()->deleteAllByStatus('deleted');
 
 **Invalid Finder Result Handling**:
 
-By default, invalid finder method names return null. You can configure different behavior:
+A method name that is not a dynamic finder (not `findBy…`, `findAllBy…`, `deleteBy…`, `deleteAllBy…`, `with…`, `dy…` or `fx…`) returns `null` by default. `InvalidFinderResult` selects the behavior; the record falls back to the manager value (see 8.5) unless it has its own:
 
 ```php
-// In your ActiveRecord class
-public function setInvalidFinderResult($value)
-{
-    // Options: TActiveRecordInvalidFinderResult::Null (default)
-    //          TActiveRecordInvalidFinderResult::Exception
-    $this->_invalidFinderResult = $value;
-}
+// Per finder/record: TActiveRecordInvalidFinderResult::Null (default) or ::Exception
+UserRecord::finder()->setInvalidFinderResult(TActiveRecordInvalidFinderResult::Exception);
+UserRecord::finder()->noSuchMethod(); // throws TActiveRecordException (ar_invalid_finder_method)
 ```
 
-### 4.47 Index-Based Find Operations
+### 4.7 Index-Based Find Operations
 
 **findAllByIndex()**:
 
@@ -652,7 +669,7 @@ $criteria = new TActiveRecordCriteria();
 $records = UserRecord::finder()->findAllByIndex(
     $criteria,
     ['department_id', 'status'],  // fields to match
-    [$deptId, 'active']           // values to match
+    [[$deptId, 'active']]         // list of value tuples, one per (fields) IN (...) entry
 );
 ```
 
@@ -666,14 +683,20 @@ ActiveRecord supports four relationship types defined in the static `$RELATIONS`
 
 ```php
 public static $RELATIONS = [
-    'relationName' => [relationship_type, 'RelatedRecordClass', 'foreign_key_column'],
+    'relationName' => [relationship_type, 'RelatedRecordClass', 'fkOrAssociation', 'condition', ['parameters']],
 ];
 ```
+
+Only the first two elements are required. The third element names the foreign-key column(s), comma separated, for `BELONGS_TO`/`HAS_ONE`/`HAS_MANY`, or the association table for `MANY_TO_MANY`. The optional fourth and fifth elements are a SQL condition and its bind parameters that are added to the query for the foreign records. Relation names are case-insensitive. The related record class name must resolve through `Prado::createComponent()`, so use a fully qualified name or a Prado namespace alias for namespaced records.
+
+For the SQL drivers the relation columns come from the foreign-key constraints in the table metadata: the table that holds the foreign key must declare it. The third element only selects which constraint (or which of its columns) applies when a table has several. When the metadata has no matching foreign key (schemaless stores such as MongoDB) and the third element names the field(s), they are paired positionally with the referenced record's primary keys; otherwise `ar_relations_missing_fk` is thrown.
 
 - `self::BELONGS_TO` - This record has a foreign key referencing another table
 - `self::HAS_ONE` - Another record has a foreign key referencing this record (one-to-one)
 - `self::HAS_MANY` - Another record has a foreign key referencing this record (one-to-many)
-- `self::MANY_TO_MANY` - Uses a junction table for many-to-many relationships
+- `self::MANY_TO_MANY` - Uses a junction (association) table for many-to-many relationships
+
+A relation is read like a property (`$record->relationName`) as long as the class does **not** declare a public property or getter/setter of that name; see 5.6. The examples below therefore omit a property for the relation.
 
 ### 5.2 BELONGS_TO Relationship
 
@@ -687,15 +710,14 @@ class PostRecord extends TActiveRecord
     public $id;
     public $title;
     public $content;
-    public $author_id;  // foreign key
+    public $author_id;  // foreign key (the posts table declares FOREIGN KEY (author_id) REFERENCES users)
     public $created_at;
     
     public static $RELATIONS = [
         'author' => [self::BELONGS_TO, 'UserRecord', 'author_id'],
     ];
     
-    // After defining relations, access related object via property
-    public $author;  // This will be lazy-loaded
+    // Do not declare "public $author": a declared property bypasses the lazy load
 }
 ```
 
@@ -723,8 +745,6 @@ class UserRecord extends TActiveRecord
     public static $RELATIONS = [
         'profile' => [self::HAS_ONE, 'ProfileRecord', 'user_id'],
     ];
-    
-    public $profile;  // Lazy loaded
 }
 ```
 
@@ -733,8 +753,10 @@ class UserRecord extends TActiveRecord
 ```php
 $user = UserRecord::finder()->findByPk(1);
 echo $user->username;
-echo $user->profile->bio;  // Lazy loads the ProfileRecord
+echo $user->profile->bio;  // Lazy loads the ProfileRecord (null if none)
 ```
+
+`HAS_ONE` and `BELONGS_TO` set the property to `null` when no record matches and throw `TActiveRecordException` (`ar_belongs_to_multiple_result`) when several match.
 
 ### 5.4 HAS_MANY Relationship
 
@@ -751,8 +773,6 @@ class UserRecord extends TActiveRecord
     public static $RELATIONS = [
         'posts' => [self::HAS_MANY, 'PostRecord', 'author_id'],
     ];
-    
-    public $posts;  // Array of PostRecord objects
 }
 ```
 
@@ -778,14 +798,19 @@ class PostRecord extends TActiveRecord
     public $title;
     
     public static $RELATIONS = [
-        'tags' => [self::MANY_TO_MANY, 'TagRecord', 'post_tags', 'post_id', 'tag_id'],
+        'tags' => [self::MANY_TO_MANY, 'TagRecord', 'post_tags'],
+        // name the association columns when the table has no foreign keys
+        // (schemaless stores) or when both keys reference the same table:
+        // 'tags' => [self::MANY_TO_MANY, 'TagRecord', 'post_tags.(post_id, tag_id)'],
     ];
 }
 ```
 
+The association table needs one foreign key to each side. For a schemaless association table the columns are required (`ar_mn_relation_keys_required`). The relation is handled by [`TActiveRecordHasManyAssociation`](Relations/TActiveRecordHasManyAssociation.md).
+
 ### 5.6 Lazy Loading
 
-By default, related objects are loaded lazily when accessed:
+Related objects are loaded lazily when a relation that the class does not declare as a property is read (the first read fetches and caches them; later reads run no query, `isset()` does not fetch, and `unset($post->author)` discards the cached value). A class that declares a public property, or a getter/setter, of the relation name bypasses `__get()`; it is only filled by a `with…()` finder or by calling the protected `fetchResultsFor('name')` from its getter:
 
 ```php
 $post = PostRecord::finder()->findByPk(1);
@@ -795,16 +820,16 @@ echo $post->author->username;
 // Now the author is loaded from the database
 ```
 
-This behavior is automatic when you access the relationship property.
+Assigning a value (`$post->author = $other`) replaces the cached value; `save()` does not save related records (see the `updateAssociatedRecords()` method of each [relation handler](Relations/INDEX.md)).
 
 ### 5.7 Eager Loading with "with"
 
-Use the `with` prefix to eagerly load relationships:
+Use the `with` prefix (`withAuthor()` or `with_Author()`) to eagerly load relationships. The call returns the relation handler ([`TActiveRecordRelation`](Relations/TActiveRecordRelation.md)); the next finder call (`find…`, `findAll…`, `findBy…`) runs on the source finder and the handler then loads the foreign records of all results with **one additional query per relation** (`findAllByIndex()`), not with a JOIN:
 
 ```php
-// withPropertyName(args)
+// withPropertyName([criteria [, parameters]]) - the optional criteria filters the foreign records
 $post = PostRecord::finder()->withAuthor()->findByPk(1);
-// Author is loaded in the same query or with minimal additional queries
+// The author is read with a second query
 
 // Chain multiple relationships
 $post = PostRecord::finder()->withAuthor()->withComments()->findByPk(1);
@@ -832,7 +857,7 @@ foreach ($team->players as $player) {
 
 ## Chapter 6: Events and Life Cycle
 
-ActiveRecord provides events that fire at key points during record operations. These events allow you to implement validation, auto-population, and business logic.
+ActiveRecord provides events that fire at key points during record operations. These events allow you to implement validation, auto-population, and business logic. Each event is raised by a public `on…` method of `TActiveRecord` with `raiseEvent()`, so a record class overrides the method (keeping it `public` and calling `parent::`), or attaches a handler: `$record->attachEventHandler('OnInsert', $callable)`. `OnInsert`, `OnUpdate` and `OnDelete` receive a `TActiveRecordChangeEventParameter`; `OnCreateCommand` and `OnExecuteCommand` receive the data gateway parameters. `OnCreateCommand` and `OnExecuteCommand` are raised on the object that runs the query; handlers attached to the static `finder()` instance are class wide.
 
 ### 6.1 OnInsert Event
 
@@ -848,7 +873,7 @@ class UserRecord extends TActiveRecord
     public $created_at;
     public $nounce;
     
-    protected function onInsert($param)
+    public function onInsert($param)
     {
         // Call parent to ensure event is raised properly
         parent::onInsert($param);
@@ -866,13 +891,13 @@ class UserRecord extends TActiveRecord
 **Preventing Insert**:
 
 ```php
-protected function onInsert($param)
+public function onInsert($param)
 {
     parent::onInsert($param);
     
     if ($this->username === 'admin') {
+        // save() returns false and nothing is inserted
         $param->setIsValid(false);
-        throw new Exception('Cannot create admin user this way');
     }
 }
 ```
@@ -884,7 +909,7 @@ Fires before an existing record is updated.
 ```php
 class UserRecord extends TActiveRecord
 {
-    protected function onUpdate($param)
+    public function onUpdate($param)
     {
         parent::onUpdate($param);
         
@@ -901,14 +926,14 @@ Fires before a record is deleted.
 ```php
 class UserRecord extends TActiveRecord
 {
-    protected function onDelete($param)
+    public function onDelete($param)
     {
         parent::onDelete($param);
         
         // Prevent deletion of admin users
         if ($this->username === 'admin') {
+            // delete() returns false and nothing is deleted
             $param->setIsValid(false);
-            throw new Exception('Cannot delete admin user');
         }
     }
 }
@@ -921,8 +946,10 @@ Fires after a command is prepared with parameters bound, but before execution. U
 ```php
 class UserRecord extends TActiveRecord
 {
-    protected function onCreateCommand($param)
+    public function onCreateCommand($param)
     {
+        parent::onCreateCommand($param);
+        // TDataGatewayEventParameter: the prepared TDbCommand and the TSqlCriteria
         $command = $param->getCommand();
         $criteria = $param->getCriteria();
         
@@ -934,15 +961,17 @@ class UserRecord extends TActiveRecord
 
 ### 6.5 OnExecuteCommand Event
 
-Fires after a command is executed and results are available. Can modify results.
+Fires after a command is executed and results are available. Can modify results. The parameter is a `TDataGatewayResultEventParameter`; its `Result` holds the row array for `find()`, a `TDbDataReader` for multi-row finders, or the affected-row count for insert/update/delete, so check the type before changing it.
 
 ```php
 class UserRecord extends TActiveRecord
 {
-    protected function onExecuteCommand($param)
+    public function onExecuteCommand($param)
     {
+        parent::onExecuteCommand($param);
         $result = $param->getResult();
         
+        // a single-row finder result is an array of column => value
         if (is_array($result) && isset($result['password'])) {
             unset($result['password']);  // Remove sensitive data
             $param->setResult($result);
@@ -957,7 +986,7 @@ class UserRecord extends TActiveRecord
 
 ### 7.1 Overview
 
-`TActiveRecordCriteria` extends `TSqlCriteria` and is used to encapsulate query parameters for ActiveRecord finder methods.
+`TActiveRecordCriteria` extends `TSqlCriteria` (it adds nothing of its own) and encapsulates the condition, parameters, ordering, limit, offset and select list for ActiveRecord finder methods. `setCondition()` moves a trailing `ORDER BY`, `LIMIT` and `OFFSET` clause into `OrdersBy`, `Limit` and `Offset`.
 
 ```php
 $criteria = new TActiveRecordCriteria();
@@ -1029,16 +1058,17 @@ $conn = new TDbConnection($dsn, 'username', 'password');
 TActiveRecordManager::getInstance()->setDbConnection($conn);
 ```
 
-All active records will use this connection unless they override it.
+All active records use this connection unless the record has its own (`setDbConnection()`, the constructor `$connection` argument, or an overridden `getDbConnection()`). `TActiveRecord::getActiveDbConnection()` activates and returns the manager's connection.
 
 ### 8.3 Gateway Configuration
 
 **Custom Gateway Class**:
 
 ```php
-TActiveRecordManager::getInstance()->setGatewayClass('MyCustomGateway');
+// Resets the gateway instance; the class should extend TActiveRecordGateway
+TActiveRecordManager::getInstance()->setGatewayClass(MyCustomGateway::class);
 
-// Then get records use the custom gateway
+// Records then use the custom gateway
 $gateway = TActiveRecordManager::getInstance()->getRecordGateway();
 ```
 
@@ -1047,10 +1077,11 @@ $gateway = TActiveRecordManager::getInstance()->getRecordGateway();
 Enable caching to improve performance by caching table metadata:
 
 ```php
-// Set an ICache implementation
-$cache = new TFileCache('/tmp/cache');
-TActiveRecordManager::getInstance()->setCache($cache);
+// Set an ICache implementation, for example the application cache module
+TActiveRecordManager::getInstance()->setCache(Prado::getApplication()->getCache());
 ```
+
+With `TActiveRecordConfig`, `EnableCache="true"` does the same in `init()`.
 
 ### 8.5 Invalid Finder Result Handling
 
@@ -1068,17 +1099,7 @@ TActiveRecordManager::getInstance()->setInvalidFinderResult(
 );
 ```
 
-You can also set this per-record class:
-
-```php
-class UserRecord extends TActiveRecord
-{
-    public function setInvalidFinderResult($value)
-    {
-        $this->_invalidFinderResult = TActiveRecordInvalidFinderResult::Exception;
-    }
-}
-```
+A record (or the finder instance) can override it with `UserRecord::finder()->setInvalidFinderResult(TActiveRecordInvalidFinderResult::Exception)`; `setInvalidFinderResult(null)` returns to the manager value. `TActiveRecordConfig` exposes the same `InvalidFinderResult` property for the manager (`@since 3.1.5`).
 
 ---
 
@@ -1096,17 +1117,22 @@ The gateway creates commands using the table's `TDbCommandBuilder`:
 public function getCommand(TActiveRecord $record)
 {
     $conn = $record->getDbConnection();
+    $connStr = $conn->getConnectionString();
     $tableInfo = $this->getRecordTableInfo($record);
     
-    // Create command builder for table
-    $builder = $tableInfo->createCommandBuilder($conn);
-    
-    // Return configured TDataGatewayCommand
-    $command = new TDataGatewayCommand($builder);
-    
-    return $command;
+    // One TDataGatewayCommand is created per connection string; its OnCreateCommand and
+    // OnExecuteCommand events are forwarded to the gateway and then to the current record.
+    if (!isset($this->_commandBuilders[$connStr])) {
+        $builder = $tableInfo->createCommandBuilder($conn);
+        $command = Prado::createComponent($this->getDataGatewayClass(), $builder);
+        // ... attach the event handlers, store the command
+    }
+    // A later call re-points its builder at this record's connection and table info.
+    return $this->_commandBuilders[$connStr];
 }
 ```
+
+`DataGatewayClass` (default `TDataGatewayCommand`) selects the command class. The gateway raises `OnCreateCommand` and `OnExecuteCommand` itself, then calls the same-named method on the record it is working for.
 
 ### 9.3 Insert Operations
 
@@ -1119,7 +1145,7 @@ public function insert(TActiveRecord $record)
     $values = $this->getInsertValues($record);
     
     // Create and execute insert command
-    $result = $command->insert($values);
+    $result = $this->getCommand($record)->insert($values);
     
     // Update post-insert ID if applicable
     if ($result) {
@@ -1151,7 +1177,7 @@ public function update(TActiveRecord $record)
     [$values, $keys] = $this->getUpdateValues($record);
     
     // Execute update by primary key
-    return $command->updateByPk($values, $keys);
+    return $this->getCommand($record)->updateByPk($values, $keys);
 }
 ```
 
@@ -1164,7 +1190,7 @@ public function delete(TActiveRecord $record)
     $keys = $this->getPrimaryKeyValues($record);
     
     // Delete by primary key
-    return $command->deleteByPk($keys);
+    return $this->getCommand($record)->deleteByPk($keys);
 }
 ```
 
@@ -1174,86 +1200,56 @@ public function delete(TActiveRecord $record)
 
 ### 10.1 Module Configuration
 
-Create a module class for ActiveRecord management:
-
-```php
-class ActiveRecordModule extends TModule
-{
-    private $_manager;
-    
-    public function init($config)
-    {
-        // Create manager
-        $this->_manager = new TActiveRecordManager();
-        
-        // Set connection
-        $conn = new TDbConnection(
-            'mysql:host=localhost;dbname=testdb',
-            'username',
-            'password'
-        );
-        $this->_manager->setDbConnection($conn);
-        
-        // Set cache if available
-        if ($this->getApplication()->hasCache()) {
-            $this->_manager->setCache($this->getApplication()->getCache());
-        }
-    }
-    
-    public function getManager()
-    {
-        return $this->_manager;
-    }
-}
-```
-
-**Application Configuration**:
+Configure the shared manager with the [`TActiveRecordConfig`](TActiveRecordConfig.md) module (a `TDataSourceConfig`). Its `init()` creates the manager (`ManagerClass`), registers it as the global instance with `TActiveRecordManager::getInstance($manager)`, and sets the connection, the optional cache, the gateway class and `InvalidFinderResult`:
 
 ```xml
 <modules>
-    <module id="ar" class="ActiveRecordModule" />
+    <module id="ar" class="Prado\Data\ActiveRecord\TActiveRecordConfig" EnableCache="true">
+        <database ConnectionString="mysql:host=localhost;dbname=testdb"
+            Username="dbuser" Password="dbpass" />
+    </module>
 </modules>
+```
+
+To share a connection module instead of an inline `<database>`, set `ConnectionID` to the id of a `TDbConnection` module:
+
+```xml
+<modules>
+    <module id="db" class="Prado\Data\TDbConnection"
+        ConnectionString="mysql:host=localhost;dbname=testdb" Username="dbuser" Password="dbpass" />
+    <module id="ar" class="Prado\Data\ActiveRecord\TActiveRecordConfig" ConnectionID="db" />
+</modules>
+```
+
+Without the module, set the connection in code before the first finder call:
+
+```php
+TActiveRecordManager::getInstance()->setDbConnection(
+    new TDbConnection('mysql:host=localhost;dbname=testdb', 'username', 'password')
+);
 ```
 
 ### 10.2 Connection Management
 
-**Multiple Connections**:
+There is one manager instance (`TActiveRecordManager::getInstance()`) and records read the default connection from it. To use another database for some records, give those records their own connection:
 
 ```php
-class MultiDbModule extends TModule
+// per instance (also for objects the finder creates: they inherit the finder's connection)
+$record = new AnalyticsRecord([], $analyticsConnection);
+AnalyticsRecord::finder()->setDbConnection($analyticsConnection);
+
+// or per class
+class AnalyticsRecord extends TActiveRecord
 {
-    private $_managers = [];
-    
-    public function init($config)
+    public function getDbConnection()
     {
-        // Default connection
-        $this->_managers['default'] = $this->createManager('default');
-        
-        // Secondary connection
-        $this->_managers['analytics'] = $this->createManager('analytics');
-    }
-    
-    protected function createManager($name)
-    {
-        $manager = new TActiveRecordManager();
-        $config = $this->getConfig()->getSubitem($name);
-        
-        $dsn = $config->getAttribute('dsn');
-        $username = $config->getAttribute('username');
-        $password = $config->getAttribute('password');
-        
-        $conn = new TDbConnection($dsn, $username, $password);
-        $manager->setDbConnection($conn);
-        
-        return $manager;
-    }
-    
-    public function getManager($name = 'default')
-    {
-        return $this->_managers[$name] ?? null;
+        // build or look up the second TDbConnection
+        return MyConnections::analytics();
     }
 }
 ```
+
+Table metadata and command builders are kept per connection, so records on different connections do not share them.
 
 ### 10.3 Service Integration
 
@@ -1321,7 +1317,7 @@ class UserService
         $user = new $this->recordClass();
         $user->username = $username;
         $user->email = $email;
-        $user->password = password_hash($password);
+        $user->password = password_hash($password, PASSWORD_DEFAULT);
         $user->status = 'active';
         $user->created_at = date('Y-m-d H:i:s');
         
@@ -1344,13 +1340,11 @@ class UserService
     
     public function getActiveUsers($limit = 100, $offset = 0)
     {
-        return $this->recordClass::finder()->findAll(
-            'status = ?',
-            ['active'],
-            ['created_at' => 'DESC'],
-            $limit,
-            $offset
-        );
+        $criteria = new TActiveRecordCriteria('status = ?', ['active']);
+        $criteria->setOrdersBy(['created_at' => 'DESC']);
+        $criteria->setLimit($limit);
+        $criteria->setOffset($offset);
+        return $this->recordClass::finder()->findAll($criteria);
     }
     
     public function deactivateUser($id)
@@ -1440,9 +1434,9 @@ class CommentRecord extends TActiveRecord
 $post = PostRecord::finder()->withAuthor()->findByPk(1);
 
 echo $post->title;
-echo $post->author->name;  // Loaded via eager loading
+echo $post->author->name;  // Filled by withAuthor() (a second query)
 
-foreach ($post->comments as $comment) {
+foreach ($post->comments as $comment) {  // Lazy loaded on first read
     echo $comment->content;
 }
 
@@ -1492,7 +1486,7 @@ class AccountService
             $conn->commit();
             return true;
             
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             $conn->rollback();
             throw $e;
         }
@@ -1514,25 +1508,27 @@ class TimestampRecord extends TActiveRecord
     public $created_by;
     public $updated_by;
     
-    protected function onInsert($param)
+    public function onInsert($param)
     {
         parent::onInsert($param);
         $this->created_at = date('Y-m-d H:i:s');
         $this->updated_at = date('Y-m-d H:i:s');
         
-        if (Prado::getApplication()->hasUser()) {
-            $this->created_by = Prado::getApplication()->getUser()->getId();
+        $user = Prado::getApplication()->getUser();
+        if ($user !== null && !$user->getIsGuest()) {
+            $this->created_by = $user->getName();
             $this->updated_by = $this->created_by;
         }
     }
     
-    protected function onUpdate($param)
+    public function onUpdate($param)
     {
         parent::onUpdate($param);
         $this->updated_at = date('Y-m-d H:i:s');
         
-        if (Prado::getApplication()->hasUser()) {
-            $this->updated_by = Prado::getApplication()->getUser()->getId();
+        $user = Prado::getApplication()->getUser();
+        if ($user !== null && !$user->getIsGuest()) {
+            $this->updated_by = $user->getName();
         }
     }
 }
@@ -1548,18 +1544,20 @@ class SoftDeleteRecord extends TActiveRecord
     public $deleted_at;
     public $deleted_by;
     
-    protected function onDelete($param)
+    public function onDelete($param)
     {
+        parent::onDelete($param);
+        
         // Instead of actual delete, mark as deleted
-        $param->setIsValid(false);
+        $param->setIsValid(false);   // delete() returns false and removes nothing
         
         $this->deleted_at = date('Y-m-d H:i:s');
-        if (Prado::getApplication()->hasUser()) {
-            $this->deleted_by = Prado::getApplication()->getUser()->getId();
+        $user = Prado::getApplication()->getUser();
+        if ($user !== null && !$user->getIsGuest()) {
+            $this->deleted_by = $user->getName();
         }
         
-        // Save as update
-        $this->_recordState = self::STATE_LOADED;
+        // Save as an update (the record is still STATE_LOADED)
         $this->save();
     }
 }
@@ -1580,10 +1578,10 @@ $users = UserRecord::finder()->findAllByStatus('active');
 $user = UserRecord::finder()->findByEmailAndStatus('alice@example.com', 'active');
 
 // Find with OR
-$user = UserRecord::finder()->findBy_Email_Or_Username_('alice@example.com', 'alice');
+$user = UserRecord::finder()->findBy_Email_Or_Username('alice@example.com', 'alice');
 
-// Count
-$count = UserRecord::finder()->countByStatus('active');
+// Count (there is no countBy...() dynamic method)
+$count = UserRecord::finder()->count('status = ?', ['active']);
 
 // Delete
 UserRecord::finder()->deleteByStatus('inactive');
@@ -1608,7 +1606,7 @@ foreach ($posts as $post) {
     echo $post->author->name;  // Query for each author
 }
 
-// Good: Single query with JOIN
+// Good: one extra query for all authors (not a JOIN)
 $posts = PostRecord::finder()->withAuthor()->findAll();
 foreach ($posts as $post) {
     echo $post->author->name;  // No additional queries
@@ -1622,16 +1620,15 @@ foreach ($posts as $post) {
 $allUsers = UserRecord::finder()->findAll();
 
 // Good: Paginate
-$page1 = UserRecord::finder()->findAll('1=1', [], ['name' => 'ASC'], 100, 0);
-$page2 = UserRecord::finder()->findAll('1=1', [], ['name' => 'ASC'], 100, 100);
+$page1 = UserRecord::finder()->findAll('1=1 ORDER BY name ASC LIMIT 100 OFFSET 0');
+$page2 = UserRecord::finder()->findAll('1=1 ORDER BY name ASC LIMIT 100 OFFSET 100');
 ```
 
 **Cache Metadata**:
 
 ```php
-// Enable caching for metadata
-$cache = new TFileCache('/tmp/cache');
-TActiveRecordManager::getInstance()->setCache($cache);
+// Enable caching for metadata (or EnableCache="true" on TActiveRecordConfig)
+TActiveRecordManager::getInstance()->setCache(Prado::getApplication()->getCache());
 ```
 
 ### 12.2 Security Guidelines
@@ -1649,8 +1646,9 @@ $user = UserRecord::finder()->find('username = ?', [$username]);
 **Protect Sensitive Data in Events**:
 
 ```php
-protected function onExecuteCommand($param)
+public function onExecuteCommand($param)
 {
+    parent::onExecuteCommand($param);
     $result = $param->getResult();
     
     if (is_array($result) && isset($result['password_hash'])) {
@@ -1669,6 +1667,7 @@ try {
     $user->email = 'alice@example.com';
     
     if (!$user->save()) {
+        // an OnInsert handler vetoed the insert, or no row was affected
         throw new Exception('Failed to save user');
     }
 } catch (TActiveRecordException $e) {
@@ -1701,10 +1700,10 @@ class UserRecord extends TActiveRecord
         'user_id' => 'id',
     ];
     
-    // Relationships
+    // Relationships (fully qualified names, because the class is namespaced)
     public static $RELATIONS = [
-        'profile' => [self::HAS_ONE, 'ProfileRecord', 'user_id'],
-        'posts' => [self::HAS_MANY, 'PostRecord', 'author_id'],
+        'profile' => [self::HAS_ONE, ProfileRecord::class, 'user_id'],
+        'posts' => [self::HAS_MANY, PostRecord::class, 'author_id'],
     ];
     
     // Properties (public for AR)
@@ -1715,14 +1714,14 @@ class UserRecord extends TActiveRecord
     public $status;
     public $created_at;
     
-    // Finder (required for dynamic methods)
+    // Finder (optional since 4.3.3; kept for IDE return-type hints)
     public static function finder($className = __CLASS__)
     {
         return parent::finder($className);
     }
     
     // Event handlers
-    protected function onInsert($param)
+    public function onInsert($param)
     {
         parent::onInsert($param);
         // Custom logic
@@ -1738,7 +1737,7 @@ class UserRecord extends TActiveRecord
 
 **"No primary key found" Error**:
 
-This occurs when using primary key methods on a table without a defined primary key.
+`TDbException` (`dbtablegateway_no_primary_key_found`) is thrown when a primary key method (`findByPk()`, `findAllByPks()`, `deleteByPk()`) is used on a table without a defined primary key.
 
 Solution: Use alternative find methods:
 
@@ -1753,15 +1752,15 @@ $user->deleteAll('id = ?', [1]);
 **State Error on Save**:
 
 ```php
-// Error: Cannot save a deleted record
-if ($record->_recordState === TActiveRecord::STATE_DELETED) {
-    throw new Exception('Cannot save deleted record');
-}
+// save() on a deleted record throws TActiveRecordException (ar_save_invalid);
+// delete() on a new or already deleted record throws ar_delete_invalid.
+$record->delete();
+$record->save();   // throws
 ```
 
 **Relationship Not Loading**:
 
-Ensure the relationship is properly defined and the foreign key column exists:
+Ensure the relationship is properly defined, the table declares the foreign key (otherwise `ar_relations_missing_fk` is thrown), and the record class does not declare a public property of the relation name (a declared property bypasses the lazy load):
 
 ```php
 public static $RELATIONS = [
@@ -1775,17 +1774,19 @@ public static $RELATIONS = [
 
 ```php
 // In your record class
-protected function onCreateCommand($param)
+public function onCreateCommand($param)
 {
+    parent::onCreateCommand($param);
     $command = $param->getCommand();
     Prado::trace('SQL: ' . $command->getText());
 }
 
-// Check record state
-echo $record->_recordState;
+// Inside a record class: check the state (protected property)
+echo $this->_recordState;
 
-// Check loaded relationships
-print_r($record->_relationsObjs);
+// Check relation definitions and whether a relation is set
+print_r($record->getRecordRelations());
+var_dump(isset($record->author));
 ```
 
 ---
@@ -1813,6 +1814,14 @@ const STATE_DELETED = 2;
 public static function finder($className = __CLASS__)
 public static function getRecordManager()
 public static function createRecord($type, $data)
+public static function getActiveDbConnection()
+```
+
+**Static Properties**:
+
+```php
+public static $COLUMN_MAPPING = [];   // physical column => property
+public static $RELATIONS = [];        // relation name => [type, class, fkOrAssociation, condition, params]
 ```
 
 **Instance Methods**:
@@ -1821,6 +1830,7 @@ public static function createRecord($type, $data)
 public function save()
 public function delete()
 public function deleteByPk($keys)
+public function deleteAllByPks($keys)   // alias of deleteByPk()
 public function deleteAll($criteria = null, $parameters = [])
 
 public function find($criteria, $parameters = [])
@@ -1837,18 +1847,27 @@ public function setDbConnection($connection)
 public function getRecordTableInfo()
 public function getColumnValue($columnName)
 public function setColumnValue($columnName, $value)
+public function getRecordGateway()
+public function getInvalidFinderResult()
+public function setInvalidFinderResult($value)
+public function getRecordColumnValues(): array          // @since 4.3.3
+public function getRecordRelation($property)
+public function getRecordRelations()
+public function hasRecordRelation($property)
 public function toArray()
 public function toJSON()
 public function copyFrom($data)
 public function equals(TActiveRecord $record, $strict = false)
 ```
 
+**Magic Methods**: `__call()` (dynamic finders and `with…()`), `__get()`, `__set()`, `__isset()` and `__unset()` (relation properties; `__isset()`/`__unset()` `@since 4.3.3`).
+
 **Event Methods**:
 
 ```php
-protected function onInsert($param)
-protected function onUpdate($param)
-protected function onDelete($param)
+public function onInsert($param)
+public function onUpdate($param)
+public function onDelete($param)
 public function onCreateCommand($param)
 public function onExecuteCommand($param)
 ```
@@ -1886,9 +1905,18 @@ public function findRecordsByPks(TActiveRecord $record, $keys)
 public function findRecordsByCriteria(TActiveRecord $record, $criteria, $iterator = false)
 public function findRecordBySql(TActiveRecord $record, $criteria)
 public function findRecordsBySql(TActiveRecord $record, $criteria)
+public function findRecordsByIndex(TActiveRecord $record, $criteria, $fields, $values)
+public function getRecordTableInfo(TActiveRecord $record)
+public function getTableInfo(IDataConnection $connection, $tableName)
+public function getDataGatewayClass()
+public function setDataGatewayClass($value)
+public function onCreateCommand($sender, $param)
+public function onExecuteCommand($sender, $param)
 public function insert(TActiveRecord $record)
 public function update(TActiveRecord $record)
 public function delete(TActiveRecord $record)
+public function deleteRecordsByPk(TActiveRecord $record, $keys)
+public function deleteRecordsByCriteria(TActiveRecord $record, $criteria)
 public function countRecords(TActiveRecord $record, $criteria)
 ```
 
@@ -1915,11 +1943,17 @@ public function getLimit()
 public function setLimit($value)
 public function getOffset()
 public function setOffset($value)
+public function getSelect()
+public function setSelect($value)
+public function getIsNamedParameters()
 ```
 
 ### Relationship Classes
 
-**TActiveRecordRelationContext**: Manages relationship fetching
+**TActiveRecordRelation**: Abstract base of the handlers; returned by `with…()` and forwards finder calls to the source finder
+([`TActiveRecordRelation`](Relations/TActiveRecordRelation.md))
+
+**TActiveRecordRelationContext**: Holds the relation definition and creates the handler
 
 **TActiveRecordBelongsTo**: Handles belongs-to relationships
 

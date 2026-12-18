@@ -10,6 +10,8 @@
 ## Overview
 Active counterpart to TLiteralColumn for use in [TActiveDataGrid](./TActiveDataGrid.md). If sorting is allowed, replaces header links/buttons with active controls.
 
+`class TActiveLiteralColumn extends TLiteralColumn`, since 3.1.9. It overrides only the protected `initializeHeaderCell()` with the same active sort-header logic as [TActiveBoundColumn](./TActiveBoundColumn.md) (including the tooltip).
+
 ## See Also
 
 - `TLiteralColumn`, [TActiveDataGrid](./TActiveDataGrid.md), [TActiveBoundColumn](./TActiveBoundColumn.md)

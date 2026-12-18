@@ -15,6 +15,7 @@ This file defines the JavaScript package registry for PRADO. It declares all JS 
 | `prado` | `Prado\Web\Javascripts\source\prado` |
 | `jquery` | `Vendor\bower-asset\jquery\dist` |
 | `jquery-ui` | `Vendor\bower-asset\jquery-ui` |
+| `highlightjs-line-numbers` | `Vendor\bower-asset\highlightjs-line-numbers.js\dist` |
 | `tinymce` | `Vendor\bower-asset\tinymce` |
 | `highlightjs` | `Vendor\bower-asset\highlightjs` |
 | `clipboard` | `Vendor\bower-asset\clipboard\dist` |
@@ -39,10 +40,14 @@ This file defines the JavaScript package registry for PRADO. It declares all JS 
 | `inlineeditor` | `prado/activecontrols/inlineeditor.js` |
 | `activefileupload` | `prado/activefileupload/activefileupload.js` |
 | `activedatepicker` | `prado/activecontrols/activedatepicker.js` |
+| `jquery` / `jqueryui` | `jquery/jquery.js` / `jquery-ui/jquery-ui.js` |
+| `tinymce` | `tinymce/tinymce.js` |
+| `highlightjs` | `highlightjs/highlight.pack.js`, `highlightjs-line-numbers/highlightjs-line-numbers.min.js` |
+| `clipboard` | `clipboard/clipboard.js` |
 
 ## Dependencies
 
-Key dependencies include: `prado` requires `jquery`, `ajax` requires `jquery` and `prado`, `activedatepicker` requires `jquery`, `prado`, `datepicker`, and `ajax`.
+Dependency-only packages: `effects` (`jquery`, `jqueryui`) and `texthighlight` (`jquery`, `prado`, `highlightjs`, `clipboard`). Key dependencies include: `prado` requires `jquery`, `ajax` requires `jquery` and `prado`, `activedatepicker` requires `jquery`, `prado`, `datepicker`, and `ajax`.
 
 ## See Also
 

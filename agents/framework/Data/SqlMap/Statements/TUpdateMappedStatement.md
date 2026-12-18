@@ -16,7 +16,7 @@ Inherits from [`TMappedStatement`](./TMappedStatement.md).
 
 ## Description
 
-`TUpdateMappedStatement` handles `<update>` statements.
+`TUpdateMappedStatement` handles `<update>` statements. It inherits `executeUpdate()` from `TMappedStatement` and overrides `executeInsert()`, `executeQueryForMap()`, `executeQueryForList()` and `executeQueryForObject()` to throw `TSqlMapExecutionException` (`sqlmap_cannot_execute_insert`, `sqlmap_cannot_execute_query_for_map`, `sqlmap_cannot_execute_query_for_list`, `sqlmap_cannot_execute_query_for_object`). [`TDeleteMappedStatement`](./TDeleteMappedStatement.md) extends it.
 
 ## See Also
 

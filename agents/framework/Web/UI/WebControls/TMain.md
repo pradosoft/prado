@@ -7,6 +7,7 @@
 **Location:** `framework/Web/UI/WebControls/TMain.php`
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `THtmlElement`
+**Since:** 4.3.3
 
 ## Overview
 TMain represents the HTML5 `<main>` element — the dominant content area of the `<body>`. The main content consists of content directly related to or expanding upon the central topic of the document. There should be only one `<main>` element per page.
@@ -36,5 +37,3 @@ Inherits all properties from [TWebControl](./TWebControl.md) and [THtmlElement](
 - [THtmlElement](./THtmlElement.md)
 - [THeader](./THeader.md)
 - [TFooter](./TFooter.md)
-
-**@since 4.3.3**

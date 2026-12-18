@@ -16,15 +16,20 @@ Inherits from `TPagedList`.
 
 ## Description
 
-`TSqlMapPagedList` implements a list with paging functionality that retrieves data from a SqlMap statement. It fetches the current, previous, and next pages at once (3x page size) to enable navigation.
+`TSqlMapPagedList` is a `TPagedList` with custom paging that retrieves each page from a mapped statement. The constructor is `__construct(IMappedStatement $statement, $parameter, $pageSize, $delegate = null, $page = 0)`; it attaches a handler to `OnFetchData` and loads page `$page`. Each fetch reads the previous, current and next page in one query (the first page reads two pages), so the list knows whether neighbor pages exist. Use `TSqlMapGateway::queryForPagedList($statementName, $parameter = null, $pageSize = 10, $page = 0)` or `queryForPagedListWithRowDelegate($statementName, $delegate, $parameter = null, $pageSize = 10, $page = 0)` to create one.
 
 ## Key Properties
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `PageSize` | `int` | Number of records per page |
-| `PageIndex` | `int` | Current page number (0-based) |
-| `PageCount` | `int` | Total number of pages |
+Inherited from `TPagedList`: `PageSize`, `CurrentPageIndex` (0-based) and `IsFirstPage`. The total row count is unknown, so `VirtualCount` is not set and `PageCount` is `-1`.
+
+| Added property | Description |
+|----------|-------------|
+| `IsNextPageAvailable` (read-only) | `true` when the lookahead found a next page |
+| `IsPreviousPageAvailable` (read-only) | `true` when the lookbehind found a previous page |
+| `IsLastPage` (read-only) | Overrides `TPagedList`; `true` when no next page is available |
+| `IsMiddlePage` (read-only) | `true` when the page is neither first nor last |
+
+`nextPage()` and `previousPage()` return `false` when that page is not available. `setCustomPaging()` is disabled and throws `TSqlMapException` (`sqlmap_must_enable_custom_paging`).
 
 ## Usage
 
@@ -36,6 +41,7 @@ foreach ($pagedProducts as $product) {
 }
 
 // Navigate pages
+$pagedProducts->nextPage();
 $pagedProducts->gotoPage(2);
 ```
 
@@ -47,3 +53,7 @@ $pagedProducts->gotoPage(2);
 ## Category
 
 SqlMap DataMapper
+
+## Change Log
+
+- 4.3.3 — `getIsLastPage()` counts the next-page array; it called `getCount()` on an array.

@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TColorPickerMode defines the UI mode for TColorPicker control.
+TColorPickerMode extends `\Prado\TEnumerable` (since 3.0.4) and defines the UI mode (`Mode` property) of the TColorPicker control.
 
 ## Constants
 

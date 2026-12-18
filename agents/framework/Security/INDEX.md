@@ -11,52 +11,52 @@ Authentication, authorization, user management, and role-based access control (R
 
 ### Interfaces
 
-- **`IUser`** — User object contract: `getName()`, `getIsGuest()`, `getRoles()`.
-- **`IUserManager`** — User repository contract: `getUser($username)`, `validateUser($username, $password)`.
+- **[`IUser`](IUser.md)** — User object contract: `getName()`, `getIsGuest()`, `getRoles()`.
+- **[`IUserManager`](IUserManager.md)** — User repository contract: `getUser($username)`, `validateUser($username, $password)`.
 
 ### User & User Management
 
-- **`TUser`** — Default user implementation. Properties: `Name`, `Roles` (array), `IsGuest`. State is persisted in the session. Supports dynamic properties for custom user data.
+- **[`TUser`](TUser.md)** — Default user implementation. Properties: `Name`, `Roles` (array), `IsGuest`. State is persisted in the session. Supports dynamic properties for custom user data.
 
-- **`TUserManager`** — In-memory user store implementing `IUserManager`. Supports configurable password hashing (`MD5`, `SHA1`, custom). Register in `application.xml` as a module.
+- **[`TUserManager`](TUserManager.md)** — In-memory user store implementing `IUserManager`, loaded from configuration or a `UserFile`. `PasswordMode` is a [`TUserManagerPasswordMode`](TUserManagerPasswordMode.md) value (`Clear`, `MD5` default, `SHA1`); passwords compare with `hash_equals()`. Register in `application.xml` as a module.
 
-- **`TDbUserManager`** — Database-backed user manager. Queries a factory subclass implementation of [`TDbUser`](TDbUser.md).
+- **[`TDbUserManager`](TDbUserManager.md)** — Database-backed user manager ([`TDbModule`](../Util/TDbModule.md)). Queries a factory subclass implementation of [`TDbUser`](TDbUser.md).
 
-- **`TDbUser`** — Extends `TUser` with database persistence. Implements the database functions of TDbUserManager.
+- **[`TDbUser`](TDbUser.md)** — Abstract `TUser` subclass; subclasses implement `validateUser()` and `createUser()` against the database through the manager's connection.
 
 ### Authentication & Authorization
 
-- **`TAuthManager`** — Module that coordinates authentication and authorization. Properties: `UserManager`, `LoginPage`, `AuthExpire`, `AllowAutoLogin`. Manages session-based auth, cookie auto-login, login/logout events, and redirect-to-login on auth failure. Enforces `TAuthorizationRule` collection.
+- **[`TAuthManager`](TAuthManager.md)** — Module that coordinates authentication and authorization. Properties: `UserManager`, `LoginPage`, `AuthExpire`, `AllowAutoLogin`. Manages session-based auth, cookie auto-login, login/logout events, and redirect-to-login on auth failure. Enforces `TAuthorizationRule` collection.
 
-- **`TAuthorizationRule`** — Single access control rule. Matches on: HTTP verb, user name (or `*`/`?` wildcards), roles, IP address, page/action. Priority-ordered.
+- **[`TAuthorizationRule`](TAuthorizationRule.md)** — Single `allow`/`deny` rule. Matches on HTTP verb, user name (or `*` everyone, `?` guests, `@` authenticated users), roles, and IP address (with `*` wildcards). Priority-ordered.
 
-- **`TAuthorizationRuleCollection`** — Ordered collection of [`TAuthorizationRule`](TAuthorizationRule.md) objects; first matching rule wins.
+- **[`TAuthorizationRuleCollection`](TAuthorizationRuleCollection.md)** — Ordered collection of [`TAuthorizationRule`](TAuthorizationRule.md) objects; first matching rule wins.
 
 ### Cryptography
 
-- **`TSecurityManager`** — Hash computation (`computeHash()`), encryption/decryption (`encrypt()` / `decrypt()`), HMAC token generation and validation. Used by `TPage` for page-state signing.
+- **[`TSecurityManager`](TSecurityManager.md)** — HMAC data signing (`hashData()` / `validateData()`) and encryption (`encrypt()` / `decrypt()`). `EncryptionVersion` selects the format written: `1` (default on 4.3.3, 128-bit cipher key) or `2` (HKDF-derived full-length keys, always authenticated); `decrypt()` reads both. Generated keys are 256 bits. Used for page-state signing and auto-login cookies.
 
-- **`TUserManagerPasswordMode`** — Enum: `Clear`, `MD5`, `SHA1`.
+- **[`TUserManagerPasswordMode`](TUserManagerPasswordMode.md)** — Enum: `Clear`, `MD5`, `SHA1`.
 
 ## Subdirectory: [Permissions/](Permissions/INDEX.md)
 
 Advanced RBAC with permission hierarchies and dynamic authorization.
 
-- **`IPermissions`** — Interface for classes that declare their own permissions. Method: `getPermissions()` returns array of [`TPermissionEvent`](Permissions/TPermissionEvent.md). Attach [`TPermissionsBehavior`](Permissions/TPermissionsBehavior.md) automatically when registered with [`TPermissionsManager`](Permissions/TPermissionsManager.md).
+- **[`IPermissions`](Permissions/IPermissions.md)** — Interface for classes that declare their own permissions. Method: `getPermissions()` returns array of [`TPermissionEvent`](Permissions/TPermissionEvent.md). Attach [`TPermissionsBehavior`](Permissions/TPermissionsBehavior.md) automatically when registered with [`TPermissionsManager`](Permissions/TPermissionsManager.md).
 
-- **`TPermissionsManager`** — [`TModule`](../TModule.md) subclass. Manages role hierarchy (roles containing other roles, recursively resolved) and named permissions. `SuperRoles` bypass all checks; `DefaultRoles` are silently merged into every user. Supports wildcard matching (`blog.*`, `*`). Loads dynamic roles/permissions from [`TDbParameterModule`](../Util/TDbParameterModule.md). Configure in `application.xml`.
+- **[`TPermissionsManager`](Permissions/TPermissionsManager.md)** — [`TModule`](../TModule.md) subclass. Manages role hierarchy (roles containing other roles, recursively resolved) and named permissions. `SuperRoles` bypass all checks; `DefaultRoles` are silently merged into every user. Supports wildcard matching (`blog.*`, `*`). Loads dynamic roles/permissions from [`TDbParameterModule`](../Util/TDbParameterModule.md). Configure in `application.xml`.
 
-- **`TPermissionsManagerPropertyTrait`** — Shared trait providing the `PermissionsManager` property accessor; used by controls and behaviors that need a typed reference to [`TPermissionsManager`](Permissions/TPermissionsManager.md).
+- **[`TPermissionsManagerPropertyTrait`](Permissions/TPermissionsManagerPropertyTrait.md)** — Shared trait providing the `PermissionsManager` property accessor; used by the permission behaviors to hold a reference to [`TPermissionsManager`](Permissions/TPermissionsManager.md).
 
-- **`TPermissionsBehavior`** — Behavior automatically attached to `IPermissions` classes. Intercepts specified dynamic events to enforce permissions.
+- **[`TPermissionsBehavior`](Permissions/TPermissionsBehavior.md)** — Behavior automatically attached to `IPermissions` classes. Intercepts specified dynamic events to enforce permissions.
 
-- **`TPermissionsConfigurationBehavior`** — Integrates per-page permission configuration with the page authorization lifecycle.
+- **[`TPermissionsConfigurationBehavior`](Permissions/TPermissionsConfigurationBehavior.md)** — Loads per-page `<permissions>` configuration into the manager.
 
-- **`TPermissionEvent`** — Defines a permission: `PermissionName`, `Roles`, `Rules`.
+- **[`TPermissionEvent`](Permissions/TPermissionEvent.md)** — Defines a permission: `Name`, `Description`, `Events`, `Rules`.
 
-- **`TUserPermissionsBehavior`** / **`TUserOwnerRule`** — Behavior and rule for matching object ownership (e.g., "the user who created this record").
+- **[`TUserPermissionsBehavior`](Permissions/TUserPermissionsBehavior.md)** / **[`TUserOwnerRule`](Permissions/TUserOwnerRule.md)** — Behavior and rule for matching object ownership (e.g., "the user who created this record").
 
-- **`TPermissionsAction`** — Shell action: list roles and permissions, debug permission checks.
+- **[`TPermissionsAction`](Permissions/TPermissionsAction.md)** — Shell action: list roles and permissions, debug permission checks.
 
 ## Conventions
 
@@ -64,11 +64,11 @@ Advanced RBAC with permission hierarchies and dynamic authorization.
 - **Role hierarchy** — Roles can contain other roles; membership is recursive.
 - **Permission naming** — Use dot notation: `blog.post.create`, `admin.users.delete`.
 - **Wildcard rules** — `blog.*` matches all `blog.` permissions; priority determines evaluation order (lower number = evaluated first).
-- **Authorization rule wildcards** — `*` = all users, `?` = authenticated users only.
+- **Authorization rule wildcards** — `*` = all users, `?` = guests (unauthenticated) only, `@` = authenticated users only.
 - **`TAuthManager`** must be registered as a module before `TPermissionsManager` if both are used.
 
 ## Gotchas
 
 - `TAuthManager` redirects unauthenticated requests to `LoginPage` — ensure that page is publicly accessible (exempt from authorization rules).
-- Cookie auto-login stores a signed token; `TSecurityManager` must be configured for it to work securely.
+- Cookie auto-login stores a signed token; configure `ValidationKey`/`EncryptionKey` of `TSecurityManager` explicitly (and consider `EncryptionVersion="2"`, `UseEncryptionHmac="true"`) for it to work securely across nodes.
 - `TPermissionsManager` uses `TDbParameterModule` for dynamic roles — that module must be initialized first.

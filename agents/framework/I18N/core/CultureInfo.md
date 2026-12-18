@@ -11,7 +11,7 @@ Represents a specific locale/culture (e.g., `en_AU`, `zh_CN`, `fr_FR`). Wraps PH
 
 Culture names follow ISO 639 (`language`) + ISO 3166 (`REGION`) format, separated by underscore: `en_AU`, `pt_BR`. Neutral cultures are two-character language codes only (`en`, `fr`).
 
-Uses `TNumberFormatterTrait` to add `formatNumber()` / `formatCurrency()` support via PHP's `NumberFormatter` class. Unit formatting methods (`getUnit()`, `formatUnit()`, `formatPerUnit()`) are new in 4.3.3.
+Uses `TNumberFormatterTrait` to cache PHP's `NumberFormatter` for `formatNumber()`. The unit methods `getUnit()`, `formatUnit()`, and `formatPerUnit()` are @since 4.3.3.
 
 Static ICU data is cached in `self::$data` (shared across all instances, keyed by culture then bundle name) so repeated lookups within a request are cheap.
 
@@ -37,7 +37,7 @@ Static ICU data is cached in `self::$data` (shared across all instances, keyed b
 ### Construction & Configuration
 
 - `__construct($culture = 'en')` — Accepts a culture string; validates format with `/^[_\w]+$/`; empty string defaults to `'en'`.
-- `static getCultureInfo($culture = null)` — Returns a cached `CultureInfo` instance; falls back to application globalization culture when `$culture` is null.
+- `static getCultureInfo($culture = null)` — Returns a cached `CultureInfo` instance; falls back to the application globalization culture when `$culture` is null, and to `''` (the invariant `en` data) when there is none.
 - `static getInvariantCulture()` — Singleton returning a `CultureInfo('en')` instance. Shared — changes affect all callers.
 - `static validCulture($culture)` — Checks if culture exists in `getCultures()`, trying direct match, POSIX→BCP 47, and BCP 47→POSIX. **Expensive** (calls `getCultures()` internally). @since 4.3.3
 
@@ -52,7 +52,7 @@ Static ICU data is cached in `self::$data` (shared across all instances, keyed b
 
 - `findInfo($path, $key = null)` — Low-level ICU data accessor. Path is `/`-separated (e.g., `'calendar/default'`, `'Languages/en'`). Auto-detects bundle from path prefix if `$key` is null. Loads the bundle lazily and caches in `self::$data`.
 - `getCalendar()` — Returns default calendar name (e.g., `'gregorian'`).
-- `getNativeName()` — Culture name in its own language, e.g., `'Deutsch (Deutschland)'`.
+- `getNativeName()` — `string`: culture name in its own language, e.g., `'Deutsch (Deutschland)'`; the region part is omitted for a neutral culture.
 - `getEnglishName()` — Culture name in English using invariant culture data.
 - `getIsNeutralCulture()` — `true` if culture string is exactly 2 characters.
 - `getCountries()` — Localized country name array.
@@ -65,9 +65,12 @@ Static ICU data is cached in `self::$data` (shared across all instances, keyed b
 
 - `formatNumber($number, $format = null)` — Formats using `NumberFormatter::DECIMAL` by default. Falls back to `number_format()` if `NumberFormatter` unavailable.
 - `getUnits()` — Full ICU units bundle array.
-- `getUnit($unitType)` — Display name for a unit type string like `'digital-gigabyte'`. Hyphens are converted to `/` for ICU path traversal.
-- `formatUnit($number, $unitType)` — Returns localized `"{0} meters"` / `"{0} meter"` using plural form based on `$number == 1`.
-- `formatPerUnit($number, $unitType)` — Returns localized per-unit pattern (e.g., `"{0} per meter"`).
+- `getUnit($unitType): ?string` — Display name for a unit type string like `'digital-gigabyte'`. Hyphens are converted to `/` for ICU path traversal; `null` when the unit is unknown.
+- `formatUnit($number, $unitType): ?string` — Returns localized `"{0} meters"` / `"{0} meter"` using plural form based on `$number == 1`.
+- `formatPerUnit($number, $unitType): ?string` — Returns localized per-unit pattern (e.g., `"{0} per meter"`).
+
+## Change Log
+- 4.3.3 — `getNativeName()` and `getEnglishName()` omit the region (and the parentheses) for a culture without one.
 
 ## POSIX/BCP 47 Duality
 

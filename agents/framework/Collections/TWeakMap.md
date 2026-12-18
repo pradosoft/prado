@@ -6,6 +6,7 @@
 ## Class Info
 **Location:** `framework/Collections/TWeakMap.php`
 **Namespace:** `Prado\Collections`
+**Since:** 4.3.3
 
 ## Overview
 
@@ -32,7 +33,7 @@ Controlled by `setDiscardInvalid(?bool $value)`. The mode governs what happens w
 - **`false`**: the entry is retained with the value resolving to `null` on read. Count and key set remain stable. Use when callers need a stable key set (e.g., read-only snapshots or maps that must not silently shrink).
 - **`null`** (default — deferred resolution): the actual mode is not decided at construction time. The first operation that needs to know the mode (any add, remove, count, or iteration) resolves it automatically: mutable maps resolve to `true`; read-only maps resolve to `false`. After resolution the value is fixed for the lifetime of the object.
 
-The `null` default exists so that a map constructed before its `ReadOnly` state is finalised still ends up with a sensible mode. Pass `$discardInvalid` explicitly in the constructor if you know the desired mode up front — this avoids any ambiguity.
+The `null` default exists so that a map constructed before its `ReadOnly` state is finalized still ends up with a sensible mode. Pass `$discardInvalid` explicitly in the constructor if you know the desired mode up front — this avoids any ambiguity.
 
 **Lock:** once resolved from `null`, or set explicitly to `true`/`false`, `DiscardInvalid` is locked. Only code inside the class itself (constructor or protected subclass methods) may change it further. External callers attempting `setDiscardInvalid()` after resolution receive `TInvalidOperationException`.
 
@@ -55,7 +56,7 @@ $map->remove($key): mixed          // returns dereferenced value (null if GC'd)
 $map->removeItem($item): array     // removes all entries matching $item; returns [key => value]
 $map->clear(): void                // removes all entries, restarts WeakMap cache
 $map->contains($key): bool         // scrubs first, then delegates to parent
-$map->itemAt($key): mixed          // scrubs, resolves WeakReference, calls dyNoItem if absent
+$map->itemAt($key): mixed          // scrubs, resolves WeakReference, calls dyNoItem if absent; null key is the '' key
 $map->toArray(): array             // scrubs, resolves all WeakReferences
 $map->getCount(): int              // scrubs first
 $map->getIterator(): \Iterator     // iterates over toArray()
@@ -82,9 +83,11 @@ Resolves `WeakReference` back to the original object (null if GC'd). Resolves de
 
 `__clone()` clones the internal WeakMap via `weakClone()`.
 
-## Re-entrancy Guard
+## Scrubbing
 
-PHP's cyclic GC can fire destructors between any two opcodes. `scrubWeakReferences()` uses the `isScrubbing()` guard (from [TWeakCollectionTrait](./TWeakCollectionTrait.md)) to prevent a nested destructor call from modifying `$_d` while the outer scrub loop is iterating. Entries skipped by a nested call are cleaned on the next outer pass.
+`scrubWeakReferences()` follows the two-pass contract of [TWeakCollectionTrait](./TWeakCollectionTrait.md): pass 1 records the stored objects (the `WeakReference` or the wrapping `TEventHandler`) whose reference is dead, keyed by `spl_object_id` of the *stored* object; pass 2 unsets, from the current `$_d`, only the entries still holding such an object, so a key a destructor overwrote or removed in between is left alone. `isScrubbing()` guards against a nested scrub. `weakCustomAdd()` marks the WeakMap changed for a `TEventHandler` or explicit `WeakReference` whose object is already collected, and tracks an explicit `WeakReference`'s referent.
+
+`setDiscardInvalid(true)` on a populated map snapshots `$_d`, registers every live object, and removes only an entry whose referent has died and that is still unchanged; the constructor resolves a `null` `$discardInvalid` to `!ReadOnly` at once when data is supplied and defers it otherwise.
 
 ## Patterns & Gotchas
 
@@ -101,3 +104,7 @@ PHP's cyclic GC can fire destructors between any two opcodes. `scrubWeakReferenc
 - [TWeakCollectionTrait](./TWeakCollectionTrait.md) — WeakMap bookkeeping implementation
 - [TWeakList](./TWeakList.md) — List variant with weak values
 - [TWeakCallableCollection](./TWeakCallableCollection.md) — Priority list of weak callables
+
+## Change Log
+
+- 4.3.3 — Scrubbing and `setDiscardInvalid(true)` are identity-based and tolerate destructors that mutate the map.

@@ -23,25 +23,26 @@ Top-level entry points for the SqlMap (iBATIS-style) SQL mapping framework. Sepa
   ```php
   $manager = new TSqlMapManager($connection);
   $manager->configureXml('/path/to/sqlmap.xml');
-  $gateway = $manager->getDataMapper(); // returns TSqlMapGateway
+  $gateway = $manager->getSqlmapGateway(); // returns TSqlMapGateway
   ```
-  Key methods: `getDataMapper()`, `getDbConnection()`, `getMappedStatement($id)`, `getParameterMap($id)`, `getResultMap($id)`, `getCacheModel($id)`.
+  Key methods: `configureXml($file)`, `getSqlmapGateway()`, `getDbConnection()`, `getMappedStatement($id)`, `getParameterMap($id)`, `getResultMap($id)`, `getCacheModel($id)`.
 
 - **`TSqlMapGateway`** — Facade for executing mapped statements. All application code should use this class, not `TSqlMapManager` directly. Key methods:
   - `queryForObject($statement, $parameter)` — returns a single object or `null`
-  - `queryForList($statement, $parameter, $result, $skip, $max)` — returns array or `TList`
+  - `queryForList($statement, $parameter, $result, $skip, $max)` — returns an array or an `ArrayAccess` list (the statement's `ListClass`)
   - `queryForMap($statement, $parameter, $keyProperty, $valueProperty)` — returns assoc array keyed by a result property
   - `queryForPagedList($statement, $parameter, $pageSize)` — returns `TSqlMapPagedList`
   - `insert($statement, $parameter)` — returns generated key (if `<selectKey>` defined)
   - `update($statement, $parameter)` — returns affected row count
   - `delete($statement, $parameter)` — returns affected row count
-  - `beginTransaction()`, `commitTransaction()`, `rollbackTransaction()`
+  - `queryWithRowDelegate()`, `queryForPagedListWithRowDelegate()`, `queryForMapWithRowDelegate()`, `flushCaches()`, `registerTypeHandler()`
+  - Transactions are on the connection: `$gateway->getDbConnection()->beginTransaction()` (the gateway has no transaction methods).
 
-- **`TSqlMapConfig`** — `TModule` subclass registered in `application.xml`. Properties: `ConfigFile` (path to `sqlmap.xml`), `ConnectionID` (reference to a `TDataSourceConfig` module), `EnableCache`. Sets up `TSqlMapManager` during application init and stores it in `TApplication` parameters.
+- **`TSqlMapConfig`** — Module configuration class extending `TDataSourceConfig`, registered in `application.xml`. Properties: `ConfigFile` (path to `sqlmap.xml`), `ConnectionID` (reference to a `TDataSourceConfig` module), `EnableCache`. Loads and configures the `TSqlMapManager` from the config file; with `EnableCache` the configured manager is stored in the application cache.
 
 ## Patterns & Gotchas
 
 - **Always use `TSqlMapGateway`** for query execution — it provides transaction support, cache integration, and a clean API.
-- **`TSqlMapConfig`** auto-creates the `TSqlMapManager` and stores it in `TApplication` parameters under the module ID; retrieve with `Prado::getApplication()->getModule('sqlmap')->getClient()`.
-- Statement IDs are global within a `TSqlMapManager` instance; use dot-notation prefixes (`namespace.id`) for large projects.
-- Transactions wrap multiple gateway calls; always `commitTransaction()` or `rollbackTransaction()` in a `try`/`finally` block.
+- **`TSqlMapConfig`** auto-creates and caches the `TSqlMapManager`; retrieve the gateway with `Prado::getApplication()->getModule('sqlmap')->getClient()`.
+- Statement IDs are global within a `TSqlMapManager` instance; prefix IDs by convention (`account.findById`) in large projects; the `<sqlMap namespace>` attribute is not read by the code.
+- Transactions wrap multiple gateway calls; begin one on `getDbConnection()` and always `commit()` or `rollback()` it in a `try`/`finally` block.

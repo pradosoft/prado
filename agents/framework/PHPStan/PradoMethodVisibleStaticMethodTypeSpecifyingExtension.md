@@ -32,7 +32,7 @@ Implements `StaticMethodTypeSpecifyingExtension` and `TypeSpecifierAwareExtensio
 
 - `getClass()` returns `Prado::class` — extension applies only to `Prado` static calls.
 - `isStaticMethodSupported()` activates when the method is `method_visible`, both argument slots are present, and the context is `true()` (inside a truthy branch).
-- `specifyTypes()` extracts the first argument's object type and the second argument's constant string value (the method name). If exactly one constant string is found, it narrows the first argument's type to `OriginalType & HasMethodType($methodName)`.
+- `specifyTypes()` extracts the first argument's object type and the second argument's constant string value (the method name). If exactly one constant string is found, it narrows the first argument's type to `object & HasMethodType($methodName)` (PHPStan intersects it with the argument's existing type).
 
 ## Requirements
 

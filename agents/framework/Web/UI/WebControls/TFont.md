@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TFont encapsulates CSS style fields related to font settings. It provides properties for font name, size, and style attributes like bold, italic, underline, overline, and strikeout.
+TFont extends `TComponent` (since 3.0) and encapsulates CSS style fields related to font settings. It provides properties for font name, size, and style attributes like bold, italic, underline, overline, and strikeout.
 
 ## Key Properties/Methods
 
@@ -19,11 +19,12 @@ TFont encapsulates CSS style fields related to font settings. It provides proper
 - `getUnderline()` / `setUnderline()` - Gets or sets underline style
 - `getOverline()` / `setOverline()` - Gets or sets overline style
 - `getStrikeout()` / `setStrikeout()` - Gets or sets strikeout style
-- `getIsEmpty()` - Returns whether the font is empty
-- `reset()` - Clears the font
-- `mergeWith()` - Merges font with another
-- `copyFrom()` - Copies font fields from another
-- `toString()` - Returns CSS style string representation
+- `getIsEmpty()` - Returns whether no font field has been set
+- Size and Name are strings (default `''`); the style flags default to `false` and are tracked together with `IS_SET_*` flag constants so that `mergeWith()` and `copyFrom()` handle only set fields
+- `reset()` - Clears the font (flags, name and size)
+- `mergeWith($font)` - Copies only the fields that are not yet set here from `$font`
+- `copyFrom($font)` - Overwrites fields with every field that is set in `$font`
+- `toString()` - Returns the CSS style string (`font-weight`, `font-style`, `text-decoration`, `font-size`, `font-family`)
 - `addAttributesToRender()` - Adds CSS attributes to renderer
 
 ## See Also

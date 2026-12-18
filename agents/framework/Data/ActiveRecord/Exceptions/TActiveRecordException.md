@@ -16,9 +16,9 @@ Inherits from `Prado\Exceptions\TDbException`.
 
 ## Description
 
-`TActiveRecordException` is the base exception class for all Active Record errors. It extends the framework's standard exception hierarchy via `TDbException`. Accepts a message key that is looked up in the Prado exception message catalog.
+`TActiveRecordException` is the base exception class for all Active Record errors. It extends the framework's standard exception hierarchy via `TDbException`. Accepts a message key (followed by optional message parameters) as `TDbException` does, but the key is looked up in the Active Record catalog `framework/Data/ActiveRecord/Exceptions/messages.txt`, not in `framework/Exceptions/messages/messages.txt`.
 
-The exception message file is determined by the preferred language set in the application. It searches for a language-specific message file (e.g., `messages-fr.txt`) before falling back to the default `messages.txt`.
+The protected `getErrorMessageFile()` override resolves the catalog from `Prado::getPreferredLanguage()`: it uses `messages-<lang>.txt` in the `Exceptions` directory when that file exists, and falls back to `messages.txt` otherwise. New Active Record error codes are added to that catalog.
 
 ## See Also
 

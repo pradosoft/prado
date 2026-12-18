@@ -4,13 +4,15 @@ Core I18N engine providing culture information, message source backends, message
 
 ## Classes
 
-- **`CultureInfo`** — Represents a specific locale (e.g., `en_AU`); provides number/currency/unit formatting via `TNumberFormatterTrait`; methods: `getCurrency()`, `getDateTimeFormat()`, `getNumberFormat()`, `getUnit($type, $unit)`.
+- **`CultureInfo`** — Represents a specific locale (e.g., `en_AU`); ICU locale data via `findInfo()`, number/unit formatting via `TNumberFormatterTrait`; methods: `getCultureInfo()`, `getNativeName()`, `getUnit($unitType)`, `formatUnit()`.
 
 - **`CultureInfoUnits`** — Data class holding ICU unit bundle data for `CultureInfo::getUnit()` / `formatUnit()` / `formatPerUnit()`.
 
-- **`TNumberFormatterTrait`** — Shared trait providing `formatNumber()`, `formatCurrency()`, `formatPercentage()` using ICU pattern strings.
+- **`TIntlDateFormatterTrait`** — Trait caching `\IntlDateFormatter` instances (@since 4.3.3).
 
-- **`IMessageSource`** — Interface for translation backends; methods: `load($catalogue)`, `translateMessage($catalogue, $message, $params, $locale)`, `setCulture($locale)`, `setCache($cache)`.
+- **`TNumberFormatterTrait`** — Shared trait providing the cached `\NumberFormatter` factory `getFormatter()`.
+
+- **`IMessageSource`** — Interface for translation backends; methods: `load()`, `read()`, `save()`, `append()`, `delete()`, `update()`, `catalogues()`, `setCulture()`, `getCulture()`.
 
 - **`MessageSource`** — Abstract base with factory method `MessageSource::factory($type, $source)`; valid types: `'XLIFF'`, `'PHP'`, `'gettext'`, `'Database'`.
 
@@ -24,9 +26,9 @@ Core I18N engine providing culture information, message source backends, message
 
 - **`TMessageSourceIOException`** — Exception thrown on catalogue read/write failures.
 
-- **`MessageFormat`** — Looks up translated strings from a `MessageSource` and applies token substitution.
+- **`MessageFormat`** — Looks up translated strings from an `IMessageSource` and applies literal `strtr()` token substitution.
 
-- **`ChoiceFormat`** — Evaluates ICU-style choice expressions for plural/interval rules.
+- **`ChoiceFormat`** — Prado choice notation (bracket sets and `{n: expression}`) selecting a string for a number; parsed without `eval()`.
 
 - **`MessageCache`** — Filesystem cache for compiled message catalogues; invalidates when source file `mtime` changes.
 

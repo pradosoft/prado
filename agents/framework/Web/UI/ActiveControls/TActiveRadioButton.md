@@ -16,8 +16,13 @@ Active counterpart to TRadioButton with AutoPostBack enabled by default. Text an
 - `setChecked($value)` - Sets checked state with client-side update
 - `raiseCallbackEvent($param)` - Raises callback event
 - `onCallback($param)` - Event raised when callback is requested
+- `getDefaultLabelID()` (protected) - The `id` of the `LabelAttributes`, or the client ID with `_label` when they have none
 - `getClientClassName()` - Returns `Prado.WebUI.TActiveRadioButton`
 
 ## See Also
 
 - `TRadioButton`, [ICallbackEventHandler](./ICallbackEventHandler.md), [TActiveRadioButtonList](./TActiveRadioButtonList.md)
+
+## Change Log
+
+- 4.3.3 — A default label ID is kept in `LabelAttributes`; the radio button recursed without end (#1661).

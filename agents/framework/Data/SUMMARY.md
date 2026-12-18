@@ -1,19 +1,25 @@
 # Data/SUMMARY.md
 
-Database access layer providing PDO wrapper plus three complementary data-access patterns: raw commands, stateless table gateway, stateful active record, and XML-based SQL mapping.
+Database access layer: a driver-agnostic interface layer (`IData*`, with `IDb*` SQL/PDO markers) over a PDO implementation, per-driver knowledge in [`TDbDriverCapabilities`](TDbDriverCapabilities.md), and three patterns on top (table gateway, Active Record, SqlMap).
 
 ## Classes
 
-- **`TDbConnection`** — PDO wrapper; properties: `ConnectionString`, `Username`, `Password`, `Charset`, `Attributes`; methods: `open()`, `close()`, `createCommand($sql)`, `beginTransaction()`, `quoteTableName()`, `quoteColumnName()`.
+- **`IDataConnection`**, **`IDbConnection`**, **`IDataCommand`**, **[`IDbCommand`](IDbCommand.md)**, **`IDataReader`**, **`IDataTransaction`** — the interfaces drivers implement; `IDb*` are SQL/PDO-only discovery markers (@since 4.3.3).
 
-- **`TDbCommand`** — Wraps prepared PDO statement; methods: `execute()`, `query()`, `queryRow()`, `queryColumn()`, `queryScalar()`, `bindParameter()`, `bindValue()`.
+- **`TDbConnection`** — PDO wrapper; `ConnectionString`, `Username`, `Password`, `Charset`, `Socket`, `Active`, `TransactionClass`; `createCommand()`, `beginTransaction()`, `commit()`, `rollback()`.
 
-- **`TDbDataReader`** — Iterator over PDO result set; methods: `read()`, `readAll()`, `nextResult()`; implements `Iterator` and `Countable`.
+- **`TDbCommand`** — prepared-lazily SQL statement; `bindValue()`, `bindParameter()`, `execute()`, `query()`, `queryRow()`, `queryScalar()`, `queryColumn()`, `queryAll()`.
 
-- **`TDbTransaction`** — Transaction wrapper; methods: `commit()`, `rollBack()`; property: `Active`.
+- **`TDbDataReader`** — forward-only result reader; `read()`, `readAll()`, `nextResult()`.
 
-- **`TDataSourceConfig`** — Configuration holder for connection pooling and datasource settings.
+- **[`TDataTransaction`](TDataTransaction.md)**, **`TDbTransaction`** — transaction token; `commit()`, `rollback()`, `Active`; events `OnCommit`, `OnRollback`.
 
-- **`TDbColumnCaseMode`** — Enum: `Preserved`, `LowerCase`, `UpperCase`.
+- **`TDbDriverCapabilities`** — static per-driver capabilities: charset, socket DSN, post-connect setup, command and metadata class lookup.
 
-- **`TDbNullConversionMode`** — Enum: `Preserved`, `EmptyStringToNull`, `NullToEmptyString`.
+- **`TDbDriver`**, **`TDataCharset`**, **`TDbColumnCaseMode`**, **`TDbNullConversionMode`** — enumerations.
+
+- **`TDataSourceConfig`**, **`TDbPropertiesTrait`** — shared-connection configuration module and connection-owning trait.
+
+## Subdirectories
+
+`DataGateway/` (table gateway, criteria), `ActiveRecord/` (ORM), `SqlMap/` (XML SQL mapping), `Common/` (metadata, command builders, drivers).

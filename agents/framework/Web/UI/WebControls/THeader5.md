@@ -8,11 +8,11 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THeader5 is a simple control for rendering h5 elements with theme support. It extends THtmlElement and allows themes to redefine the TagName via TWebControlDecorator.
+THeader5 is a simple control for rendering h5 elements with theme support. It extends THtmlElement (since 3.2a) and allows themes to redefine the TagName via TWebControlDecorator.
 
 ## Key Properties/Methods
 
-- `getDefaultTagName()` - Returns 'h5'
+- `getDefaultTagName()` - Returns 'h5' (`TagName` can still be set, for example by a skin)
 
 ## See Also
 

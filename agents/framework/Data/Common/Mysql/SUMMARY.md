@@ -1,13 +1,13 @@
 # Data/Common/Mysql/SUMMARY.md
 
-MySQL/MariaDB driver-specific implementations of database metadata and query-builder abstractions.
+MySQL/MariaDB driver-specific implementations of the database metadata and query-builder abstractions (PDO driver `mysql`).
 
 ## Classes
 
-- **`TMysqlMetaData`** — Extends `TDbMetaData`; uses `SHOW FULL COLUMNS FROM` and `SHOW INDEX FROM` for introspection; handles MySQL-specific types including `enum`, `set`, unsigned numerics.
+- **`TMysqlMetaData`** — Extends `TDbMetaData`. `SHOW FULL FIELDS` and `SHOW INDEX` for columns and primary keys, `INFORMATION_SCHEMA` for foreign keys, case-insensitive table-name resolution, backtick quoting.
 
-- **`TMysqlTableInfo`** — Extends `TDbTableInfo`; stores MySQL-specific attributes: engine, charset, collation.
+- **`TMysqlTableInfo`** — Extends `TDbTableInfo`; implements `IDataHasSchema` (the schema is the database). Full name is `` `db`.`table` ``.
 
-- **`TMysqlTableColumn`** — Extends `TDbTableColumn`; adds MySQL-specific attributes: `auto_increment`, `unsigned`, `zerofill`, `enum`/`set` values list.
+- **`TMysqlTableColumn`** — Extends `TDbTableColumn`. Type map (`tinyint(1)` is boolean), `getAutoIncrement()`/`hasSequence()`, `getColumnType()`, `getDbTypeValues()` for `enum`/`set`.
 
-- **`TMysqlCommandBuilder`** — Extends `TDbCommandBuilder`; generates MySQL dialect with backtick quoting, `LIMIT`/`OFFSET`, `REPLACE INTO`, `LAST_INSERT_ID()`.
+- **`TMysqlCommandBuilder`** — Extends `TDbCommandBuilder`. `INSERT IGNORE` and `ON DUPLICATE KEY UPDATE` for the upsert family.

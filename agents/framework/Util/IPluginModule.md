@@ -5,17 +5,19 @@
 
 **Location:** `framework/Util/IPluginModule.php`
 **Namespace:** `Prado\Util`
+**Extends:** [`IModule`](../IModule.md)
+**Since:** 4.2.0
 
 ## Overview
-Interface for composer-based PRADO 4 extensions. Extends `[IModule](../TModule.md)`.
+Contract for the module of a Composer-based PRADO 4 extension.
 
-## Key Methods
+## Methods
 
 | Method | Description |
 |--------|-------------|
-| `getPluginPath(): string` | Returns the plugin directory path |
+| `getPluginPath()` | Returns the root directory of the plugin package. |
 
 ## See Also
 
-- `TPluginModule` - Base implementation
-- `TDbPluginModule` - Plugin with database
+- [`TPluginModule`](./TPluginModule.md) — base implementation
+- [`TDbPluginModule`](./TDbPluginModule.md) — plugin module with a database connection

@@ -6,6 +6,7 @@
 ## Class Info
 **Location:** `framework/Caching/TMemCache.php`
 **Namespace:** `Prado\Caching`
+**Extends:** [`TCache`](./TCache.md)
 
 ## Overview
 [TMemCache](./TMemCache.md) provides distributed caching using the memcached server. Supports multiple servers with weighted distribution.
@@ -45,6 +46,10 @@ return [
 - `PersistentID` - Memcached persistent connection ID; all instances sharing the same ID share one connection pool
 - `Options` - Memcached options array (see [Memcached constants](https://www.php.net/manual/en/memcached.constants.php)); **must be set after `init()`** — throws `TInvalidOperationException` if called before initialization
 
+## Expiration (@since 4.3.3)
+
+The `$expire` argument is a number of seconds, as for every [`ICache`](./ICache.md); `0` never expires. Memcached reads a time over 30 days as a Unix timestamp, so `toMemcachedExpire()` (protected) passes a longer time as the timestamp it ends at (`time() + $expire`). `MAX_RELATIVE_EXPIRE` (2592000) is the 30-day limit. A value that is already a Unix timestamp in the future is passed as is. `setValue()` and `addValue()` apply it.
+
 ## Persistent Connections
 
 When `PersistentID` is set, the `Memcached` instance persists between requests. If the persistent instance already has servers in its list, `init()` skips re-adding them (logged via trace).
@@ -57,3 +62,7 @@ When `PersistentID` is set, the `Memcached` instance persists between requests. 
 ## See Also
 
 - [TCache](./TCache.md) for full caching documentation
+
+## Change Log
+
+- 4.3.3 — An expiration time over 30 days is converted to a timestamp; Memcached read it as a 1970 timestamp and the value expired at once (#1578).

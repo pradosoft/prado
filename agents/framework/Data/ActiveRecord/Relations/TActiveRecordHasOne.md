@@ -92,3 +92,6 @@ Updates the associated foreign object by setting the foreign key value and savin
 ## Category
 
 ActiveRecord Relations
+
+## Change Log
+- 4.3.3 — The property is set to `null` when no foreign record matches (it kept a stale value).

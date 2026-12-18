@@ -6,6 +6,8 @@
 ## Class Info
 **Location:** `framework/Caching/TAPCCache.php`
 **Namespace:** `Prado\Caching`
+**Extends:** [`TCache`](./TCache.md)
+**Since:** 3.0b
 
 ## Overview
 `TAPCCache` provides in-memory caching using the APCu PHP extension. Data is stored in shared memory and persists for the duration of the PHP process (or PHP-FPM request).

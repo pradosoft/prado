@@ -6,72 +6,75 @@
 ## Class Info
 **Location:** `framework/Util/TParameterModule.php`
 **Namespace:** `Prado\Util`
+**Extends:** [`TModule`](../TModule.md)
+**Uses trait:** [`TInitializedTrait`](./Traits/TInitializedTrait.md)
+**Since:** 3.0
 
 ## Overview
-`TParameterModule` is a `[TModule](../TModule.md)` that loads named configuration parameters into the application's parameter store (`[TApplication](../TApplication.md)::getParameters()`). Parameters are simple name-value pairs or object instances that can be accessed anywhere in the application.
+`TParameterModule` loads application parameters from the content of its module tag and, optionally, from an external file, and adds them to `TApplication::getParameters()`. A parameter is a plain value or, when it has a class, a component created with its properties set. [`TDbParameterModule`](./TDbParameterModule.md) extends it with database storage.
 
 ## Configuration
 
-```xml
-<modules>
-    <module id="params" class="Prado\Util\TParameterModule">
-        <parameter id="siteName" value="My PRADO App" />
-        <parameter id="maxItems" value="50" />
-        <!-- Object parameter: class is instantiated and properties set -->
-        <parameter id="dbConfig" class="Prado\Data\TDbConnection"
-                   ConnectionString="mysql:host=localhost;dbname=mydb"
-                   Username="user" Password="secret" />
-    </module>
-</modules>
-```
-
-Alternatively, use an external parameter file:
+XML, with the parameters inside the module tag:
 
 ```xml
 <modules>
-    <module id="params" class="Prado\Util\TParameterModule"
-            ParameterFile="Application.Config.params" />
+  <module id="params" class="Prado\Util\TParameterModule">
+    <parameter id="siteName" value="My PRADO App" />
+    <parameter id="maxItems" value="50" />
+    <parameter id="mailer" Class="MyApp\TMailer" Host="localhost" Port="25" />
+  </module>
 </modules>
 ```
 
-## PHP Config Format
+An external file in namespace format (extension is the application's configuration extension, `.xml` or `.php`):
 
-```php
-'parameters' => [
-    'siteName' => 'My PRADO App',
-    'maxItems' => 50,
-    'dbConfig' => [
-        'class' => 'Prado\Data\TDbConnection',
-        'properties' => ['ConnectionString' => 'mysql:...'],
-    ],
-],
+```xml
+<module id="params" class="Prado\Util\TParameterModule" ParameterFile="Application.Config.params" />
 ```
 
-## Accessing Parameters
+An XML file has `<parameters><parameter id=... /></parameters>`; a PHP application's file returns the `parameters` array:
 
 ```php
-$params = [Prado](../Prado.md)::getApplication()->getParameters();
-$name = $params['siteName'];      // string
-$db   = $params['dbConfig'];      // [TDbConnection](../Data/TDbConnection.md) instance
+return [
+    'siteName' => 'My PRADO App',                       // scalar or object: the value
+    'choices' => ['value' => ['a', 'b']],               // 'value' entry, which can be an array
+    'mailer' => ['class' => 'MyApp\TMailer', 'properties' => ['Host' => 'localhost']],
+];
 ```
 
-## Key Properties
+In a PHP application configuration, the module is `['class' => 'Prado\Util\TParameterModule', 'properties' => ['ParameterFile' => 'Application.Config.params']]`.
+
+## Properties
 
 | Property | Description |
 |----------|-------------|
-| `ParameterFile` | Path alias to an external XML/PHP parameters file |
+| `ParameterFile` | Namespace path of the external file. The setter calls `assertUninitialized('ParameterFile')` (`TInvalidOperationException` after `init()`) and throws `TConfigurationException` `parametermodule_parameterfile_invalid` when the path does not resolve to a file. |
 
-## Key Methods
+## Loading (`init($config)` and `loadParameters($config)`)
 
-```php
-$module->init($config): void         // loads inline + file parameters
-protected function loadParameters($config): void  // internal; processes config node
-```
+1. The inline `$config` is loaded first, then the file, so a parameter in the file replaces one of the same ID in the module tag.
+2. With XML configuration and an application cache, the parsed file is cached under `TParameterModule:<path>` with a `TFileCacheDependency`; with PHP configuration, the file is `include`d.
+3. `loadParameters()` rules:
+
+| Source | Result |
+|--------|--------|
+| XML `<parameter id value="v">` | the string `v` |
+| XML `<parameter id>` without `value` or `Class` | the `TXmlElement` itself |
+| XML `<parameter id Class="C" A="1">` | `Prado::createComponent('C')`, each remaining attribute applied with `setSubProperty()`, then `dyInit($node)` |
+| PHP scalar or object | the value |
+| PHP `['value' => x]` | `x`, which can be an array |
+| PHP `['class' => 'C', 'properties' => [...]]` | the component, as above, `dyInit($array)` |
+| any other PHP array | skipped |
+
+A `<parameter>` without `id` throws `TConfigurationException` `parametermodule_parameterid_required`. `init()` ends with `markInitialized()`.
 
 ## Patterns & Gotchas
 
-- **Object parameters** — when `class` is specified, the object is instantiated once and stored. Properties from the config are set on the instance. Access via `$params['id']` returns the live object.
-- **Simple values are strings** — all simple `value=` parameters are stored as strings. Cast with `TPropertyValue::ensureInteger()` etc. when needed.
-- **`[TParameterizeBehavior](Behaviors/TParameterizeBehavior.md)`** — a behavior that reads properties from the parameter store and applies them to a module. Use this to configure modules from parameters rather than hard-coding values in XML.
-- **Ordering** — parameters declared in `application.xml` are processed in declaration order. Modules that depend on parameters should be declared after `TParameterModule`.
-- **`[TDbParameterModule](TDbParameterModule.md)`** extends this with database-backed storage and real-time capture of changes.
+- **XML values are strings** — cast with `TPropertyValue`; use a PHP configuration file to keep integers, booleans, and arrays.
+- **Order** — modules after `TParameterModule` in the configuration see its parameters; a [`TParameterizeBehavior`](./Behaviors/TParameterizeBehavior.md) reads the parameters to set module properties.
+- **Object parameters** — the object is created once at `init()` and the same instance is returned from `$app->getParameters()['mailer']`.
+
+## Change Log
+
+- 4.3.3 — A PHP array parameter of the form `['value' => ...]` is read as its value, as the application configuration reads it; it threw `TPhpErrorException` (#1587).

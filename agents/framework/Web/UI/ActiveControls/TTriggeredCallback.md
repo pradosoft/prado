@@ -12,9 +12,11 @@ Abstract base class for triggered callback controls. Observes a server control a
 
 ## Key Properties/Methods
 
-- `getControlID()` / `setControlID($value)` - ID of the control to observe
-- `getTargetControl()` - Gets the client ID of target control
-- `getTriggerOptions()` - Returns array of trigger options for client-side
+- `getControlID()` / `setControlID($value)` - ID of the control to observe (view state; default `''`)
+- `getTargetControl()` (protected) - Returns the client ID of the control found by `findControl()`; if none is found it returns the raw ID as an HTML element ID, and throws `TConfigurationException` (`ttriggeredcallback_invalid_controlid`) when the ID is empty
+- `getTriggerOptions()` (protected) - Returns `['ID' => ClientID, 'EventTarget' => UniqueID, 'ControlID' => target client ID]`; subclasses extend it
+
+Declaration: `abstract class TTriggeredCallback extends TCallback`, since 3.1.
 
 ## See Also
 

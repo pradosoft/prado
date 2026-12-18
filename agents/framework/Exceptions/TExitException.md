@@ -6,6 +6,7 @@
 ## Class Info
 **Location:** `framework/Exceptions/TExitException.php`
 **Namespace:** `Prado\Exceptions`
+**Since:** 4.3.0
 
 ## Overview
 TExitException is thrown to gracefully terminate the application with a specified exit code. Unlike PHP's `exit`, this allows proper exception handling and cleanup.
@@ -23,7 +24,7 @@ TExitException
 
 - Allows graceful application termination with a process exit code
 - Exit code stored separately from PHP's exception code
-- Not meant to be caught by anything other than `TApplication::run()`
+- Not meant to be caught by anything other than `TApplication::run()`, which raises `onEndRequest` and then calls `exit($e->getExitCode())`
 
 ## Constructor
 

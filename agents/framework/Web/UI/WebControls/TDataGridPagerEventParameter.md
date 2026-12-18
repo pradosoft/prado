@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-Event parameter for TDataGrid onPagerCreated events.
+Event parameter for TDataGrid onPagerCreated events. Extends `\Prado\TEventParameter` (since 3.0).
 
 ## Key Properties/Methods
 

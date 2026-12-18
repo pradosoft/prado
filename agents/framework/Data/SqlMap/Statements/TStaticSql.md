@@ -14,7 +14,7 @@ Container for static SQL text.
 
 ## Description
 
-`TStaticSql` holds static SQL text for a mapped statement.
+`TStaticSql` (extends `TComponent`) holds the prepared form of a statement's SQL text. `buildPreparedStatement($statement, $sqlString)` builds a [`TPreparedStatement`](./TPreparedStatement.md) with [`TPreparedStatementFactory`](./TPreparedStatementFactory.md), and `getPreparedStatement($parameter = null)` returns it. [`TSimpleDynamicSql`](./TSimpleDynamicSql.md) extends it.
 
 ## See Also
 

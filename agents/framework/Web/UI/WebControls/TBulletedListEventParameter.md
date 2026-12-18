@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-Event parameter for TBulletedList onClick events. Contains the zero-based index of the clicked item.
+Event parameter for TBulletedList onClick events. Extends `\Prado\TEventParameter` (since 3.0); the constructor takes the index. Contains the zero-based index of the clicked item.
 
 ## Key Properties/Methods
 

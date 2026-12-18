@@ -24,7 +24,7 @@ Localized number, currency, and percentage formatting control. Uses PHP's `Numbe
 |----------|------|-------------|
 | `Value` | float | The number to format |
 | `Pattern` | string | Custom ICU decimal pattern |
-| `Type` | string | Formatting type: `'decimal'`, `'currency'`, `'percentage'`, `'scientific'`, `'spellout'`, `'ordinal'`, `'duration'`, `'accounting'` |
+| `Type` | string | Formatting type: `'decimal'`, `'currency'`, `'percentage'`, `'scientific'`, `'spellout'`, `'ordinal'`, `'duration'`, `'rulebased'`, `'accounting'` |
 | `Currency` | string | 3-letter ISO 4217 currency code (e.g., `'USD'`, `'EUR'`) |
 | `DefaultText` | string | Text to display when Value is empty |
 | `Culture` | string | Locale (falls back to `TI18NControl` hierarchy) |

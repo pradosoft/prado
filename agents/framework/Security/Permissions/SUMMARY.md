@@ -6,18 +6,18 @@ Advanced RBAC with named permissions, role hierarchies, dynamic event-level auth
 
 - **`IPermissions`** — Implement on any class that declares its own permissions; method: `getPermissions($manager)` returns array of `TPermissionEvent`.
 
-- **`TPermissionsManager`** — `TModule` subclass managing role hierarchy and named permissions; auto-attaches `TPermissionsBehavior` to `IPermissions` classes; properties: `DefaultRoles`, `SuperRoles`, `PermissionsFile`, `DbParameter`.
+- **`TPermissionsManager`** — `TModule` subclass managing role hierarchy and named permissions; auto-attaches `TPermissionsBehavior` to `IPermissions` classes; properties: `DefaultRoles`, `SuperRoles`, `PermissionFile`, `DbParameter`.
 
 - **`TPermissionsManagerPropertyTrait`** — Shared trait providing `PermissionsManager` property accessor.
 
-- **`TPermissionsBehavior`** — Class behavior automatically attached to `IPermissions` implementors; intercepts dynamic events and calls `TPermissionsManager::isPermissionAllowed()`.
+- **`TPermissionsBehavior`** — Class behavior automatically attached to `IPermissions` implementors; intercepts dynamic events and checks `$user->can()` per mapped permission.
 
-- **`TPermissionsConfigurationBehavior`** — Behavior attached to `TPageConfiguration`; allows per-page XML to declare `<permissionrule>` entries.
+- **`TPermissionsConfigurationBehavior`** — Behavior attached to `TPageConfiguration`; loads a page configuration's `<permissions>` node into the manager.
 
-- **`TUserPermissionsBehavior`** — Behavior attached to `IUser`; adds permission-check methods (`can($permission)`) and caches role resolution.
+- **`TUserPermissionsBehavior`** — Behavior attached to `IUser`; adds `can($permission, $extra)` and handles `dyDefaultRoles`/`dyIsInRole`.
 
-- **`TPermissionEvent`** — Defines a permission: `PermissionName`, `Description`, `Events` (array of `dy*` event names triggering permission check).
+- **`TPermissionEvent`** — Defines a permission: `Name`, `Description`, `Events`, `Rules` (`Events` is an array of `dy*` event names triggering permission check).
 
-- **`TUserOwnerRule`** — Special `TAuthorizationRule` subclass; grants access only if current user "owns" the object being acted on.
+- **`TUserOwnerRule`** — Special `TAuthorizationRule` subclass; matches only when `$extra['username']` equals the current user name.
 
 - **`TPermissionsAction`** — Shell action: list roles and permissions, debug permission checks.

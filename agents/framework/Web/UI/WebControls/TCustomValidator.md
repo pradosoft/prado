@@ -8,13 +8,21 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TCustomValidator performs user-defined validation on both server-side and client-side. Supports custom validation functions.
 
-## Key Properties/Methods
+TCustomValidator extends `TBaseValidator` (since 3.0). It validates through a user handler of `OnServerValidate` and optionally a client-side JavaScript function. The client class is `Prado.WebUI.TCustomValidator`.
 
-- `ClientValidationFunction` - Name of client-side JS validation function
-- `onServerValidate()` - Server-side validation handler event
-- `evaluateIsValid()` - Invokes OnServerValidate event
+## Properties
+
+- `ClientValidationFunction` (string, default `''`) - Name of the client-side validation function. The client validator is registered only when it is set.
+
+## Events
+
+- `onServerValidate($value)` - Raises `OnServerValidate` with a `TServerValidateEventParameter` (initially valid). It returns the parameter's `IsValid` result.
+
+## Methods
+
+- `evaluateIsValid()` - Passes the validated control's value (`''` when no `ControlToValidate` is set) to `onServerValidate()`.
+- `getValidationTarget()` - Returns the control to validate, or `null` when none is set. It throws `TInvalidDataTypeException` (`basevalidator_validatable_required`) when the control is not found.
 
 ## See Also
 

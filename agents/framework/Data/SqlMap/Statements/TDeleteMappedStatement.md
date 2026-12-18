@@ -12,14 +12,15 @@
 
 Delete statement executor.
 
-Inherits from [`TMappedStatement`](./TMappedStatement.md).
+Inherits from [`TUpdateMappedStatement`](./TUpdateMappedStatement.md) (and through it [`TMappedStatement`](./TMappedStatement.md)).
 
 ## Description
 
-`TDeleteMappedStatement` handles `<delete>` statements.
+`TDeleteMappedStatement` handles `<delete>` statements. It is an empty subclass of `TUpdateMappedStatement`, so it runs `executeUpdate()` and throws `TSqlMapExecutionException` for insert and query calls.
 
 ## See Also
 
+- [TUpdateMappedStatement](./TUpdateMappedStatement.md)
 - [TMappedStatement](./TMappedStatement.md)
 
 ## Category

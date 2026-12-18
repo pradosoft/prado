@@ -12,7 +12,9 @@ Active counterpart to TButtonColumn for use in [TActiveDataGrid](./TActiveDataGr
 
 ## Key Properties/Methods
 
-- `initializeCell($cell, $columnIndex, $itemType)` - Creates appropriate active button for item cells
+- `initializeCell($cell, $columnIndex, $itemType)` - For Item, AlternatingItem, SelectedItem and EditItem cells, creates `TActiveLinkButton` (`ButtonType` LinkButton), `TActiveButton` (PushButton) or `TActiveImageButton` (ImageButton, which also gets `ImageUrl` and a tooltip from `Text`). It copies `Text`, `CommandName`, `CausesValidation` and `ValidationGroup` to the button, registers it on the cell as object `Button`, and attaches `dataBindColumn` to `OnDataBinding` when `DataTextField` (or, for image buttons, `DataImageUrlField`) is set. Other cell types fall back to the parent.
+
+Declaration: `class TActiveButtonColumn extends TButtonColumn`, since 3.1.9.
 
 ## See Also
 

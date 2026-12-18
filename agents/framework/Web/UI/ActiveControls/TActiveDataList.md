@@ -12,11 +12,13 @@ Data-bound list control using callbacks instead of postbacks. Uses span containe
 
 ## Key Properties/Methods
 
-- `setDataSource($value)` - Sets data source and triggers pager rendering
-- `getContainerID()` - Returns container span ID
-- `render($writer)` - Renders datalist with deferred rendering support
-- `renderPager()` - Renders connected pagers
-- `getActiveControl()` - Returns [TBaseActiveControl](./TBaseActiveControl.md) options
+- `__construct()` - Sets a `TActiveControlAdapter` as the adapter
+- `setDataSource($value)` - Sets the data source; when the control can update the client side it also registers every `TActivePager` whose `ControlToPaginate` is this control's ID (private `renderPager()`) and registers itself for rendering through the page adapter
+- `getContainerID()` (protected) - Returns `<ClientID>_Container`, the ID of the surrounding span
+- `render($writer)` - If pre-render has passed, renders the list inside the container span (private `renderDataList()`) and, when the client side can be updated, replaces the container content through `getCallbackClient()->replaceContent()`; otherwise registers itself with the page adapter for deferred rendering
+- `getActiveControl()` - Returns the [TBaseActiveControl](./TBaseActiveControl.md) options
+
+Declaration: `class TActiveDataList extends TDataList implements IActiveControl`. The class carries no `@since` tag.
 
 ## See Also
 

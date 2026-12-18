@@ -97,3 +97,7 @@ dyNoItem(mixed $returnValue, mixed $key): mixed
 - [TPriorityList](./TPriorityList.md) — Integer-indexed variant with priority ordering
 - [TPriorityCollectionTrait](./TPriorityCollectionTrait.md) — Shared priority logic
 - [IPriorityCollection](./IPriorityCollection.md), [IPriorityItem](./IPriorityItem.md), [IPriorityCapture](./IPriorityCapture.md)
+
+## Change Log
+
+- 4.3.3 — A `null` key in `itemAt()`, `priorityAt()`, `remove()` and `contains()` is the `''` key, as in `TMap`.

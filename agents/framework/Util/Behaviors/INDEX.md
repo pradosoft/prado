@@ -11,22 +11,23 @@ Pre-built installable behaviors for common Prado application concerns. Each beha
 
 | Class | Attach To | Purpose |
 |---|---|---|
-| `TApplicationSignals` | [`TApplication`](../../TApplication.md) | Connects POSIX signals (`SIGTERM`, `SIGINT`, `SIGHUP`) to application lifecycle events |
-| `TBehaviorParameterLoader` | Any [`TComponent`](../../TComponent.md) | Loads behavior configuration from a configuration parameter to be preset before the init phase |
-| `TCaptureForkLog` | [`TApplication`](../../TApplication.md) | Captures log entries from forked child processes |
-| `TForkable` | Trait | Provides `fork()` helper for safe process forking with log capture |
-| `TGlobalClassAware` | Any | Checks class availability across the application |
-| `TMapLazyLoadBehavior` | [`TMap`](../../Collections/TMap.md) subclass | Lazy-loads TMap items on first access |
-| `TMapRouteBehavior` | [`TMap`](../../Collections/TMap.md) subclass | Routes `TMap` read/write operations through a handler |
-| `TNoUnserializeBehaviorTrait` | Behaviors | Trait preventing behavior from being unserialized (stateless behaviors) |
-| `TPageGlobalizationCharsetBehavior` | [`TPage`](../../Web/UI/TPage.md) | Sets the page charset from [`TGlobalization`](../../I18N/TGlobalization.md) settings |
-| `TPageNoCacheBehavior` | [`TPage`](../../Web/UI/TPage.md) | Adds HTTP no-cache headers to page responses |
-| `TPageTopAnchorBehavior` | [`TPage`](../../Web/UI/TPage.md) | Injects a `#top` anchor element at the top of the page |
-| `TParameterizeBehavior` | Any [`TComponent`](../../TComponent.md) | Loads property values from application parameters at init time |
-| `TTimeZoneParameterBehavior` | [`TApplication`](../../TApplication.md) | Sets PHP's default timezone from a behavior property or an application parameter |
+| [`TApplicationSignals`](./TApplicationSignals.md) | [`TApplication`](../../TApplication.md) | Connects POSIX signals (`SIGTERM`, `SIGINT`, `SIGHUP`) to application lifecycle events |
+| [`TBehaviorParameterLoader`](./TBehaviorParameterLoader.md) | Any [`TComponent`](../../TComponent.md) | Attaches behaviors from `class` parameters in the configuration, before the init phase |
+| [`TCaptureForkLog`](./TCaptureForkLog.md) | [`TApplication`](../../TApplication.md) | Sends the logs of forked child processes to the parent process (socket pair plus spool file) |
+| [`TForkable`](./TForkable.md) | Any [`TComponent`](../../TComponent.md) | Attaches the owner's `fxPrepareForFork`/`fxRestoreAfterFork` methods to the fork global events of [`TProcessHelper::fork()`](../Helpers/TProcessHelper.md) |
+| [`TGlobalClassAware`](./TGlobalClassAware.md) | Any [`TComponent`](../../TComponent.md) | Registers the owner for `fxAttachClassBehavior`/`fxDetachClassBehavior` so it follows later class-behavior changes |
+| [`TMapLazyLoadBehavior`](./TMapLazyLoadBehavior.md) | [`TMap`](../../Collections/TMap.md) (application parameters) | Supplies a value from a handler when a key is missing (`dyNoItem`) |
+| [`TMapRouteBehavior`](./TMapRouteBehavior.md) | [`TMap`](../../Collections/TMap.md) (application parameters) | Routes changes of a `TMap` key (`dyAddItem`/`dyRemoveItem`) to a handler |
+| [`TNoUnserializeBehaviorTrait`](./TNoUnserializeBehaviorTrait.md) | `TBehavior` classes | Trait that removes the behavior from its owner when the owner is unserialized |
+| [`TNoUnserializeClassBehaviorTrait`](./TNoUnserializeClassBehaviorTrait.md) | `TClassBehavior` classes | Trait that removes the class behavior from an owner when the owner is unserialized |
+| [`TPageGlobalizationCharsetBehavior`](./TPageGlobalizationCharsetBehavior.md) | [`TPage`](../../Web/UI/TPage.md) | Sets the page charset from [`TGlobalization`](../../I18N/TGlobalization.md) settings |
+| [`TPageNoCacheBehavior`](./TPageNoCacheBehavior.md) | [`TPage`](../../Web/UI/TPage.md) | Adds HTTP no-cache headers to page responses |
+| [`TPageTopAnchorBehavior`](./TPageTopAnchorBehavior.md) | [`TPage`](../../Web/UI/TPage.md) | Injects a `#top` anchor element at the top of the page |
+| [`TParameterizeBehavior`](./TParameterizeBehavior.md) | Any [`TComponent`](../../TComponent.md) | Sets an owner property from an application parameter, optionally following later changes |
+| [`TTimeZoneParameterBehavior`](./TTimeZoneParameterBehavior.md) | [`TApplication`](../../TApplication.md) | Sets PHP's default timezone from the `TimeZone` property or an application parameter |
 
 ## Conventions
 
 - Behaviors in this directory are designed to be attached via `application.xml` using [`TBehaviorsModule`](../TBehaviorsModule.md) or attached programmatically with `attachBehavior()`.
-- Behaviors that should not retain per-instance state use `TNoUnserializeBehaviorTrait`.
-- `TForkable` is a PHP trait, not a `TBehavior` — include it in classes that need process forking.
+- Behaviors that must not survive serialization of their owner use `TNoUnserializeBehaviorTrait` or `TNoUnserializeClassBehaviorTrait`.
+- `TForkable` is a `TBehavior`, not a trait; attach it to a component that defines `fxPrepareForFork`/`fxRestoreAfterFork` so it takes part in `TProcessHelper::fork()`.

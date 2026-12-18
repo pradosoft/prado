@@ -11,7 +11,7 @@
 **Since:** 3.0
 
 ## Overview
-`TPageStatePersister` is the default page-state persister. It serialises the view-state into a hidden form field (`__VIEWSTATE`) on save and deserialises it from the same field on load. Because the state travels with the form submission, it requires no server-side storage but does increase the page payload size.
+`TPageStatePersister` is the default page-state persister. It serializes the view-state into a hidden form field (`PRADO_PAGESTATE`, `TPage::FIELD_PAGESTATE`) on save and deserializes it from the same field on load. Because the state travels with the form submission, it requires no server-side storage but does increase the page payload size.
 
 ## Properties
 
@@ -23,8 +23,8 @@
 
 | Method | Description |
 |--------|-------------|
-| `save(mixed $state): void` | Serialises and encodes `$state`, then writes it into the page's hidden `__VIEWSTATE` field. |
-| `load(): mixed` | Reads the `__VIEWSTATE` field, decodes and deserialises it, and returns the state. Throws `THttpException` if the state is corrupted. |
+| `save(mixed $state): void` | Serializes and encodes `$state` with [TPageStateFormatter](./TPageStateFormatter.md), then writes it into the page's hidden `PRADO_PAGESTATE` field. |
+| `load(): mixed` | Reads the posted page state, restores it through [TPageStateFormatter](./TPageStateFormatter.md), and returns it. Throws `THttpException` (400, `pagestatepersister_pagestate_corrupted`) if the state is missing or corrupted. |
 
 ## See Also
 

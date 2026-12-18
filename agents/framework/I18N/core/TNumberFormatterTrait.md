@@ -8,17 +8,19 @@
 **Namespace:** `Prado\I18N\core`
 
 ## Overview
-PHP trait providing `\NumberFormatter` caching for number/currency/percentage formatting. Used by `CultureInfo` and `TNumberFormat`.
+PHP trait providing `\NumberFormatter` caching for number/currency/percentage formatting. Used by `CultureInfo` and `TNumberFormat`. @since 4.3.3
 
 ## Trait Methods
 
-### `getFormatter($culture, $format): ?\NumberFormatter`
+### `getFormatter($culture, $format)`
 
-Get or create a cached `NumberFormatter` instance.
+Gets or creates a cached `NumberFormatter` instance. Returns `null` when the `intl` `NumberFormatter` class is unavailable. An invalid format can raise `\IntlException`. The parameters and return value are untyped in the signature (documented as `string $culture`, `int $format`, `null|\NumberFormatter`).
 
 ```php
-protected function getFormatter(string $culture, int $format): ?\NumberFormatter
+protected function getFormatter($culture, $format)
 ```
+
+Any `\NumberFormatter` style constant can be passed, for example:
 
 | Format | Value |
 |--------|-------|
@@ -33,10 +35,11 @@ protected function getFormatter(string $culture, int $format): ?\NumberFormatter
 
 ## Caching
 
-Formatters are cached per culture + format combination:
+Formatters are cached per culture and format combination in `self::$formatters[$culture][$format]`:
 ```php
 protected static array $formatters = [];
 ```
+Each class that uses the trait has its own static cache.
 
 ## Usage
 

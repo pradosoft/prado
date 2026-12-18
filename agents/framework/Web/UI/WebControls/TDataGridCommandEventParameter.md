@@ -8,13 +8,15 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-Event parameter for TDataGrid onItemCommand events. Encapsulates information about the command source and datagrid item.
 
-## Key Properties/Methods
+TDataGridCommandEventParameter extends `TCommandEventParameter` (since 3.0). It is the parameter of `TDataGrid::onItemCommand`, created when a command bubbles up from an item (`TDataGridItem`) or from the pager (`TDataGridPager`, which passes itself as the item).
 
-- `getItem()` - The TDataGridItem responsible for the event
-- `getCommandSource()` - The control that originally raised the command
+## Methods
+
+- `getItem()` - The `TDataGridItem` (or pager) responsible for the event.
+- `getCommandSource()` - The control that originally raised the command.
 
 ## See Also
 
 - [TDataGrid](./TDataGrid.md)
+- [TDataGridPager](./TDataGridPager.md)

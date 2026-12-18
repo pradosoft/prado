@@ -6,8 +6,8 @@
 ## Class Info
 **Location:** `framework/TService.php`
 **Namespace:** `Prado`
-**Extends:** `TApplicationComponent`
-**Implements:** `IService`
+**Extends:** [`TApplicationComponent`](TApplicationComponent.md)
+**Implements:** [`IService`](IService.md)
 
 ## Overview
 Abstract base class for all application services. Services handle actual response generation; only one service runs per request. `TApplication` resolves which service to use from the request, then calls `init($config)` followed by `run()`.
@@ -81,11 +81,14 @@ class MyApiService extends TService
 
 | Class | Default ID | Purpose |
 |-------|-----------|---------|
-| `TPageService` | `page` | Template-based web pages |
-| `TJsonService` | `json` | JSON responses |
-| `TSoapService` | `soap` | SOAP / WSDL |
-| `TFeedService` | `feed` | RSS / Atom feeds |
+| [`TPageService`](Web/Services/TPageService.md) | `page` | Template-based web pages (registered by default) |
+| [`TJsonService`](Web/Services/TJsonService.md) | `json` | JSON responses |
+| [`TSoapService`](Web/Services/TSoapService.md) | `soap` | SOAP / WSDL |
+| [`TFeedService`](Web/Services/TFeedService.md) | `feed` | RSS / Atom feeds |
+
+The JSON-RPC / XML-RPC service (`TRpcService`) is not part of the framework; it has moved to the external package `pradosoft/prado-rpc`, which provides a `TService` subclass registered like any custom service.
 
 ## See Also
+- [`IService`](./IService.md) — the contract this class implements
 - [`TModule`](./TModule.md) — sibling base class for modules
 - [`TApplication`](./TApplication.md) — manages service lifecycle

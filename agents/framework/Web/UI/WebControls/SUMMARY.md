@@ -4,96 +4,106 @@ Standard HTML input, layout, data display, and validation controls for the Prado
 
 ## Classes
 
-- **`TWebControl`** — Base for all WebControls; adds HTML attribute management (style, CSS class, AccessKey, TabIndex, ToolTip).
+- **[`TWebControl`](TWebControl.md)** — Base for all WebControls; adds HTML attribute management (style, CSS class, AccessKey, TabIndex, ToolTip).
 
-- **`TWebControlDecorator`** — Injects additional HTML before/after a WebControl's rendered output without subclassing.
+- **[`TWebControlDecorator`](TWebControlDecorator.md)** — Injects additional HTML before/after a WebControl's rendered output without subclassing.
 
-- **`TContent`** / **`TContentPlaceHolder`** — Master page content injection; `TContent` blocks injected into matching `TContentPlaceHolder`.
+- **[`TContent`](TContent.md)** / **[`TContentPlaceHolder`](TContentPlaceHolder.md)** — Master page content injection; `TContent` blocks injected into matching `TContentPlaceHolder`.
 
 ### Input Controls
 
-- **`TButton`** — `<input type="submit">` or `<button>`; properties: `ButtonType`, `ButtonTag`, `CausesValidation`, `ValidationGroup`.
+- **[`TButton`](TButton.md)** — `<input type="submit">` or `<button>`; properties: `ButtonType`, `ButtonTag`, `CausesValidation`, `ValidationGroup`.
 
-- **`TLinkButton`** — `<a>` with postback; same properties as TButton.
+- **[`TLinkButton`](TLinkButton.md)** — `<a>` with postback; same properties as TButton.
 
-- **`TImageButton`** — `<input type="image">`; sends x,y coordinates.
+- **[`TImageButton`](TImageButton.md)** — `<input type="image">`; sends x,y coordinates.
 
-- **`TTextBox`** — `<input>` or `<textarea>`; properties: `TextMode`, `MaxLength`, `ReadOnly`, `AutoPostBack`.
+- **[`TTextBox`](TTextBox.md)** — `<input>` or `<textarea>`; properties: `TextMode`, `MaxLength`, `ReadOnly`, `AutoPostBack`.
 
-- **`TCheckBox`** / **`TRadioButton`** — properties: `Checked`, `TextAlign`, `AutoPostBack`, `OnCheckedChanged`.
+- **[`TCheckBox`](TCheckBox.md)** / **[`TRadioButton`](TRadioButton.md)** — properties: `Checked`, `TextAlign`, `AutoPostBack`, `OnCheckedChanged`.
 
-- **`TDropDownList`** / **`TListBox`** — properties: `SelectedIndex`, `SelectedValue`, `Items`.
+- **[`TDropDownList`](TDropDownList.md)** / **[`TListBox`](TListBox.md)** — properties: `SelectedIndex`, `SelectedValue`, `Items`.
 
-- **`TCheckBoxList`** / **`TRadioButtonList`** — properties: `RepeatLayout`, `RepeatColumns`, `RepeatDirection`.
+- **[`TCheckBoxList`](TCheckBoxList.md)** / **[`TRadioButtonList`](TRadioButtonList.md)** — properties: `RepeatLayout`, `RepeatColumns`, `RepeatDirection`.
 
-- **`TFileUpload`** — methods: `HasFile`, `FileName`, `FileSize`, `SaveAs($path)`.
+- **[`TFileUpload`](TFileUpload.md)** — methods: `HasFile`, `FileName`, `FileSize`, `SaveAs($path)`.
 
-- **`THiddenField`** — properties: `Value`, `OnValueChanged`.
+- **[`THiddenField`](THiddenField.md)** — properties: `Value`, `OnValueChanged`.
 
 ### Display Controls
 
-- **`TLabel`** — `<label>` or `<span>`; properties: `Text`, `For`.
+- **[`TLabel`](TLabel.md)** — `<label>` or `<span>`; properties: `Text`, `ForControl`.
 
-- **`TImage`** — `<img>`; properties: `ImageUrl`, `AlternateText`.
+- **[`TImage`](TImage.md)** — `<img>`; properties: `ImageUrl`, `AlternateText`.
 
-- **`TDot`** — SVG status dot as `<img>` or inline `<svg>`; properties: `Color`, `Size`, `Flat`, `PublishStyle`, `AlternateText`.
+- **[`TDot`](TDot.md)** — SVG status dot as `<img>` or inline `<svg>`; properties: `Color`, `Size`, `Flat`, `PublishStyle`, `AlternateText` (@since 4.3.3).
 
-- **`THyperLink`** — `<a>`; properties: `NavigateUrl`, `Text`, `Target`.
+- **[`THyperLink`](THyperLink.md)** — `<a>`; properties: `NavigateUrl`, `Text`, `Target`.
 
-- **`TLiteral`** — raw text; property: `Text` (not HTML-encoded).
+- **[`TLiteral`](TLiteral.md)** — raw text; property: `Text` (not HTML-encoded).
 
-- **`TPanel`** — `<div>` or `<span>`; properties: `DefaultButton`, `GroupingText`.
+- **[`TPanel`](TPanel.md)** — `<div>` or `<span>`; properties: `DefaultButton`, `GroupingText`.
 
-- **`TPlaceHolder`** — invisible container for dynamic child controls.
+- **[`TPlaceHolder`](TPlaceHolder.md)** — invisible container for dynamic child controls.
 
-- **`TBulletedList`** — `<ul>` or `<ol>`; properties: `BulletStyle`, `DisplayMode`.
+- **[`TBulletedList`](TBulletedList.md)** — `<ul>` or `<ol>`; properties: `BulletStyle`, `DisplayMode`.
 
-- **`TTable`** — `<table>`; `Rows` collection with `TTableRow` → `TTableCell` hierarchy.
+- **[`TTable`](TTable.md)** — `<table>`; `Rows` collection with `TTableRow` → `TTableCell` hierarchy.
 
-- **`TConditional`** — conditional rendering based on PHP expression.
+- **[`TConditional`](TConditional.md)** — conditional rendering based on PHP expression.
+
+- **[`THead`](THead.md)** / **[`TMetaTag`](TMetaTag.md)** / **[`TStyleSheet`](TStyleSheet.md)** — page head, meta tags, and stylesheet link.
+
+### Semantic HTML5 Controls (@since 4.3.3)
+
+- **[`TArticle`](TArticle.md)** / **[`TAside`](TAside.md)** / **[`TFooter`](TFooter.md)** / **[`THeader`](THeader.md)** / **[`TMain`](TMain.md)** / **[`TMark`](TMark.md)** / **[`TNav`](TNav.md)** / **[`TSection`](TSection.md)** — Each wraps its HTML5 element through [`THtmlElement`](THtmlElement.md); `THeader1`–`THeader6` render `h1`–`h6`. [`TI18NWebControl`](TI18NWebControl.md) is the I18N-aware base (`Culture`, `Charset`).
 
 ### Layout & Multi-View Controls
 
-- **`TMultiView`** / **`TView`** — Shows one child `TView` at a time; `ActiveViewIndex`.
+- **[`TMultiView`](TMultiView.md)** / **[`TView`](TView.md)** — Shows one child `TView` at a time; `ActiveViewIndex`.
 
-- **`TAccordion`** / **`TTabPanel`** / **`TSlider`** / **`TColorPicker`** / **`TDatePicker`** / **`TKeyboard`** / **`TRatingList`** — Widget controls with JS implementations.
+- **[`TAccordion`](TAccordion.md)** / **[`TTabPanel`](TTabPanel.md)** / **[`TSlider`](TSlider.md)** / **[`TColorPicker`](TColorPicker.md)** / **[`TDatePicker`](TDatePicker.md)** / **[`TKeyboard`](TKeyboard.md)** / **[`TRatingList`](TRatingList.md)** — Widget controls with JS implementations.
 
 ### Data Controls
 
-- **`TDataGrid`** — Tabular display with paging/sorting/editing; column types: `TBoundColumn`, `TButtonColumn`, `TCheckBoxColumn`, `TDropDownListColumn`, `TTemplateColumn`.
+- **[`TDataGrid`](TDataGrid.md)** — Tabular display with paging/sorting/editing; column types: `TBoundColumn`, `TButtonColumn`, `TCheckBoxColumn`, `TDropDownListColumn`, `TEditCommandColumn`, `THyperLinkColumn`, `TLiteralColumn`, `TTemplateColumn`.
 
-- **`TDataList`** — Repeating item list with templates; `EditItemIndex` for inline editing.
+- **[`TDataList`](TDataList.md)** — Repeating item list with templates; `EditItemIndex` for inline editing.
 
-- **`TRepeater`** — Flexible repeating container; template-driven, no built-in editing or paging.
+- **[`TRepeater`](TRepeater.md)** — Flexible repeating container; template-driven, no built-in editing or paging.
 
-- **`TListView`** — Enhanced repeater with paging, sorting, and grouping support.
+- **[`TPager`](TPager.md)** — Paging UI for data-bound controls.
 
 ### Validation Controls
 
-- **`TBaseValidator`** — Base class for all validators; properties: `ControlToValidate`, `ErrorMessage`, `Display`, `ValidationGroup`.
+- **[`TBaseValidator`](TBaseValidator.md)** — Base class for all validators; properties: `ControlToValidate`, `ErrorMessage`, `Display`, `ValidationGroup`.
 
-- **`TRequiredFieldValidator`** / **`TCompareValidator`** / **`TRangeValidator`** / **`TRegularExpressionValidator`** / **`TCustomValidator`** / **`TEmailAddressValidator`** / **`TDataTypeValidator`** — Specific validation logic.
+- **[`TRequiredFieldValidator`](TRequiredFieldValidator.md)** / **[`TCompareValidator`](TCompareValidator.md)** / **[`TRangeValidator`](TRangeValidator.md)** / **[`TRegularExpressionValidator`](TRegularExpressionValidator.md)** / **[`TCustomValidator`](TCustomValidator.md)** / **[`TEmailAddressValidator`](TEmailAddressValidator.md)** / **[`TDataTypeValidator`](TDataTypeValidator.md)** / **[`TListControlValidator`](TListControlValidator.md)** — Specific validation logic.
 
-- **`TValidationSummary`** — Displays all errors in a group; `DisplayMode`: `List`, `BulletList`, `SingleParagraph`.
+- **[`TCaptchaValidator`](TCaptchaValidator.md)** / **[`TReCaptcha2Validator`](TReCaptcha2Validator.md)** — CAPTCHA validation; [`TReCaptcha2`](TReCaptcha2.md) verifies the response with Google. [`TReCaptcha`](TReCaptcha.md) and `TReCaptchaValidator` (reCAPTCHA v1) are deprecated.
+
+- **[`TValidationSummary`](TValidationSummary.md)** — Displays all errors in a group; `DisplayMode`: `List`, `BulletList`, `SingleParagraph`.
 
 ### Rich Text & Special Controls
 
-- **`THtmlArea`** / **`THtmlArea5`** — TinyMCE rich text editors (v3/v4 and v5+).
+- **[`THtmlArea`](THtmlArea.md)** / **[`THtmlArea5`](THtmlArea5.md)** — TinyMCE rich text editors (v3/v4 and v5+).
 
-- **`TMarkdown`** — Renders Markdown content as HTML.
+- **[`TMarkdown`](TMarkdown.md)** — Renders Markdown content as HTML.
 
-- **`TSafeHtml`** — Sanitizes HTML input.
+- **[`TSafeHtml`](TSafeHtml.md)** — Sanitizes HTML input.
 
-- **`TXmlTransform`** — Applies XSLT transformation to XML.
+- **[`TXmlTransform`](TXmlTransform.md)** — Applies XSLT transformation to XML.
 
-- **`TGravatar`** — Renders Gravatar image from email hash.
+- **[`TGravatar`](TGravatar.md)** — Renders Gravatar image from email hash.
 
-- **`TInlineFrame`** — `<iframe>` wrapper.
+- **[`TInlineFrame`](TInlineFrame.md)** — `<iframe>` wrapper.
 
-- **`TWizard`** — Multi-step wizard with `TWizardStep` navigation.
+- **[`TWizard`](TWizard.md)** — Multi-step wizard with `TWizardStep` navigation.
 
-- **`TOutputCache`** — Caches rendered output of child controls.
+- **[`TOutputCache`](TOutputCache.md)** — Caches rendered output of child controls.
+
+- **[`TJavascriptLogger`](TJavascriptLogger.md)** — Client-side log console.
 
 ### Style Classes
 
-- **`TPanelStyle`** / **`TTableStyle`** / **`TTableItemStyle`** / **`TWebControlStyle`** — CSS property objects applied via `getStyle()`.
+- **[`TStyle`](TStyle.md)** and its subclasses **[`TPanelStyle`](TPanelStyle.md)** / **[`TTableStyle`](TTableStyle.md)** / **[`TTableItemStyle`](TTableItemStyle.md)** — CSS property objects applied via `getStyle()`.

@@ -35,8 +35,8 @@ Module that manages themes for a Prado application. Each theme is a subdirectory
 
 ### Theme Access
 
-- `getTheme(string $name): TTheme` — Returns a theme instance by name. Constructs the path as `getBasePath() . DIRECTORY_SEPARATOR . $name` and URL as `getBaseUrl() . '/' . $name`. Instantiates via `Prado::createComponent($this->getThemeClass(), $themePath, $themeUrl)`.
-- `getAvailableThemes(): array` — Lists subdirectory names under `BasePath` (excludes `.`, `..`, `.svn`).
+- `getTheme(string $name): TTheme` — Returns a theme instance by its directory name under `getBasePath()` (a single directory name). Constructs the path as `getBasePath() . DIRECTORY_SEPARATOR . $name` and URL as `getBaseUrl() . '/' . $name`. Instantiates via `Prado::createComponent($this->getThemeClass(), $themePath, $themeUrl)`. Throws `TInvalidDataValueException('thememanager_theme_invalid')` when the name is empty, `.`, `..`, or contains `/`, `\`, or NUL (@since 4.3.3).
+- `getAvailableThemes(): array` — Lists subdirectory names under `BasePath` (excludes `.`, `..`, `.svn`); a theme directory named `0` is listed.
 
 ### Path & URL Resolution
 
@@ -57,7 +57,8 @@ Module that manages themes for a Prado application. Each theme is a subdirectory
 - **`BaseUrl` auto-derivation requires `BasePath` inside web root** — if the themes directory is outside the web-accessible tree, `getBaseUrl()` throws `TConfigurationException('thememanager_baseurl_required')`. Set `BaseUrl` explicitly in that case.
 - **Default `BasePath` is not validated until first use** — the `themes` directory doesn't need to exist until `getBasePath()` is called. Missing directory at that point throws `TConfigurationException('thememanager_basepath_invalid2')`.
 - **`getAvailableThemes()` uses `opendir()`** with `@` suppression — silently returns empty array if `BasePath` is unreadable.
-- **`getTheme()` does not validate theme existence** — it constructs the path and passes it to the [TTheme](./TTheme.md) constructor without checking if the directory exists first; [TTheme](./TTheme.md) will throw or silently operate on a missing directory.
+- **`getTheme()` validates the theme name** — it does not check that the theme directory exists (the [TTheme](./TTheme.md) constructor throws `TIOException('theme_path_inexistent')` for a missing directory), but it does reject empty names, `.`, `..`, and path separators, so traversal out of `BasePath` is blocked.
+- **`setBasePath()` only assigns a valid path** — the resolved namespace path is assigned to the property only after the directory check passes, so a failed set leaves the previous value untouched.
 - **Configuring in XML:**
   ```xml
 <modules>
@@ -78,4 +79,8 @@ return [
 ];
 ```
 
-(End of file - total 63 lines)
+## Change Log
+
+- 4.3.3 — `getTheme()` rejects a theme name that is not a single directory name (`thememanager_theme_invalid`).
+- 4.3.3 — `setBasePath()` stores the path only after validating it.
+- 4.3.3 — `getAvailableThemes()` lists a theme directory named `0`.

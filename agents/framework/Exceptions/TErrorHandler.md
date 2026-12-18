@@ -6,6 +6,7 @@
 ## Class Info
 **Location:** `framework/Exceptions/TErrorHandler.php`
 **Namespace:** `Prado\Exceptions`
+**Extends:** [`TModule`](../TModule.md)
 
 ## Overview
 TErrorHandler is a module that handles all PHP errors and exceptions during request processing. It displays errors using configurable templates and supports multilingual error messages. It registers itself with `TApplication` via `setAppErrorHandler()` during `init()`.
@@ -19,6 +20,9 @@ TErrorHandler is a module that handles all PHP errors and exceptions during requ
 - Re-entrance guard prevents infinite error-handling loops
 - Strips private filesystem paths from output in non-Debug mode
 - CLI mode outputs plain text stack traces
+- Locates the most relevant source frame: `getExactTrace()` returns, for a `TPhpErrorException`, the first trace frame with a file (the code that raised the error, skipping the error handler frame); for a `TInvalidOperationException`, the frame that called the property `__get`/`__set`
+- A `TTemplateException` shows the template file (or `---embedded template---` for template source without a file) with context lines around the template line
+- A `TPhpFatalErrorException` has no exception trace; `getFatalErrorTrace()` supplies the Xdebug function stack (minus `FATAL_ERROR_TRACE_DROP_LINES` frames) when Xdebug is loaded in `develop` mode, else the ordinary trace is used (`getErrorTrace()`). Both are used for the path-hiding list, the source frame, and the trace string
 
 ## Configuration
 
@@ -34,7 +38,7 @@ return [
     'modules' => [
         'error' => [
             'class' => 'Prado\Exceptions\TErrorHandler',
-            'properties' => ['ErrorTemplate' => 'Prado\\Exceptions'],
+            'properties' => ['ErrorTemplatePath' => 'Prado\\Exceptions'],
         ],
     ],
 ];
@@ -79,7 +83,7 @@ Default templates live under `framework/Exceptions/templates/`.
 | `SOURCE_LINES` | `12` | Lines of source context before/after error line |
 | `FATAL_ERROR_TRACE_DROP_LINES` | `5` | Frames dropped from xdebug fatal error traces |
 
-## Key Methods (4.3.3 additions)
+## Key Methods (@since 4.3.3)
 
 | Method | Description |
 |--------|-------------|
@@ -87,6 +91,8 @@ Default templates live under `framework/Exceptions/templates/`.
 | `getDefaultErrorTemplatePath(): string` | Returns framework's built-in template directory |
 | `getIsHandled(): bool` | Returns re-entrance flag (true if already handling an error) |
 | `setIsHandled(bool $value): void` | Sets re-entrance flag |
+| `getErrorTrace(\Throwable $exception): array` | Stack frames of the exception: the fatal-error stack for a `TPhpFatalErrorException` when available, else `getTrace()` |
+| `getFatalErrorTrace(): ?array` | Xdebug stack of a PHP fatal error, or null when Xdebug develop mode is not loaded |
 | `getPrivatePathReplacements(): array` | Builds/caches the path→placeholder map used by `hidePrivatePathParts()` |
 | `hidePrivatePathParts($value)` | Sanitizes private paths using the cached replacement map |
 | `errorLog(string $message): void` | Wraps `error_log()` — overridable in tests |
@@ -110,6 +116,8 @@ handleError($sender, $param)
         └── else           → handleExternalError(500, $exception)
 ```
 
+`handleRecursiveError()` in Debug mode renders the exception HTML-encoded; otherwise it logs through `errorLog()` and sends `HTTP/1.0 500 Internal Error` when headers have not been sent.
+
 ## Subclassing
 
 Override the PHP-wrapper methods (`errorLog`, `headersSent`, `header`, `restoreErrorHandler`, `restoreExceptionHandler`, `phpSapiName`, `serverGlobal`) to inject test doubles without modifying PHP global state.
@@ -119,3 +127,10 @@ Override the PHP-wrapper methods (`errorLog`, `headersSent`, `header`, `restoreE
 - [TException](./TException.md) - Base exception class
 - [THttpException](./THttpException.md) - HTTP status code exceptions
 - [TExitException](./TExitException.md) - Graceful exit (handled by TApplication, not TErrorHandler)
+
+## Change Log
+
+- 4.3.3 — Fatal-error traces read the Xdebug stack only in Xdebug develop mode (elsewhere its warning replaced the rendered error).
+- 4.3.3 — The recursive-error page HTML-encodes the exception text.
+- 4.3.3 — A PHP error shows the first frame with a file, not the first or second frame (a warning in an internal callback had no file there).
+- 4.3.3 — A `TTemplateException` with a null template file is shown as an embedded template.

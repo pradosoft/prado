@@ -12,12 +12,16 @@ TAccordionView represents a single view in a TAccordion control. Each view has a
 
 ## Key Properties/Methods
 
-- `Caption` - Text displayed on the view header
-- `NavigateUrl` - URL for header hyperlink (if set, clicking redirects)
-- `Text` - Text content displayed on the view (overrides child content)
-- `Active` - Whether this view is currently active
-- `renderHeader()` - Renders the header associated with the view
-- `renderContents()` - Renders body contents
+- `Caption` - Header text (written as-is, not encoded); an empty caption renders `&nbsp;`
+- `NavigateUrl` - When set, the header wraps the caption in `<a href>`; the URL is HTML-encoded
+- `Text` - When non-empty, replaces the view's child content
+- `Active` - Whether this view is the active one (managed by [`TAccordion`](./TAccordion.md); defaults to `false`)
+- `renderHeader()` - Renders the header `<div>` (its `ID` is `<ClientID>_0`) with the parent's header or active-header style; skipped when the view is invisible or the client lacks JavaScript
+- `renderContents()` - Renders `Text`, or the child controls
+
+## Change Log
+
+- 4.3.3 — The header link `NavigateUrl` is attribute-encoded.
 
 ## See Also
 

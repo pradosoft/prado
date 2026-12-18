@@ -16,6 +16,8 @@ Interface for template implementations.
 | `instantiateIn(TControl $parent)` | Instantiates template contents into parent control |
 | `getIncludedFiles(): array` | Returns list of included external template files |
 
+The interface declares `@method` tags for `getDirective(): array`, `getIsSourceTemplate(): bool`, and `getContextPath(): string`, which every implementation (such as [TTemplate](./TTemplate.md)) provides.
+
 ## See Also
 
 - [TTemplate](./TTemplate.md) - Template implementation

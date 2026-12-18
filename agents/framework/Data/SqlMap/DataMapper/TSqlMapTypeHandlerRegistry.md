@@ -24,7 +24,7 @@ Returns the type handler for a given database field type.
 
 ### `getTypeHandler($class)`
 
-Returns the type handler for a given PHP class name.
+Returns the type handler for a given PHP class name; returns `null` when `$class` is `null` or unregistered.
 
 ### `registerTypeHandler($handler)`
 
@@ -45,3 +45,6 @@ Converts a value to a given PHP type.
 ## Category
 
 SqlMap DataMapper
+
+## Change Log
+- 4.3.3 — `getTypeHandler(null)` returns `null` instead of raising a deprecation.

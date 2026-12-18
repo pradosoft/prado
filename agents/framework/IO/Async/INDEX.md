@@ -11,4 +11,4 @@ PRADO 4.4 adds the fiber-based layer around it: `TAsync`, `TFuture`, `TDeferred`
 
 ## Classes
 
-- **[`TCancellationToken`](TCancellationToken.md)** — Cancelled once, by `cancel()` or by a linked parent token; `throwIfCancelled()`, `subscribe()`, `onCancel`. No timeout on 4.3.
+- **[`TCancellationToken`](TCancellationToken.md)** — Cancelled once, by `cancel()` or by a linked parent token; the reason is a [`TCancelledException`](../../Exceptions/TCancelledException.md). `throwIfCancelled()`, `subscribe()`, `onCancel`. No timeout on 4.3.

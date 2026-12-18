@@ -12,10 +12,14 @@ Triggers callback requests when a control property value changes. Polls the prop
 
 ## Key Properties/Methods
 
-- `getPropertyName()` / `setPropertyName($value)` - Property to observe
-- `getInterval()` / `setInterval($value)` - Polling interval in seconds (default 1)
-- `getDecayRate()` / `setDecayRate($value)` - Interval increase rate when no changes
-- `getClientClassName()` - Returns `Prado.WebUI.TValueTriggeredCallback`
+- `getPropertyName()` / `setPropertyName($value)` - Property to observe (default `''`)
+- `getInterval()` / `setInterval($value)` - Polling interval in seconds, float (default 1)
+- `getDecayRate()` / `setDecayRate($value)` - Linear interval increase when no changes are observed, float (default 0); a negative value throws `TConfigurationException` (`callback_decay_be_not_negative`)
+- `getTriggerOptions()` (protected) - Adds `PropertyName`, `Interval` and `Decay` to the parent options
+- `render($writer)` - Renders the parent, then registers the callback client script with the trigger options
+- `getClientClassName()` (protected) - Returns `Prado.WebUI.TValueTriggeredCallback`
+
+Declaration: `class TValueTriggeredCallback extends TTriggeredCallback`, since 3.1.
 
 ## See Also
 

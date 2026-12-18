@@ -18,14 +18,18 @@ Maps an object property to a SQL parameter.
 
 ## Key Properties
 
+All properties default to `null`; each has a getter and a setter.
+
 | Property | Type | Description |
 |----------|------|-------------|
-| `Property` | `string` | Name of the property in the PHP object |
-| `Column` | `string` | Column name in the SQL statement |
-| `Type` | `string` | JDBC type (e.g., `VARCHAR`, `INTEGER`) |
+| `Property` | `string` | Name of the property (or array key) read from the parameter object |
+| `Column` | `string` | Column name |
+| `Type` | `string` | Type used to convert the value through `TSqlMapTypeHandlerRegistry::convertToType()` |
+| `DbType` | `string` | Database type of the parameter |
 | `TypeHandler` | `string` | Optional type handler class name |
-| `NullValue` | `mixed` | Value to treat as NULL when saving |
-| `NumericNullValue` | `int` | Numeric value to treat as NULL |
+| `NullValue` | `mixed` | Value that is sent as NULL (compared with `===`) |
+
+`__sleep()` omits properties that are `null` to keep serialized (cached) mappings small.
 
 ## See Also
 

@@ -4,28 +4,30 @@ Pre-built installable behaviors for common Prado application concerns; each beha
 
 ## Classes
 
-- **`TApplicationSignals`** — Attaches to `TApplication`; connects POSIX signals (`SIGTERM`, `SIGINT`, `SIGHUP`) to application lifecycle events.
+- **[`TApplicationSignals`](./TApplicationSignals.md)** — Attaches to `TApplication`; connects POSIX signals (`SIGTERM`, `SIGINT`, `SIGHUP`) to application lifecycle events.
 
-- **`TBehaviorParameterLoader`** — Attaches to any `TComponent`; loads behavior configuration from a configuration parameter preset before init phase.
+- **[`TBehaviorParameterLoader`](./TBehaviorParameterLoader.md)** — Attaches to any `TComponent`; attaches behaviors declared as configuration parameters, before the init phase.
 
-- **`TCaptureForkLog`** — Attaches to `TApplication`; captures log entries from forked child processes.
+- **[`TCaptureForkLog`](./TCaptureForkLog.md)** — Attaches to `TApplication`; sends the logs of forked child processes to the parent process.
 
-- **`TForkable`** — Trait providing `fork()` helper for safe process forking with log capture.
+- **[`TForkable`](./TForkable.md)** — Attaches to a component; wires its `fxPrepareForFork`/`fxRestoreAfterFork` methods to `TProcessHelper::fork()`.
 
-- **`TGlobalClassAware`** — Attaches to any class; checks class availability across the application.
+- **[`TGlobalClassAware`](./TGlobalClassAware.md)** — Attaches to any component; keeps it informed of global class-behavior attach/detach events.
 
-- **`TMapLazyLoadBehavior`** — Attaches to `TMap` subclass; lazy-loads TMap items on first access.
+- **[`TMapLazyLoadBehavior`](./TMapLazyLoadBehavior.md)** — Attaches to a `TMap`; supplies missing keys from a handler.
 
-- **`TMapRouteBehavior`** — Attaches to `TMap` subclass; routes `TMap` read/write operations through a handler.
+- **[`TMapRouteBehavior`](./TMapRouteBehavior.md)** — Attaches to a `TMap`; routes changes of a key to a handler.
 
-- **`TNoUnserializeBehaviorTrait`** — Trait preventing behavior from being unserialized (stateless behaviors).
+- **[`TNoUnserializeBehaviorTrait`](./TNoUnserializeBehaviorTrait.md)** — Trait that removes a behavior from its owner when the owner is unserialized.
 
-- **`TPageGlobalizationCharsetBehavior`** — Attaches to `TPage`; sets page charset from `TGlobalization` settings.
+- **[`TNoUnserializeClassBehaviorTrait`](./TNoUnserializeClassBehaviorTrait.md)** — Trait that removes a class behavior from an owner when the owner is unserialized.
 
-- **`TPageNoCacheBehavior`** — Attaches to `TPage`; adds HTTP no-cache headers to page responses.
+- **[`TPageGlobalizationCharsetBehavior`](./TPageGlobalizationCharsetBehavior.md)** — Attaches to `TPage`; sets page charset from `TGlobalization` settings.
 
-- **`TPageTopAnchorBehavior`** — Attaches to `TPage`; injects a `#top` anchor element at top of page.
+- **[`TPageNoCacheBehavior`](./TPageNoCacheBehavior.md)** — Attaches to `TPage`; adds HTTP no-cache headers to page responses.
 
-- **`TParameterizeBehavior`** — Attaches to any `TComponent`; loads property values from application parameters at init time.
+- **[`TPageTopAnchorBehavior`](./TPageTopAnchorBehavior.md)** — Attaches to `TPage`; injects a `#top` anchor element at top of page.
 
-- **`TTimeZoneParameterBehavior`** — Attaches to `TApplication`; sets PHP's default timezone from behavior property or parameter.
+- **[`TParameterizeBehavior`](./TParameterizeBehavior.md)** — Attaches to any `TComponent`; sets an owner property from an application parameter.
+
+- **[`TTimeZoneParameterBehavior`](./TTimeZoneParameterBehavior.md)** — Attaches to `TApplication`; sets PHP's default timezone from behavior property or parameter.

@@ -16,7 +16,7 @@ Inherits from [`TSqlMapStatement`](./TSqlMapStatement.md).
 
 ## Description
 
-`TSqlMapUpdate` corresponds to the `<update>` element.
+`TSqlMapUpdate` corresponds to the `<update>` element. It is an empty subclass of `TSqlMapStatement` that adds no properties; [`TSqlMapDelete`](./TSqlMapDelete.md) extends it.
 
 ## See Also
 

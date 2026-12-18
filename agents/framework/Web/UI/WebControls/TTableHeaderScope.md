@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TTableHeaderScope defines the enumerable type for table header scope in HTML. It specifies whether a header cell applies to a row, column, or group.
+TTableHeaderScope defines the enumerable type for table header scope in HTML. It specifies whether a header cell applies to a row or a column. `TTableHeaderCell` renders `Row` as `scope="row"` and `Column` as `scope="col"`.
 
 ## Values
 

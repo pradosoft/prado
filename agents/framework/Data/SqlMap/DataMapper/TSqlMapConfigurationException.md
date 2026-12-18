@@ -14,7 +14,7 @@ Configuration or parsing errors.
 
 ## Description
 
-`TSqlMapConfigurationException` is thrown for configuration and parsing errors during SqlMap XML loading.
+`TSqlMapConfigurationException` is an empty subclass of `TSqlMapException`, thrown for configuration and parsing errors while SqlMap XML is loaded (for example a missing file, an invalid attribute, an unknown parent map, or `<selectKey extends>`). `SimpleXMLElement` arguments are rendered in the message as the opening tag with its attributes.
 
 ## See Also
 

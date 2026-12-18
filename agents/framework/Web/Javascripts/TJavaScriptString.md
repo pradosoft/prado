@@ -12,7 +12,9 @@ TJavaScriptString is an internal class that marks strings which will be forcibly
 
 ## Key Properties/Methods
 
-- `toJavaScriptLiteral()` - Returns the JSON-encoded, hex-escaped string
+- `toJavaScriptLiteral()` - Returns `TJavaScript::jsonEncode((string) $this->_s, JSON_HEX_QUOT | JSON_HEX_APOS | JSON_HEX_TAG)`
+
+The constructor, `__toString()` and the protected `$_s` are inherited from `TJavaScriptLiteral`. The class has existed since 3.2.0.
 
 ## Usage
 

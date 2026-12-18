@@ -12,21 +12,21 @@ This file provides guidance to Agents when working with code in this repository.
 
 ## Purpose
 
-PostgreSQL driver-specific implementations of the database metadata and query-builder abstractions.
+PostgreSQL driver-specific implementations of the database metadata and query-builder abstractions (PDO driver `pgsql`).
 
 ## Classes
 
-- **`TPgsqlMetaData`** — Extends `TDbMetaData`. Queries `information_schema` and PostgreSQL system catalogs (`pg_class`, `pg_attribute`, `pg_constraint`) to build table/column metadata. Handles schemas, sequences, and array types.
+- **[`TPgsqlMetaData`](./TPgsqlMetaData.md)** — Extends `TDbMetaData`. `pg_catalog` queries for columns, keys, serials, and views; `DefaultSchema` (default `public`); double-quote quoting; unquoted table names fold to lower case.
 
-- **`TPgsqlTableInfo`** — Extends `TDbTableInfo`. Stores PostgreSQL-specific table attributes including schema name and OID.
+- **[`TPgsqlTableInfo`](./TPgsqlTableInfo.md)** — Extends `TDbTableInfo`; implements `IDataHasSchema`. Full name is `schema.table`, unquoted.
 
-- **`TPgsqlTableColumn`** — Extends `TDbTableColumn`. Handles PostgreSQL-specific types: `serial`/`bigserial` (auto-increment via sequences), `boolean`, `bytea`, `array`, `json`/`jsonb`, `uuid`.
+- **[`TPgsqlTableColumn`](./TPgsqlTableColumn.md)** — Extends `TDbTableColumn`. Type map for integer, boolean, and float types; serial columns carry a `SequenceName`.
 
-- **`TPgsqlCommandBuilder`** — Extends `TDbCommandBuilder`. Generates PostgreSQL dialect: double-quote `"identifier"` quoting, `LIMIT`/`OFFSET`, `INSERT ... ON CONFLICT DO UPDATE` for upsert, `currval()`/`RETURNING` for last insert ID.
+- **[`TPgsqlCommandBuilder`](./TPgsqlCommandBuilder.md)** — Extends `TDbCommandBuilder`. `ON CONFLICT` upsert and insert-or-ignore, `ILIKE` search restricted to text columns.
 
 ## Conventions
 
-- PostgreSQL uses double-quotes for identifier quoting.
-- `serial`/`bigserial` columns map to `getAutoIncrement() === true` on `TPgsqlTableColumn`.
-- `boolean` is a native type in PostgreSQL; PDO returns it as `'t'`/`'f'` strings — coerce with `TPropertyValue::ensureBoolean()`.
+- PostgreSQL quotes identifiers with double quotes; `TPgsqlTableInfo::getTableFullName()` does not quote.
+- Serial columns are found through `pg_depend` or a `nextval()` default; their `SequenceName` is schema-qualified.
 - Schema-qualified table names (`schema.table`) are supported; the default schema is `public`.
+- Upsert needs no transaction; `$conflictColumns` must name a unique index or constraint.

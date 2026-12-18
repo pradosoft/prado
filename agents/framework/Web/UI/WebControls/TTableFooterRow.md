@@ -13,7 +13,7 @@ TTableFooterRow displays a table footer row (tfoot element). It extends TTableRo
 ## Key Properties/Methods
 
 - `getTableSection()` - Always returns 'Footer'
-- `setTableSection($value)` - Throws TInvalidOperationException (read-only)
+- `setTableSection($value)` - Always throws `TInvalidOperationException` (`tablefooterrow_tablesection_readonly`)
 
 ## See Also
 

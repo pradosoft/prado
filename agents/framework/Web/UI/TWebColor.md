@@ -40,7 +40,7 @@ Note: `Aqua === Cyan` (`#00FFFF`) and `Fuchsia === Magenta` (`#FF00FF`).
 
 - **Replaces `TWebColors`** — `TWebColors` (plural) now extends `TWebColor` as a deprecated stub and will be removed in v4.4. Prefer `TWebColor` in new code.
 - **Used by `TPropertyValue::ensureHexColor()`** — accepts either `#RRGGBB` / `#RGB` hex strings or a CSS color name; resolves names via case-insensitive constant lookup against `TWebColor`.
-- **PascalCase constant names** — color names use PascalCase (e.g., `CornflowerBlue`). `TPropertyValue::ensureHexColor()` normalises input case before lookup.
+- **PascalCase constant names** — color names use PascalCase (e.g., `CornflowerBlue`). `TPropertyValue::ensureHexColor()` normalizes input case before lookup.
 - **`TEnumerable` base** — provides enumeration over the constant list.
 
 ## See Also

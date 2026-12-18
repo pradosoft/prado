@@ -22,7 +22,7 @@ THttpResponse implements the mechanism for sending output to client users, manag
 ## Core Properties
 - `BufferOutput` (bool): Whether to enable output buffering, defaults to true
 - `ContentType` (string): Sets the content type for the response, defaults to 'text/html'
-- `Charset` (string/bool): Character set for output, can be false to disable
+- `Charset` (string/bool): Character set for output; `false` or the string `'false'` sends no charset
 - `CacheExpire` (int): TTL for cached session pages in minutes, defaults to 180
 - `CacheControl` (string): Cache control method for session pages
 - `StatusCode` (int): HTTP status code, defaults to 200
@@ -66,7 +66,8 @@ return [
 - `getStatusCode()`: Gets the current HTTP status code
 - `setStatusCode($status, $reason = null)`: Sets HTTP status code with optional reason
 - `getStatusReason()`: Gets the HTTP status reason phrase
-- `sendHttpHeader()`: Sends the HTTP status header with the status code
+- `getHttpHeaderSent(): bool`: Returns whether the HTTP status header has been sent; the status code cannot change after it is sent (@since 4.3.3)
+- `sendHttpHeader()` (protected): Sends the HTTP status header with the status code
 - `appendHeader($value, $replace = true)`: Sends a custom header
 - `getHeaders($case = null)`: Returns all current headers
 - `ensureHeadersSent()`: Ensures HTTP and content-type headers are sent
@@ -78,8 +79,8 @@ return [
 - `setCookieValidation($value)`: Enables/disables cookie validation
 
 ### Content and File Handling
-- `writeFile($fileName, $content = null, $mimeType = null)`: Sends a file to client
-- `redirect($url)`: Redirects browser to specified URL
+- `writeFile($fileName, $content = null, $mimeType = null, $headers = null, $forceDownload = true, $clientFileName = null, $fileSize = null)`: Sends a file to the client. A null `$mimeType` is detected: `mime_content_type()` reads a server file when fileinfo is loaded (and `$content` is null), otherwise the lower-cased extension of `$fileName` selects it from the built-in table, with `text/plain` for an unknown extension.
+- `redirect($url)`: Redirects browser to specified URL. Under IIS the explicit `HTTP/1.1` status line carries the response's status and reason phrase.
 - `httpRedirect($url)`: Internal redirect implementation
 - `reload()`: Reloads the current page
 
@@ -101,7 +102,7 @@ return [
 
 ## Notes
 
-- **JavaScript MIME type** — `.js` files served via `writeFile()` use MIME type `text/javascript` (the current standard; previously was `application/javascript` in some versions).
+- **JavaScript MIME type** — `.js` files served via `writeFile()` use MIME type `text/javascript` (the current standard).
 
 ## HTTP Status Codes
 Class supports all standard HTTP status codes defined in RFC 2616 including:
@@ -144,7 +145,11 @@ $response->writeFile('/path/to/file.pdf');
 ### Cookie Handling
 ```php
 $cookies = $response->getCookies();
-$cookie = new [THttpCookie](./THttpCookie.md)('username', 'john');
+$cookie = new THttpCookie('username', 'john');
 $cookie->setSecure(true);
 $cookies->add($cookie);
 ```
+
+## Change Log
+- 4.3.3 — `setCharset(false)` disables the charset (the boolean was passed to `strtolower()`); the content-type header is recorded as sent when no charset is appended.
+- 4.3.3 — `writeFile()` detects the MIME type from content or extension case-insensitively instead of skipping the extension table when fileinfo exists; `redirect()` under IIS sends the current status and reason.

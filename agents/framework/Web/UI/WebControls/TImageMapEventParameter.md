@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TImageMapEventParameter represents a postback event parameter when a hotspot is clicked in an ImageMap control. It provides access to the PostBackValue associated with the clicked hotspot.
+TImageMapEventParameter extends `\Prado\TEventParameter` (since 3.0) and represents a postback event parameter when a hotspot is clicked in an ImageMap control. It provides access to the PostBackValue associated with the clicked hotspot.
 
 ## Key Properties/Methods
 

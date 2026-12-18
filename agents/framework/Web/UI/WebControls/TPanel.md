@@ -28,28 +28,29 @@ Properties fall into two groups: those stored directly on TPanel and those deleg
 
 | Property | Type | Default | Description |
 |---|---|---|---|
-| `DefaultButton` | string | `''` | ID path to the button that is "clicked" when the user presses Enter inside the panel. Resolved via `findControl()`. |
-| `GroupingText` | string | `''` | When non-empty, wraps the panel body in `<fieldset><legend>GroupingText</legend>...</fieldset>` inside the `<div>`. |
+| `DefaultButton` | string | `''` | ID path to the button that is "clicked" when the user presses Enter inside the panel. Resolved via `findControl()` at render time. Stored in a private field, not in viewstate. |
+| `GroupingText` | string | `''` | When non-empty, wraps the panel body in `<fieldset><legend>GroupingText</legend>...</fieldset>` inside the `<div>`. Written to the legend without encoding. Stored in viewstate. |
 
 **Style-delegated properties (via `TPanelStyle`):**
 
 | Property | Values | Description |
 |---|---|---|
 | `Wrap` | bool (default `true`) | Whether body content wraps |
-| `HorizontalAlign` | `NotSet`, `Justify`, `Left`, `Right`, `Center` | Horizontal alignment of content |
-| `Direction` | `NotSet`, `LeftToRight`, `RightToLeft` | Content direction (RTL support) |
+| `HorizontalAlign` | [THorizontalAlign](./THorizontalAlign.md): `NotSet` (default), `Left`, `Right`, `Center`, `Justify` | Horizontal alignment of content |
+| `Direction` | [TContentDirection](./TContentDirection.md): `NotSet` (default), `LeftToRight`, `RightToLeft` | Content direction (RTL support) |
 | `BackImageUrl` | string | URL of a background image |
-| `ScrollBars` | `None`, `Auto`, `Both`, `Horizontal`, `Vertical` | CSS overflow / scroll bar visibility |
+| `ScrollBars` | [TScrollBars](./TScrollBars.md): `None` (default), `Auto`, `Both`, `Horizontal`, `Vertical` | CSS overflow / scroll bar visibility |
 
 ## Key Methods
 
 | Method | Description |
 |---|---|
-| `getTagName()` | Returns `'div'`. |
-| `createStyle()` | Returns a `TPanelStyle` instance (overrides TWebControl). |
+| `getTagName()` | Protected. Returns `'div'`. |
+| `createStyle()` | Protected. Returns a `TPanelStyle` instance (overrides TWebControl). |
+| `addAttributesToRender($writer)` | Protected. Adds the client ID as the HTML `id` attribute when `DefaultButton` is set. |
 | `renderBeginTag($writer)` | Renders the `<div>` opening tag. If `GroupingText` is set, also opens `<fieldset>` and `<legend>`. |
 | `renderEndTag($writer)` | If `GroupingText` is set, closes `</fieldset>` before closing `</div>`. |
-| `render($writer)` | After rendering children, resolves `DefaultButton` and registers it with `TClientScriptManager::registerDefaultButton()`. Throws `TInvalidDataValueException` if the button ID cannot be found. |
+| `render($writer)` | After rendering children, resolves `DefaultButton` and registers it with `TClientScriptManager::registerDefaultButton()` (through `getPage()->getClientScript()`). Throws `TInvalidDataValueException` (`panel_defaultbutton_invalid`) if the button ID cannot be found. |
 
 ## Events
 
@@ -61,5 +62,5 @@ None beyond those inherited from `TWebControl`.
 - **`GroupingText` and tag structure** — When `GroupingText` is set, the rendered HTML is `<div ...><fieldset><legend>text</legend>...children...</fieldset></div>`. The outer `<div>` is always present; the fieldset is nested inside it.
 - **Show/hide groups** — Set `Visible=false` to hide the entire panel and all its children at once. This is the most common use case.
 - **`Direction=RightToLeft`** — Applied by `TPanelStyle` as a CSS `direction` style. Useful for RTL languages.
-- **`ScrollBars`** — Applies CSS `overflow` variants. `Auto` maps to `overflow: auto`; `Both` to `overflow: scroll`.
+- **`ScrollBars`** — Applies CSS `overflow` variants. `Auto` maps to `overflow: auto`; `Both` to `overflow: scroll`; `Horizontal` to `overflow-x: scroll`; `Vertical` to `overflow-y: scroll`.
 - **Style object** — All style properties (background image, wrap, direction, scrollbars, alignment) are stored in the `TPanelStyle` object, not in viewstate directly on TPanel. Access them via the convenience wrapper properties.

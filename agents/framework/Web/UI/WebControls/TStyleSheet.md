@@ -19,3 +19,7 @@ TStyleSheet represents a link to a stylesheet file and/or inline CSS code. It su
 ## See Also
 
 - [TControl](../TControl.md)
+
+## Change Log
+
+- 4.3.3 — `onPreRender()` calls the parent implementation, so `OnPreRender` handlers run.

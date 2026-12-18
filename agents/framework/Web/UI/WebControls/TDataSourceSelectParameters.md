@@ -8,14 +8,17 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDataSourceSelectParameters encapsulates parameters for data source selection operations, including paging information.
 
-## Key Properties/Methods
+TDataSourceSelectParameters extends `TComponent` (since 3.0). It encapsulates the paging parameters of a data source select operation; `TDataBoundControl` creates it and passes it to `TDataSourceView`. Integer setters clamp negative values to 0.
 
-- `StartRowIndex` - Zero-based starting row index
-- `MaximumRows` - Maximum rows to return
-- `RetrieveTotalRowCount` - Whether to retrieve total count
-- `TotalRowCount` - Total number of rows available
+## Properties
+
+Plain (non-viewstate) properties:
+
+- `StartRowIndex` (int, default `0`) - Zero-based starting row index.
+- `MaximumRows` (int, default `0`) - Maximum rows to return.
+- `RetrieveTotalRowCount` (bool, default `false`) - Whether the total row count should be retrieved.
+- `TotalRowCount` (int, default `0`) - Total number of rows available.
 
 ## See Also
 

@@ -7,7 +7,7 @@
 **Namespace:** `Prado\I18N\core\Gettext`
 
 ## Overview
-Reads and writes GNU gettext source text `.po` files. Used for translation authoring and editing.
+Reads and writes GNU gettext source text `.po` files. Used for translation authoring and editing. Only singular `msgid`/`msgstr` pairs are parsed; escaped quotes and backslashes inside a string are matched.
 
 ## PO File Format
 
@@ -21,22 +21,18 @@ msgstr ""
 msgid "Hello"
 msgstr "Hallo"
 
-msgid "One item|%d items"
-msgstr[0] "Ein Element"
-msgstr[1] "%d Elemente"
 ```
 
 ## Usage
 
+`$strings`, `$meta`, and `$file` are protected; read and write through `toArray()`/`fromArray()`.
+
 ```php
 $po = new TGettext_PO('/path/to/messages.po');
 $po->load();
-
-// Access translations
-echo $po->strings['Hello'];  // "Hallo"
-
-// Modify
-$po->strings['Hello'] = 'Guten Tag';
+$data = $po->toArray();                // ['meta' => [...], 'strings' => ['Hello' => 'Hallo']]
+$data['strings']['Hello'] = 'Guten Tag';
+$po->fromArray($data);
 $po->save();
 ```
 
@@ -52,11 +48,13 @@ Write `.po` file.
 
 ## Metadata Header
 
-The empty `msgid` (`""`) stores metadata:
+The empty `msgid` (`""`) stores the metadata, available as `meta` in `toArray()` (parsed by `TGettext::meta2array()`):
 ```php
-$po->meta['Content-Type'] = 'text/plain; charset=UTF-8';
-$po->meta['PO-Revision-Date'] = date('Y-m-d H:i:s');
+$data['meta']['PO-Revision-Date'] = date('Y-m-d H:i:s');
 ```
+
+## Change Log
+- 4.3.3 — The entry pattern matches escaped backslashes and quotes inside a string (it stopped at a string that ended in an escaped backslash).
 
 ## See Also
 

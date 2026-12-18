@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TContentDirection defines the enumerable type for content flow direction in panels.
+TContentDirection extends `\Prado\TEnumerable` (since 3.0.4) and defines the content flow direction (`TPanel::Direction`).
 
 ## Constants
 

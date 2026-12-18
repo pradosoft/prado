@@ -16,11 +16,11 @@ TDot renders an SVG dot of a given `Size` and `Color`, shaded 3D by default or f
 | Property | Default | Notes |
 |---|---|---|
 | `Color` | `null` | A named web color (preset main/highlight pair in `COLORS`), a `#RRGGBB` value, or a `TWebColor`. Setting it computes `MainColor` and `HighlightColor`. |
-| `MainColor`, `HighlightColor` | computed | The top/middle color and the bottom "refraction" color. |
+| `MainColor`, `HighlightColor` | `#888888`, `#E0E0E0` until `Color` computes them | The top/middle color and the bottom "refraction" color; each accepts a hex color. |
 | `Depth` | `DEFAULT_DEPTH` | The offset, [0, 255], used to darken `MainColor` and lighten `HighlightColor` from an RGB `Color`. |
-| `Size` | `21` | Width and height in pixels. |
+| `Size` | `21` | Width and height in pixels. A value below 1 throws `TInvalidDataValueException` (`dot_bad_size`); empty or `null` restores the default. |
 | `ShadowOpacity` | `0.618` | Opacity of the 3D drop shadow, clamped to [0, 1]. |
-| `Flat`, `FlatBorder`, `FlatBorderWidth` | `false`, `true`, `5%` | A flat circle with an optional border. |
+| `Flat`, `FlatBorder`, `FlatBorderWidth` | `false`, `true`, `5%` | A flat circle with an optional border. `FlatBorderWidth` takes an SVG length (`5%`, `2px`); an empty value restores the default and an invalid one throws (`dot_bad_border_width`). |
 | `PublishStyle` | `Auto` | `Auto`, `Embed`, `Publish`, or `Inline`. `Auto` resolves to `Embed` in `TApplicationMode::Debug`, otherwise `Publish`. |
 | `AlternateText` | `''` | Inherited from TImage; the dot's accessible name. Empty means decorative. |
 

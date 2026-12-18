@@ -57,3 +57,6 @@ Gets the control value, converting empty strings to `null` for nullable columns.
 ## Category
 
 ActiveRecord Scaffold InputBuilder
+
+## Change Log
+- 4.3.3 — `bit` is a check box (also on write); `TMssqlScaffoldInput` has been renamed `TSqlSrvScaffoldInput` and the `mssql`/`dblib` drivers map to it.

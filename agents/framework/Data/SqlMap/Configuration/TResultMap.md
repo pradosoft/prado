@@ -28,9 +28,9 @@ A unique identifier for the resultMap.
 
 The PHP class name or array instance to populate.
 
-### `Columns`
+### `Columns` (read-only)
 
-Returns the `TMap` of result columns ([`TResultProperty`](./TResultProperty.md)).
+Returns the `TMap` of result columns ([`TResultProperty`](./TResultProperty.md)), keyed by each property's `Property` name.
 
 ### `Extends`
 
@@ -42,21 +42,21 @@ Comma-separated list of properties for group-by optimization.
 
 ### `Discriminator`
 
-The [`TDiscriminator`](./TDiscriminator.md) for polymorphic result mapping.
+The [`TDiscriminator`](./TDiscriminator.md) for polymorphic result mapping; the setter requires a `TDiscriminator`.
 
 ## Key Methods
 
 ### `addResultProperty($property)`
 
-Adds a `TResultProperty` to the result mapping.
+Adds a `TResultProperty` to `Columns`, keyed by its `Property` name.
 
 ### `createInstanceOfResult($registry)`
 
-Creates a new instance of the result class.
+Creates a new instance of the result class, through the registered type handler's `createNewInstance()` when one exists for `Class`, otherwise through `$registry->createInstanceOf()`. A failure raises `TSqlMapException` (`sqlmap_unable_to_create_new_instance`).
 
 ### `resolveSubMap($registry, $row)`
 
-Resolves the appropriate sub-map using the discriminator column.
+Resolves the result map to use for a row: reads the discriminator column value, looks up the matching `TResultMap` with `TDiscriminator::getSubMap()` and resolves it recursively. Returns this map when there is no discriminator or no matching value.
 
 ## Example XML
 

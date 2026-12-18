@@ -1,15 +1,17 @@
 # Data/DataGateway/SUMMARY.md
 
-Stateless Table Gateway pattern providing thin object-based interface to a single database table without identity tracking.
+Stateless Table Gateway: a thin interface to one table or view with no identity tracking, running on any `IDataConnection`.
 
 ## Classes
 
-- **`TTableGateway`** — Main gateway class; constructor: `new TTableGateway($tableOrView, $connection)`; finders: `findByPk($pk)`, `findAll($criteria)`, `findAllBySql($sql, $params)`, `find($criteria)`, `findCount($criteria)`; mutators: `insert($data)`, `update($data, $criteria)`, `updateByPk($data, $pk)`, `delete($criteria)`, `deleteByPk($pk)`; events: `OnCreateCommand`, `OnExecuteCommand`.
+- **[`TTableGateway`](TTableGateway.md)** — The gateway; `new TTableGateway($tableOrTableInfo, $connection)`; finders `find()`, `findAll()`, `findByPk()`, `findAllByPks()`, `findBySql()`, `findAllBySql()`, `count()`; mutators `insert()`, `insertOrIgnore()`, `upsert()`, `update()`, `deleteAll()`, `deleteByPk()`; `getTableExists()`; dynamic finders; events `OnCreateCommand`, `OnExecuteCommand`.
 
-- **`TDataGatewayCommand`** — Internal command builder used by `TTableGateway`; wraps `TDbCommandBuilder` and binds `TSqlCriteria` parameters.
+- **`TDataGatewayCommand`** — Builds commands with the table's command builder, raises the events, executes, returns results.
 
-- **`TSqlCriteria`** — Query criteria value object; properties: `Condition`, `Parameters`, `OrdersBy`, `Limit`, `Offset`, `Select`.
+- **`IDataCriteria`** — Driver-agnostic criteria contract (parameters, ordering, limit, offset, select).
 
-- **`TDataGatewayEventParameter`** — Event parameter for `OnCreateCommand`; gives access to `TDbCommand` before execution.
+- **`TSqlCriteria`** — SQL criteria; properties `Condition`, `Parameters`, `OrdersBy`, `Limit`, `Offset`, `Select`.
 
-- **`TDataGatewayResultEventParameter`** — Event parameter for `OnExecuteCommand`; gives access to `TDbCommand` and result after execution.
+- **`TDataGatewayEventParameter`** — `OnCreateCommand` parameter (`Command`, `Criteria`).
+
+- **`TDataGatewayResultEventParameter`** — `OnExecuteCommand` parameter (`Command`, replaceable `Result`).

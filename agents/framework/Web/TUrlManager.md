@@ -48,10 +48,13 @@ TUrlManager is the base class for managing URLs that can be recognized by PRADO 
 
 ## Configuration
 
+The URL format is a [THttpRequest](./THttpRequest.md) property (`UrlFormat`), not a TUrlManager property; the manager reads it from the request. Register the manager as a module and name it in `THttpRequest.UrlManager`:
+
 **application.xml:**
 ```xml
 <modules>
-  <module id="url" class="Prado\Web\TUrlManager" UrlFormat="Get" />
+    <module id="request" class="Prado\Web\THttpRequest" UrlManager="url" UrlFormat="Path" />
+    <module id="url" class="Prado\Web\TUrlManager" />
 </modules>
 ```
 
@@ -59,18 +62,19 @@ TUrlManager is the base class for managing URLs that can be recognized by PRADO 
 ```php
 return [
     'modules' => [
-        'url' => [
-            'class' => 'Prado\Web\TUrlManager',
-            'properties' => ['UrlFormat' => 'Get'],
+        'request' => [
+            'class' => 'Prado\Web\THttpRequest',
+            'properties' => ['UrlManager' => 'url', 'UrlFormat' => 'Path'],
         ],
+        'url' => ['class' => 'Prado\Web\TUrlManager'],
     ],
 ];
 ```
 
-### URL Format Settings
-- `[THttpRequestUrlFormat](./THttpRequestUrlFormat.md)::Get`: Standard query string URL format
-- `[THttpRequestUrlFormat](./THttpRequestUrlFormat.md)::Path`: Path-based URL format (e.g., /controller/action/param1,value1)
-- `[THttpRequestUrlFormat](./THttpRequestUrlFormat.md)::HiddenPath`: Hidden path format without entry script (requires .htaccess rewrite rules)
+### URL Format Settings ([THttpRequestUrlFormat](./THttpRequestUrlFormat.md))
+- `Get`: Standard query string URL format
+- `Path`: Path-based URL format (e.g., /entry.php/controller,action/param1,value1)
+- `HiddenPath`: Hidden path format without entry script (requires .htaccess rewrite rules)
 
 ### Apache Rewrite Example for HiddenPath
 ```apache

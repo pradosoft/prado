@@ -12,7 +12,7 @@ TViewCollection represents a collection that maintains TView controls. It extend
 
 ## Key Properties/Methods
 
-- `insertAt($index, $item)` - Inserts a TView at specified position
+- `insertAt($index, $item)` - Inserts a TView at specified position; throws `TInvalidDataTypeException` (`viewcollection_view_required`) for any other item type
 
 ## See Also
 

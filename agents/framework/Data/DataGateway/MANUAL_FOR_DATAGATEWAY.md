@@ -113,17 +113,19 @@ Understanding the following key concepts is essential for effective use of Data.
 
 ### 2.1 Component Hierarchy
 
-The Data.DataGateway layer consists of five primary classes, each with a distinct responsibility:
+The Data.DataGateway layer consists of five primary classes and one interface, each with a distinct responsibility:
 
 **TTableGateway** serves as the primary public interface for application code. It wraps a TDataGatewayCommand and exposes all the public find, insert, update, and delete methods. When a TTableGateway is constructed, it automatically determines the appropriate command builder based on the table name and database connection, then creates an internal TDataGatewayCommand instance.
 
 **TDataGatewayCommand** is the internal command builder and executor. It receives criteria objects from TTableGateway and uses an underlying TDbCommandBuilder to construct and execute database commands. It also manages event raising for command creation and execution.
 
-**TSqlCriteria** encapsulates all parameters needed for a query operation. It stores the SQL condition string, parameter values for binding, ordering specifications, pagination parameters (limit and offset), and select field specifications.
+**IDataCriteria** (@since 4.4.0) is the driver-agnostic criteria contract: `getParameters()`, `getOrdersBy()`, `getLimit()`, `getOffset()`, and `getSelect()`. TTableGateway accepts any implementation wherever it accepts a criteria object, so a non-SQL driver can supply its own.
 
-**TDataGatewayEventParameter** is passed to OnCreateCommand event handlers. It contains the TDbCommand that will be executed and the TSqlCriteria that was used to build it.
+**TSqlCriteria** implements IDataCriteria for SQL drivers. It stores the SQL condition string, parameter values for binding, ordering specifications, pagination parameters (limit and offset), and select field specifications.
 
-**TDataGatewayResultEventParameter** is passed to OnExecuteCommand event handlers. It contains the executed TDbCommand and the result returned from the database. Event handlers can modify the result by calling setResult().
+**TDataGatewayEventParameter** is passed to OnCreateCommand event handlers. It contains the command that will be executed (a TDbCommand for SQL drivers) and the criteria that was used to build it.
+
+**TDataGatewayResultEventParameter** is passed to OnExecuteCommand event handlers. It contains the executed command and the result returned from the database. Event handlers can modify the result by calling setResult().
 
 ### 2.2 Class Relationships
 
@@ -155,7 +157,7 @@ When you call a method on TTableGateway, the following sequence occurs:
 
 Data.DataGateway builds upon the Data.Common infrastructure to achieve database portability and efficient command construction:
 
-**TDbMetaData** provides the entry point for metadata retrieval. When TTableGateway is constructed with a table name string, it calls TDbMetaData::getInstance() to obtain the appropriate provider-specific metadata object. The metadata object is determined by the database driver name (mysql, pgsql, sqlite, mssql, oci).
+**TDbMetaData** provides the entry point for metadata retrieval. When TTableGateway is constructed with a table name string, it asks the connection for its metadata object (`TDbConnection::getDbMetaData()`, which calls TDbMetaData::getInstance() and activates the connection). The metadata class is determined by the database driver name: mysql, sqlite, pgsql, firebird, sqlsrv, oci, or ibm. A driver without a built-in handler can supply one through the `fxDataGetMetaDataClass` global event.
 
 **TDbCommandBuilder** generates the actual SQL statements. Each provider has its own command builder class (TMysqlCommandBuilder, TPgsqlCommandBuilder, etc.) that extends the base TDbCommandBuilder class. The builder handles:
 
@@ -187,11 +189,13 @@ TDataGatewayCommand::find($criteria)
     v
 TDataGatewayCommand::getFindCommand($criteria)
     |
-    +-- Gets condition, parameters, ordering, limit, offset, select from criteria
+    +-- null criteria: createFindCommand() with defaults (no OnCreateCommand)
     |
     v
-TDbCommandBuilder::createFindCommand($where, $params, $ordering, $limit, $offset, $select)
+TDbCommandBuilder::createFindCommandFromCriteria($criteria)
     |
+    +-- Reads condition, parameters, ordering, limit, offset, select from criteria
+    +-- Calls createFindCommand($where, $params, $ordering, $limit, $offset, $select)
     +-- Uses TDbTableInfo for column quoting and table name
     +-- Uses getSelectFieldList() for column list
     +-- Uses applyOrdering() for ORDER BY clause
@@ -204,16 +208,16 @@ Returns TDbCommand with SQL and bound parameters
 TDataGatewayCommand::onCreateCommand($command, $criteria)
     |
     +-- Raises OnCreateCommand event
-    +-- Event handlers can inspect but not modify the command
+    +-- Event handlers should inspect but not modify the command
     |
     v
-$command->query() or $command->execute()
+$command->queryRow() / query() / execute()
     |
     v
 TDataGatewayCommand::onExecuteCommand($command, $result)
     |
     +-- Raises OnExecuteCommand event
-    +-- Event handlers can modify the result
+    +-- Event handlers can replace the result; the replacement is returned
     |
     v
 Return to Application Code
@@ -266,29 +270,16 @@ $gateway = new TTableGateway($tableInfo, $conn);
 
 The TTableGateway constructor accepts two parameters:
 
-- **$table**: Either a string containing the table or view name, or a TDbTableInfo object containing pre-loaded table metadata
-- **$connection**: A TDbConnection instance for the database
-
-```php
-public function __construct($table, $connection)
-{
-    $this->_connection = $connection;
-    if (is_string($table)) {
-        $this->setTableName($table);
-    } elseif ($table instanceof TDbTableInfo) {
-        $this->setTableInfo($table);
-    } else {
-        throw new TDbException('dbtablegateway_invalid_table_info');
-    }
-    parent::__construct();
-}
-```
+- **$table**: Either a string containing the table or view name, or an `IDataTableInfo` object (for SQL drivers a TDbTableInfo) containing pre-loaded table metadata. Anything else throws a TDbException (`dbtablegateway_invalid_table_info`).
+- **$connection**: An `IDataConnection` instance for the database (TDbConnection for SQL drivers)
 
 When constructed with a string table name, TTableGateway automatically:
 
-1. Gets the appropriate TDbMetaData instance for the connection
+1. Gets the connection's metadata object (`getDbMetaData()`), which activates the connection if it is not active
 2. Creates a command builder for the specified table
-3. Initializes the internal TDataGatewayCommand
+3. Initializes the internal TDataGatewayCommand and attaches to its OnCreateCommand and OnExecuteCommand events
+
+When constructed with a table info object, the table info creates the command builder (`createCommandBuilder($connection)`).
 
 **Properties Available**:
 
@@ -301,11 +292,17 @@ $tableName = $gateway->getTableName();
 
 // Get the database connection
 $conn = $gateway->getDbConnection();
+
+// Check that the table or view exists and is accessible (probe query; never throws)
+$exists = $gateway->getTableExists();   // bool
+
+// Last insert id of the most recent insert, null if none
+$id = $gateway->getLastInsertId();
 ```
 
 ### 3.2 Find Methods
 
-TTableGateway provides multiple methods for retrieving data from the database. All methods that return multiple rows return a TDbDataReader iterator, while methods that return a single row return an associative array.
+TTableGateway provides multiple methods for retrieving data from the database. All methods that return multiple rows return a TDbDataReader iterator, while methods that return a single row return an associative array, or `false` when no row matches (`findByPk()` returns `null` for `null` keys).
 
 **find() - Single Record**:
 
@@ -391,30 +388,24 @@ $reader = $gateway->findAllByPks([
 
 **findAll() with Pagination and Ordering**:
 
+`findAll()` accepts only a condition and its parameters (`findAll($criteria = null, $parameters = [])`). Ordering, limit, and offset travel in a TSqlCriteria object, or in `ORDER BY`/`LIMIT`/`OFFSET` clauses at the end of the condition string, which TSqlCriteria moves into its OrdersBy, Limit, and Offset properties:
+
 ```php
 // Find with ordering
-$reader = $gateway->findAll(
-    'category = ?',
-    ['electronics'],
-    ['created_date' => 'DESC', 'name' => 'ASC']
-);
-
-// Find with limit
-$reader = $gateway->findAll(
-    '1=1',
-    [],
-    ['name' => 'ASC'],
-    10  // limit
-);
+$criteria = new TSqlCriteria('category = ?', ['electronics']);
+$criteria->OrdersBy['created_date'] = 'desc';
+$criteria->OrdersBy['name'] = 'asc';
+$reader = $gateway->findAll($criteria);
 
 // Find with limit and offset for pagination
-$reader = $gateway->findAll(
-    '1=1',
-    [],
-    ['name' => 'ASC'],
-    10,  // limit
-    20   // offset (skip first 20)
-);
+$criteria = new TSqlCriteria('1=1');
+$criteria->OrdersBy['name'] = 'asc';
+$criteria->Limit = 10;
+$criteria->Offset = 20;   // skip first 20
+$reader = $gateway->findAll($criteria);
+
+// The same through the condition string
+$reader = $gateway->findAll('1=1 ORDER BY name ASC LIMIT 10 OFFSET 20');
 ```
 
 ### 3.3 Insert, Update, and Delete Methods
@@ -452,6 +443,24 @@ The insert() method returns:
 - true if the insert was successful and no auto-generated ID is available
 - false if no rows were affected
 
+**insertOrIgnore() and upsert() - Insertion Conflicts** (@since 4.4.0):
+
+```php
+// Insert, silently ignoring a duplicate key conflict
+$id = $gateway->insertOrIgnore(['email' => 'alice@example.com', 'name' => 'Alice']);
+
+// Insert, or on a conflict on the primary key update all non-key columns of $data
+$id = $gateway->upsert(['id' => 7, 'name' => 'Alice', 'status' => 'active']);
+
+// Update only the listed columns from $data on a conflict
+$gateway->upsert($data, ['status']);
+
+// Explicit override values on a conflict, with a custom conflict target
+$gateway->upsert($data, ['status' => 'seen'], ['email']);
+```
+
+`insertOrIgnore(array $data): mixed` returns the last insert ID, `true` on ignore, or `false` on failure. `upsert(array $data, ?array $updateData = null, ?array $conflictColumns = null): mixed` returns the last insert ID, `true` on update, or `false` on failure. `$updateData` of `null` updates every non-primary-key column of `$data`; integer-keyed names take those columns from `$data`; string-keyed column-to-value pairs are explicit override values. A `null` `$conflictColumns` targets the primary key.
+
 **update() - Update Records**:
 
 Updates records matching the specified condition:
@@ -475,21 +484,24 @@ $affected = $gateway->update(
 $affected = $gateway->update(['status' => 'archived'], '1=1');
 ```
 
-**updateByPk() - Update by Primary Key**:
+**Updating by primary key**:
 
-Updates a single record identified by its primary key:
+[`TTableGateway`](TTableGateway.md) has no `updateByPk()`; update by key with a condition on the key column (`TDataGatewayCommand::updateByPk()` exists for code that holds the command):
 
 ```php
-// Update single record by primary key
-$affected = $gateway->updateByPk(
+// Update a single record by primary key
+$affected = $gateway->update(
     ['name' => 'Updated Name', 'status' => 'active'],
+    'id = ?',
     1  // primary key value
 );
 
-// Update with composite keys
-$affected = $gateway->updateByPk(
+// Update with a composite key
+$affected = $gateway->update(
     ['name' => 'Updated Name'],
-    [$key1, $key2]  // composite key values
+    'key1 = ? AND key2 = ?',
+    $key1,
+    $key2
 );
 ```
 
@@ -536,6 +548,8 @@ An alias for deleteByPk() for semantic consistency:
 ```php
 $deleted = $gateway->deleteAllByPks(1, 2, 3);
 ```
+
+`deleteByPk()` with `null` or an empty list deletes nothing and returns `0`. Note that `deleteAll()` raises only OnCreateCommand, while `deleteByPk()` raises both events (see Chapter 6).
 
 ### 3.4 Count and Aggregate Methods
 
@@ -587,17 +601,19 @@ $reader = $gateway->findAllByCategoryAndCreated('electronics', '2024-01-15');
 
 **Using Underscores for AND/OR**:
 
-Underscores in method names are parsed to allow explicit AND/OR specification:
+The operators may be written `And`, `Or`, `_And_`, or `_Or_` (in any letter case), and a single leading underscore after the `findBy`, `findAllBy`, `deleteBy`, or `deleteAllBy` prefix is skipped. The underscore form is the way to separate column names that themselves contain `and` or `or`:
 
 ```php
-// findBy_Name_Or_Status_ allows explicit control
-$user = $gateway->findBy_Name_Or_Status_('alice@example.com', 'active');
+// findBy_Name_Or_Status allows explicit control
+$user = $gateway->findBy_Name_Or_Status('alice', 'active');
 // Becomes: WHERE name = ? OR status = ?
 
-// findAllBy_Category_And_Status_ explicitly specifies AND
-$reader = $gateway->findAllBy_Category_And_Status_('electronics', 'active');
+// findAllBy_Category_And_Status explicitly specifies AND
+$reader = $gateway->findAllBy_Category_And_Status('electronics', 'active');
 // Becomes: WHERE category = ? AND status = ?
 ```
+
+The whole condition must be column names joined by these operators; a trailing underscore or operator (`findBy_Name_Or_Status_`, `findByNameAnd`), two columns with no operator, or an unknown column throws. Column names match case-insensitively, and a longer column name is tried before a shorter one it begins with. Each column gets one argument, in order; the arguments may also be passed as a single array.
 
 **Dynamic Delete Methods**:
 
@@ -607,19 +623,23 @@ Methods starting with "deleteBy" or "deleteAllBy" perform delete operations:
 // deleteByStatus($status) - delete all where status matches
 $deleted = $gateway->deleteByStatus('inactive');
 
-// deleteAllByCategory($category) - alias for above
+// deleteAllByCategory($category) - same behavior
 $deleted = $gateway->deleteAllByCategory('archived');
 
-// deleteByEmail($email) - delete single record
+// deleteByEmail($email) - deletes every row whose email matches
 $deleted = $gateway->deleteByEmail('user@example.com');
 ```
 
+Both prefixes delete all matching rows and return the number deleted.
+
 **Error Handling for Dynamic Methods**:
 
-Dynamic methods throw exceptions when:
+Dynamic methods throw a TDbException when:
 
-- The number of arguments doesn't match the number of conditions in the method name
-- A column name in the method doesn't exist in the table schema
+- There are fewer arguments than conditions in the method name (`dbtablegateway_mismatch_args_exception`)
+- The condition is not column names of the table joined by And/Or (`dbtablegateway_mismatch_column_name`)
+
+Method names with any other prefix fall through to `TComponent::__call()`, which calls behavior methods and throws for an unknown method.
 
 ```php
 try {
@@ -649,8 +669,8 @@ $user = $gateway->findBySql(
     [':id' => 1, ':status' => 'active']
 );
 
-// Returns null if no matching record
-if ($user !== null) {
+// Returns false if no matching record
+if ($user) {
     echo $user['username'];
 }
 ```
@@ -672,7 +692,7 @@ while ($row = $reader->read()) {
 
 **Important Note on SQL-Based Finders**:
 
-When using SQL-based finders, the query is passed directly to the database without modification. This means:
+When using SQL-based finders, the SQL text is used as the criteria's Condition, with one exception: a trailing `ORDER BY`, `LIMIT`, or `OFFSET` clause (outside quotes and parentheses) is moved into the criteria's OrdersBy, Limit, and Offset, and the command builder appends it again through `applyOrdering()` and `applyLimitOffset()`. The `ORDER BY` names must therefore be columns of the gateway's table or expressions containing parentheses. The rest of the query reaches the database unmodified. This means:
 
 - Table and column names should use the actual database names
 - The query should be compatible with the target database engine
@@ -685,7 +705,7 @@ When using SQL-based finders, the query is passed directly to the database witho
 
 ### 4.1 Overview
 
-TDataGatewayCommand is the internal command builder and executor that sits between TTableGateway and the underlying TDbCommandBuilder. While TTableGateway provides the public API and handles argument normalization, TDataGatewayCommand handles the actual command construction, parameter binding, and event raising.
+TDataGatewayCommand is the command builder and executor that sits between TTableGateway and the underlying TDbCommandBuilder (TActiveRecordGateway uses it the same way). While TTableGateway provides the public API and handles argument normalization, TDataGatewayCommand handles the actual command construction, parameter binding, and event raising.
 
 **Direct Usage**:
 
@@ -772,25 +792,24 @@ public function insert($data)
 {
     $command = $this->getBuilder()->createInsertCommand($data);
     $this->onCreateCommand($command, new TSqlCriteria(null, $data));
-    $command->prepare();
+    $this->prepareCommand($command);
     if ($this->onExecuteCommand($command, $command->execute()) > 0) {
-        $value = $this->getLastInsertId();
+        $value = $this->getLastInsertID();
         return $value !== null ? $value : true;
     }
     return false;
 }
 ```
 
+`prepareCommand()` (@since 4.3.3) calls `prepare()` only when the command is an `IDbCommand`; the command of a non-SQL driver is left as it is. `insertOrIgnore()` and `upsert()` (@since 4.4.0) follow the same pattern with `createInsertOrIgnoreCommand()` and `createUpsertCommand()`.
+
 **update() - Update Records**:
 
 ```php
 public function update($data, $criteria)
 {
-    $where = $criteria->getCondition();
-    $parameters = $criteria->getParameters()->toArray();
-    $command = $this->getBuilder()->createUpdateCommand($data, $where, $parameters);
+    $command = $this->getBuilder()->createUpdateCommandFromCriteria($data, $criteria);
     $this->onCreateCommand($command, $criteria);
-    $command->prepare();
     return $this->onExecuteCommand($command, $command->execute());
 }
 ```
@@ -800,12 +819,9 @@ public function update($data, $criteria)
 ```php
 public function delete($criteria)
 {
-    $where = $criteria->getCondition();
-    $parameters = $criteria->getParameters()->toArray();
-    $command = $this->getBuilder()->createDeleteCommand($where, $parameters);
+    $command = $this->getBuilder()->createDeleteCommandFromCriteria($criteria);
     $this->onCreateCommand($command, $criteria);
-    $command->prepare();
-    return $command->execute();
+    return $command->execute();   // OnExecuteCommand is not raised
 }
 ```
 
@@ -817,10 +833,13 @@ public function count($criteria)
     if ($criteria === null) {
         return (int) $this->getBuilder()->createCountCommand()->queryScalar();
     }
-    // ... construct count command with criteria
+    $command = $this->getBuilder()->createCountCommandFromCriteria($criteria);
+    $this->onCreateCommand($command, $criteria);
     return $this->onExecuteCommand($command, (int) $command->queryScalar());
 }
 ```
+
+**getFindCommand()** (protected) builds the command used by `find()` and `findAll()`: a `null` criteria gives `createFindCommand()` with no event; otherwise `createFindCommandFromCriteria($criteria)` followed by OnCreateCommand. **getLastInsertID()** returns the builder's last insert ID, `null` if none. **createCriteriaFromString($method, $condition, $args)** builds the TSqlCriteria of a dynamic finder.
 
 ### 4.3 Primary Key Operations
 
@@ -834,10 +853,24 @@ public function findByPk($keys)
     if ($keys === null) {
         return null;
     }
-    [$where, $parameters] = $this->getPrimaryKeyCondition((array) $keys);
-    $command = $this->getBuilder()->createFindCommand($where, $parameters);
-    $this->onCreateCommand($command, new TSqlCriteria($where, $parameters));
+    $criteria = $this->getBuilder()->createPrimaryKeyCriteria($keys);
+    $command = $this->getBuilder()->createFindCommandFromCriteria($criteria);
+    $this->onCreateCommand($command, $criteria);
     return $this->onExecuteCommand($command, $command->queryRow());
+}
+```
+
+**findAllByPk()**:
+
+```php
+public function findAllByPk($keys)
+{
+    $primary = $this->getTableInfo()->getPrimaryKeys();
+    $keyValues = $this->normalizeCompositeKeyValues($primary, (array) $keys);
+    $criteria = $this->getBuilder()->createIndexCriteria($primary, $keyValues);
+    $command = $this->getBuilder()->createFindCommandFromCriteria($criteria);
+    $this->onCreateCommand($command, $criteria);
+    return $this->onExecuteCommand($command, $command->query());
 }
 ```
 
@@ -846,8 +879,7 @@ public function findByPk($keys)
 ```php
 public function updateByPk($data, $keys)
 {
-    [$where, $parameters] = $this->getPrimaryKeyCondition((array) $keys);
-    return $this->update($data, new TSqlCriteria($where, $parameters));
+    return $this->update($data, $this->getBuilder()->createPrimaryKeyCriteria($keys));
 }
 ```
 
@@ -856,52 +888,58 @@ public function updateByPk($data, $keys)
 ```php
 public function deleteByPk($keys)
 {
-    if (count($keys) == 0) {
+    $keys = $keys === null ? [] : (array) $keys;
+    if (count($keys) === 0) {
         return 0;
     }
-    $where = $this->getCompositeKeyCondition((array) $keys);
-    $command = $this->getBuilder()->createDeleteCommand($where);
-    $this->onCreateCommand($command, new TSqlCriteria($where, $keys));
-    $command->prepare();
+    $primary = $this->getTableInfo()->getPrimaryKeys();
+    $keyValues = $this->normalizeCompositeKeyValues($primary, $keys);
+    $criteria = $this->getBuilder()->createIndexCriteria($primary, $keyValues);
+    $command = $this->getBuilder()->createDeleteCommandFromCriteria($criteria);
+    $this->onCreateCommand($command, $criteria);
     return $this->onExecuteCommand($command, $command->execute());
 }
 ```
+
+`createPrimaryKeyCriteria()` and `createIndexCriteria()` are `IDataCriteriaBuilder` methods (@since 4.4.0) that return a TSqlCriteria.
 
 ### 4.4 Composite Key Handling
 
 TDataGatewayCommand handles composite (multi-column) primary keys by accepting arrays of values:
 
-**getCompositeKeyCondition()**:
+**normalizeCompositeKeyValues()** (protected, @since 4.4.0):
 
-This method validates the key values and returns the index condition for the primary key columns:
+This method validates and normalizes the key values for `findAllByPk()` and `deleteByPk()`; the builder's `createIndexCriteria()` then forms the condition for the primary key columns:
 
 ```php
-protected function getCompositeKeyCondition($values)
+protected function normalizeCompositeKeyValues(array $primary, array $values): array
 {
-    $primary = $this->getTableInfo()->getPrimaryKeys();
     $count = count($primary);
-    
+    $tableName = $this->getTableInfo()->getTableFullName();
+
     if ($count === 0) {
-        throw new TDbException('dbtablegateway_no_primary_key_found', ...);
+        throw new TDbException('dbtablegateway_no_primary_key_found', $tableName);
     }
-    
-    if (!is_array($values) || count($values) === 0) {
-        throw new TDbException('dbtablegateway_missing_pk_values', ...);
+
+    if (count($values) === 0) {
+        throw new TDbException('dbtablegateway_missing_pk_values', $tableName);
     }
-    
+
     // Handle single composite key passed as flat array
     if ($count > 1 && (!isset($values[0]) || !is_array($values[0]))) {
         $values = [$values];
     }
-    
+
     // Validate key count
     if ($count > 1 && count($values[0]) !== $count) {
-        throw new TDbException('dbtablegateway_pk_value_count_mismatch', ...);
+        throw new TDbException('dbtablegateway_pk_value_count_mismatch', $tableName);
     }
-    
-    return $this->getIndexKeyCondition($this->getTableInfo(), $primary, $values);
+
+    return $values;
 }
 ```
+
+The former `getCompositeKeyCondition()`, `getPrimaryKeyCondition()`, and `quoteTuple()` helpers remain as protected methods deprecated since 4.3.3.
 
 **Example Composite Key Usage**:
 
@@ -917,9 +955,11 @@ $reader = $gateway->findAllByPks(
 );
 
 // Update by composite key
-$gateway->updateByPk(
+$gateway->update(
     ['status' => 'completed'],
-    [$tableId, $userId]
+    'table_id = ? AND user_id = ?',
+    $tableId,
+    $userId
 );
 
 // Delete by composite key
@@ -935,42 +975,39 @@ TDataGatewayCommand supports finding records by arbitrary indexes (not just prim
 ```php
 public function findAllByIndex($criteria, $fields, $values)
 {
-    $index = $this->getIndexKeyCondition($this->getTableInfo(), $fields, $values);
-    $where = $criteria->getCondition();
-    if ($where !== null && strlen($where) > 0) {
-        $criteria->setCondition("({$index}) AND ({$where})");
-    } else {
-        $criteria->setCondition($index);
-    }
-    $command = $this->getFindCommand($criteria);
+    $command = $this->getBuilder()->createIndexedFindCommand($criteria, $fields, $values);
     $this->onCreateCommand($command, $criteria);
     return $this->onExecuteCommand($command, $command->query());
 }
 ```
+
+`createIndexedFindCommand()` joins the index condition and the criteria's own condition as `(index) AND (condition)` on a copy, so the caller's criteria is not modified; the criteria's parameters, ordering, limit, offset, and select carry over. The criteria must be an object; `null` is not accepted. `findAllByIndex()` is on TDataGatewayCommand only, not on TTableGateway.
 
 **Using Index-Based Find**:
 
 ```php
 // Find all users with specific email and status
 $criteria = new TSqlCriteria();
-$reader = $gateway->findAllByIndex(
+// $cmd is a TDataGatewayCommand; $values holds one value array per row,
+// paired with $fields by position
+$reader = $cmd->findAllByIndex(
     $criteria,
-    ['email', 'status'],           // Fields to match
-    ['user@example.com', 'active'] // Values to match
+    ['email', 'status'],                 // Fields to match
+    [['user@example.com', 'active']]     // One row of values to match
 );
 
 // Find with additional condition
 $criteria = new TSqlCriteria('level > ?', [5]);
-$reader = $gateway->findAllByIndex(
+$reader = $cmd->findAllByIndex(
     $criteria,
     ['department'],
-    ['sales']
+    ['sales', 'support']                 // One column: department IN ('sales', 'support')
 );
 ```
 
 **getIndexKeyCondition() Helper**:
 
-The deprecated helper returns the WHERE condition for index-based operations. It delegates to `TDbCommandBuilder::getIndexCondition()`:
+The helper, deprecated since 4.3.3 in favor of `createIndexCriteria()`, returns the WHERE condition for index-based operations. It delegates to `TDbCommandBuilder::getIndexCondition()`:
 
 ```php
 public function getIndexKeyCondition($table, $fields, $values)
@@ -983,7 +1020,8 @@ public function getIndexKeyCondition($table, $fields, $values)
 |---|---|
 | no values | `1=0` |
 | one field | `t.a IN ('1', '2')` |
-| several fields | `((t.a = '1' AND t.b = 'x') OR (t.a = '2' AND t.b = 'y'))` |
+| several fields, one row | `(t.a = '1' AND t.b = 'x')` |
+| several fields, several rows | `((t.a = '1' AND t.b = 'x') OR (t.a = '2' AND t.b = 'y'))` |
 
 ---
 
@@ -1051,7 +1089,13 @@ $criteria->setCondition('status = ? OFFSET 20');
 // Combined
 $criteria->setCondition('status = ? ORDER BY name ASC LIMIT 10 OFFSET 20');
 // Result: condition = 'status = ?', ordering = name ASC, limit = 10, offset = 20
+
+// Also LIMIT offset, row_count
+$criteria->setCondition('status = ? LIMIT 20, 10');
+// Result: limit = 10, offset = 20
 ```
+
+Only clauses outside quoted text (`'...'`, `"..."`, `` `...` ``) and outside parentheses are moved, so a string literal or a subquery that contains these words stays in the condition. A `null` or empty condition resets it; `'0'` and other numeric values are conditions. An `ORDER BY` string is split on commas into column and direction pairs (direction defaults to `asc`). Passing `null` as the parameters argument of the constructor binds `null` as the first parameter; omit the argument or pass `[]` for none.
 
 **getParameters() and setParameters()**:
 
@@ -1062,7 +1106,8 @@ foreach ($params as $name => $value) {
     echo "$name = $value\n";
 }
 
-// Set parameters (array or TAttributeCollection)
+// Set parameters (an array or any ArrayAccess; anything else throws
+// TInvalidDataTypeException, sqlcriteria_parameters_invalid)
 $criteria->setParameters([':id' => 1, ':status' => 'active']);
 
 // Modify parameters directly
@@ -1157,25 +1202,29 @@ $criteria->setSelect(['id', 'username', 'email']);
 // Set with aliases
 $criteria->setSelect(['user_id' => 'id', 'user_name' => 'username']);
 
-// Set to select all columns (expands to quoted column list)
+// Set a string, used without modification
 $criteria->setSelect('*');
 
 // Set with aggregate functions
 $criteria->setSelect(['count' => 'COUNT(*)', 'max_level' => 'MAX(level)']);
 
 // Set NULL for custom expressions
-$criteria->setSelect(['custom_value' => 'NULL', 'computed' => 'id + 100']);
+$criteria->setSelect(['custom_value' => 'NULL']);
 ```
 
 **Select Specification Rules**:
 
-The setSelect() method has different behavior based on input type:
+The Select value is stored as given and interpreted by `TDbCommandBuilder::getSelectFieldList()` (@since 3.1.7) when the find command is built:
 
-- **String '*'**: Returns all columns (quoted)
-- **Array of column names**: Returns those columns (quoted)
-- **Array with 'key => value' where value is column name**: Returns column AS key (aliasing)
-- **Array with 'key => expression' where expression contains function**: Returns expression AS key
-- **Array with 'NULL'**: Returns NULL AS key
+- **String** (default `'*'`): used without modification
+- **null**: `createFindCommandFromCriteria()` treats it as `'*'`
+- **Array of column names**: those columns, quoted
+- **Array with 'key => value' where value is a column name**: column AS key (aliasing)
+- **Array with 'key => expression' where expression contains a function**: expression AS key
+- **Array with 'NULL'**: NULL AS key
+- **`*` as a key or value in an array**: adds the full list of quoted table column names
+
+Only find commands (`find()`, `findAll()`, `findByPk()`, `findAllByPk()`, `findAllByIndex()`) use Select.
 
 ---
 
@@ -1185,16 +1234,18 @@ The Data.DataGateway event system allows application code to intercept and modif
 
 ### 6.1 OnCreateCommand Event
 
-The OnCreateCommand event is raised after a TDbCommand has been created and parameter binding is complete, but before the command is executed. Event handlers receive a TDataGatewayEventParameter object containing the command and criteria.
+The OnCreateCommand event is raised after a TDbCommand has been created and parameter binding is complete, but before the command is executed. Event handlers receive a TDataGatewayEventParameter object containing the command and criteria. TTableGateway re-raises the event raised by its TDataGatewayCommand, so handlers attach to the gateway.
 
 **When It Fires**:
 
 ```php
-// Inside TDataGatewayCommand::find()
-$command = $this->getFindCommand($criteria);
+// Inside TDataGatewayCommand::getFindCommand(), used by find() and findAll()
+$command = $this->getBuilder()->createFindCommandFromCriteria($criteria);
 $this->onCreateCommand($command, $criteria);  // Event fires here
-return $this->onExecuteCommand($command, $command->query());
+return $command;
 ```
+
+It does not fire for `find()`/`findAll()`/`count()` with a `null` criteria. For `insert()`, `insertOrIgnore()`, and `upsert()` the criteria is `new TSqlCriteria(null, $data)`, so the data are its parameters.
 
 **Event Handler Example**:
 
@@ -1225,11 +1276,13 @@ $gateway->OnCreateCommand[] = function($sender, $param) {
 - Add logging or tracing
 - Implement query caching by storing the command
 
-**What Event Handlers Cannot Do**:
+**What Event Handlers Should Not Do**:
 
-- Modify the command text (it is already prepared)
-- Modify the criteria (it is already used)
+- Modify the command (its text is built and its parameters are bound)
+- Modify the criteria (it has already been used to build the command)
 - Bind additional parameters (the command is ready to execute)
+
+The event cannot cancel or replace the execution; to change a result, use OnExecuteCommand.
 
 ### 6.2 OnExecuteCommand Event
 
@@ -1240,12 +1293,13 @@ The OnExecuteCommand event is raised after a command has been executed and the r
 ```php
 public function find($criteria)
 {
-    $command = $this->getFindCommand($criteria);
-    $this->onCreateCommand($command, $criteria);
+    $command = $this->getFindCommand($criteria);   // raises OnCreateCommand
     return $this->onExecuteCommand($command, $command->queryRow());
-    //                       ^^^^^^^^^^^^^^^^^^^ Event fires here with result
+    //          ^^^^^^^^^^^^^^^^^ Event fires here with the result
 }
 ```
+
+`onExecuteCommand()` returns the parameter's Result after the handlers ran, and that value is what the operation returns. `TDataGatewayCommand::delete()` (so `TTableGateway::deleteAll()` and the `deleteBy...` dynamic methods) and `count(null)` do not raise OnExecuteCommand; `deleteByPk()` does. The return value of a handler is ignored; set the result with `setResult()`.
 
 **Event Handler Example - Modifying Results**:
 
@@ -1279,19 +1333,14 @@ $gateway->OnExecuteCommand[] = function($sender, $param) {
     $command = $param->getCommand();
     
     if ($result instanceof TDbDataReader) {
-        // Count results for logging
-        $count = 0;
-        while ($row = $result->read()) {
-            $count++;
-        }
-        Prado::trace("Query returned $count rows: " . $command->getText());
+        // Do not iterate the reader here: it is forward-only, and the
+        // caller would receive an exhausted reader.
+        Prado::trace("Query returned a reader: " . $command->getText());
     } elseif (is_array($result)) {
         Prado::trace("Query returned 1 row: " . $command->getText());
     } else {
-        Prado::trace("Query returned scalar: " . $command->getText());
+        Prado::trace("Query returned scalar: " . var_export($result, true));
     }
-    
-    return $param->getResult();
 };
 ```
 
@@ -1402,7 +1451,7 @@ class AuditTrail
     public function auditQuery($sender, $param)
     {
         $command = $param->getCommand();
-        $userId = Prado::getApplication()->getUser()->getId();
+        $userId = Prado::getApplication()->getUser()?->getName();
         
         $this->auditGateway->insert([
             'user_id' => $userId,
@@ -1414,40 +1463,32 @@ class AuditTrail
 }
 ```
 
-**Result Caching**:
+**Result Post-Processing**:
+
+The events cannot skip the database call: OnCreateCommand has no result to set, and OnExecuteCommand fires after the command ran. A result cache that avoids the query therefore cannot be built on these events; they can record or replace a result that was already fetched. A TDbDataReader is forward-only and not cacheable, so copy it with `readAll()` first:
 
 ```php
-class ResultCache
+class RowCapture
 {
-    private $cache = [];
-    private $ttl = 300; // 5 minutes
-    
-    public function getCachedResult($sender, $param)
-    {
-        $command = $param->getCommand();
-        $key = md5($command->getText());
-        
-        if (isset($this->cache[$key])) {
-            $entry = $this->cache[$key];
-            if (time() - $entry['time'] < $this->ttl) {
-                $param->setResult($entry['result']);
-            }
-        }
-    }
-    
-    public function cacheResult($sender, $param)
+    public $lastRows = [];
+
+    public function capture($sender, $param)
     {
         $result = $param->getResult();
-        $command = $param->getCommand();
-        $key = md5($command->getText());
-        
-        $this->cache[$key] = [
-            'result' => $result,
-            'time' => time()
-        ];
+        if ($result instanceof TDbDataReader) {
+            $rows = $result->readAll();
+            $this->lastRows = $rows;
+            // Hand the caller a replacement for the consumed reader
+            $param->setResult(new \ArrayIterator($rows));
+        }
     }
 }
+
+$capture = new RowCapture();
+$gateway->OnExecuteCommand[] = [$capture, 'capture'];
 ```
+
+The replacement is not a TDbDataReader, so code that calls reader methods such as `read()` on the result needs the same methods; weigh this before replacing a reader.
 
 ---
 
@@ -1457,17 +1498,19 @@ class ResultCache
 
 Data.DataGateway integrates with the PRADO service architecture through the standard service and module patterns.
 
-**Creating a Data Gateway Service**:
+**Configuring a Shared Connection**:
 
-```php
-// In application configuration (application.xml)
-<services>
-    <service id="db" class="Prado\Data\TDbConnection" 
-             DSN="mysql:host=localhost;dbname=mydb"
-             Username="user"
-             Password="pass"
-             AutoConnect="false" />
-</services>
+A TDbConnection is not a module or service itself. Declare it with the `TDataSourceConfig` module, which builds the connection from a nested `<database>` element:
+
+```xml
+<!-- In application configuration (application.xml) -->
+<modules>
+    <module id="db" class="Prado\Data\TDataSourceConfig">
+        <database ConnectionString="mysql:host=localhost;dbname=mydb"
+                  Username="user"
+                  Password="pass" />
+    </module>
+</modules>
 ```
 
 **Accessing the Connection**:
@@ -1478,7 +1521,7 @@ class MyPage extends TPage
 {
     protected function getDbConnection()
     {
-        return $this->getApplication()->getService('db');
+        return $this->getApplication()->getModule('db')->getDbConnection();
     }
     
     protected function getUserGateway()
@@ -1574,10 +1617,13 @@ class ConnectionManager
 **Lazy Connection Activation**:
 
 ```php
-$gateway = new TTableGateway('users', $conn);
-// Connection is not activated until first command
+$conn = new TDbConnection($dsn, $username, $password);   // Not yet open
 
-$user = $gateway->findByPk(1);  // Connection activates here
+$gateway = new TTableGateway('users', $conn);
+// Constructing the gateway with a table name reads the table metadata,
+// which activates the connection here.
+
+$user = $gateway->findByPk(1);
 ```
 
 ### 7.4 Unit of Work Patterns
@@ -1699,27 +1745,27 @@ class UserService
     
     public function getActiveUsers($limit = 100, $offset = 0)
     {
-        return $this->gateway->findAll(
-            'status = ?',
-            ['active'],
-            ['created_at' => 'DESC'],
-            $limit,
-            $offset
-        );
+        $criteria = new TSqlCriteria('status = ?', ['active']);
+        $criteria->OrdersBy['created_at'] = 'desc';
+        $criteria->Limit = $limit;
+        $criteria->Offset = $offset;
+        return $this->gateway->findAll($criteria);
     }
     
     public function updateUserStatus($userId, $status)
     {
-        return $this->gateway->updateByPk(
+        return $this->gateway->update(
             ['status' => $status, 'updated_at' => date('Y-m-d H:i:s')],
+            'id = ?',
             $userId
         );
     }
     
     public function updatePassword($userId, $newPasswordHash)
     {
-        return $this->gateway->updateByPk(
+        return $this->gateway->update(
             ['password_hash' => $newPasswordHash, 'updated_at' => date('Y-m-d H:i:s')],
+            'id = ?',
             $userId
         );
     }
@@ -1820,12 +1866,13 @@ class BlogService
         }
         
         // Find posts in same category, excluding current
-        return $this->gateway->findAll(
+        $criteria = new TSqlCriteria(
             'category_id = ? AND id != ? AND status = ?',
-            [$post['category_id'], $postId, 'published'],
-            ['view_count' => 'DESC'],
-            $limit
+            [$post['category_id'], $postId, 'published']
         );
+        $criteria->OrdersBy['view_count'] = 'desc';
+        $criteria->Limit = $limit;
+        return $this->gateway->findAll($criteria);
     }
 }
 ```
@@ -1870,14 +1917,16 @@ class AccountService
             }
             
             // Debit from account
-            $accounts->updateByPk(
+            $accounts->update(
                 ['balance' => $fromAccount['balance'] - $amount],
+                'id = ?',
                 $fromAccountId
             );
             
             // Credit to account
-            $accounts->updateByPk(
+            $accounts->update(
                 ['balance' => $toAccount['balance'] + $amount],
+                'id = ?',
                 $toAccountId
             );
             
@@ -1963,10 +2012,8 @@ class AuditedTableService
     
     protected function getCurrentUserId()
     {
-        if (Prado::getApplication()->hasUser()) {
-            return Prado::getApplication()->getUser()->getId();
-        }
-        return null;
+        // IUser identifies a user by getName(); the application user may be null
+        return Prado::getApplication()->getUser()?->getName();
     }
     
     // Delegate all other methods to the underlying gateway
@@ -1991,9 +2038,13 @@ class DynamicFinderService
         $this->gateway = new TTableGateway($tableName, $connection);
     }
     
-    // All find/findAll/delete methods are automatically available
-    // through the __call magic method
-    
+    // Forward every call to the gateway; its __call magic method
+    // resolves the dynamic finders
+    public function __call($method, $args)
+    {
+        return call_user_func_array([$this->gateway, $method], $args);
+    }
+
     // Example: $service->findByEmailAndStatus($email, $status)
     // becomes: find('email = ? AND status = ?', [$email, $status])
     
@@ -2002,8 +2053,6 @@ class DynamicFinderService
     
     // Example: $service->deleteByStatus($status)
     // becomes: deleteAll('status = ?', [$status])
-    
-    // The TTableGateway magic __call handles all of these automatically
 }
 ```
 
@@ -2012,12 +2061,14 @@ class DynamicFinderService
 ```php
 $service = new DynamicFinderService('products', $connection);
 
-// These all work automatically via dynamic finders
+// These all work via dynamic finders; each name is column names joined by And/Or
 $product = $service->findBySku('ABC123');
 $products = $service->findAllByCategory('electronics');
-$cheapProducts = $service->findAllByPriceLessThan(100);
 $products = $service->findAllByCategoryAndStatus('electronics', 'active');
 $service->deleteByDiscontinued(true);
+
+// A comparison other than equality needs a condition
+$cheapProducts = $service->findAll('price < ?', 100);
 ```
 
 ---
@@ -2033,7 +2084,11 @@ $service->deleteByDiscontinued(true);
 $allUsers = $gateway->findAll();  // May timeout with large tables
 
 // Good: Use pagination
-$page = $gateway->findAll('1=1', [], ['name' => 'ASC'], 100, $offset);
+$criteria = new TSqlCriteria('1=1');
+$criteria->OrdersBy['name'] = 'asc';
+$criteria->Limit = 100;
+$criteria->Offset = $offset;
+$page = $gateway->findAll($criteria);
 ```
 
 **Index Your Queries**:
@@ -2100,6 +2155,10 @@ $user = $gateway->find('id = ? AND status = ?', [$id, 'active']);
 $user = $gateway->findByPk($id);  // Uses primary key - most efficient
 ```
 
+**Never Pass User Input as an ORDER BY or Select Expression**:
+
+`OrdersBy` keys that are not column names of the table throw, but a key containing parentheses is used as raw SQL, and the `Select` string is used without modification. Validate or whitelist such values.
+
 ### 9.3 Error Handling
 
 **Try-Catch for Database Operations**:
@@ -2111,28 +2170,34 @@ try {
         'email' => $email
     ]);
 } catch (TDbException $e) {
-    // Handle duplicate key, constraint violation, etc.
+    // Handle duplicate key, constraint violation, etc. The message text is
+    // driver specific ('Duplicate entry' is MySQL).
     if (strpos($e->getMessage(), 'Duplicate entry') !== false) {
         throw new Exception('Username already exists');
     }
     throw $e;
 }
+
+// Or avoid the exception for an expected conflict (@since 4.4.0)
+$gateway->insertOrIgnore(['username' => $username, 'email' => $email]);
 ```
 
 **Transaction Error Handling**:
 
 ```php
-$conn->beginTransaction();
+$conn->beginTransaction();   // returns a TDbTransaction
 try {
     $gateway->update(['status' => 'active'], 'id = ?', [$id]);
     $logGateway->insert(['user_id' => $id, 'action' => 'activate']);
-    $conn->commit();
+    $conn->commit();         // TDbConnection::commit(), @since 4.3.3
 } catch (Exception $e) {
-    $conn->rollback();
+    $conn->rollback();       // TDbConnection::rollback(), @since 4.3.3
     // Log or re-throw
     throw $e;
 }
 ```
+
+`beginTransaction()` throws a TDbException when the connection is not active or a transaction is already open. Older code can use the returned object instead: `$tx = $conn->beginTransaction(); ... $tx->commit();` or `$tx->rollback();`.
 
 ### 9.4 Code Organization
 
@@ -2176,7 +2241,7 @@ class UserService
         return $this->gateway->insert([
             'username' => $username,
             'email' => $email,
-            'password_hash' => password_hash($password)
+            'password_hash' => password_hash($password, PASSWORD_DEFAULT)
         ]);
     }
 }
@@ -2190,7 +2255,7 @@ class UserService
 
 **"No primary key found" Error**:
 
-This occurs when using primary key methods (findByPk, updateByPk, deleteByPk) on a table that has no defined primary key.
+This occurs when using primary key methods (findByPk, deleteByPk) on a table that has no defined primary key.
 
 Solution: Either define a primary key in your table schema, or use alternative methods:
 
@@ -2227,21 +2292,17 @@ This occurs when a dynamic finder method references a column that doesn't exist 
 $gateway->findByNonexistentColumn('value');  // Throws exception
 ```
 
-**Connection Already Active/Inactive**:
+**Connection Inactive**:
+
+`setActive(true)` on an active connection does nothing, so a shared connection can be activated safely. A `TDbException` from `setActive(true)` means the connection itself failed (DSN, credentials, or driver):
 
 ```php
-// Sometimes happens with shared connections
-try {
-    $conn->setActive(true);
-} catch (TDbException $e) {
-    // Connection might already be active
-}
-
-// Check first
 if (!$conn->getActive()) {
-    $conn->setActive(true);
+    $conn->setActive(true);   // throws TDbException if the connection fails
 }
 ```
+
+Constructing a TTableGateway with a table name already activates the connection.
 
 ### 10.2 Debugging Techniques
 
@@ -2286,13 +2347,14 @@ echo $criteria;  // Uses __toString() for debugging
 
 | Error Code | Description | Solution |
 |------------|-------------|----------|
-| dbtablegateway_invalid_table_info | Invalid table parameter passed to constructor | Pass string table name or TDbTableInfo object |
-| dbtablegateway_invalid_criteria | Invalid criteria type | Use string or TSqlCriteria |
+| dbtablegateway_invalid_table_info | Invalid table parameter passed to constructor | Pass string table name or an IDataTableInfo (TDbTableInfo) object |
+| dbtablegateway_invalid_criteria | Invalid criteria type | Use a string or an IDataCriteria such as TSqlCriteria |
+| sqlcriteria_parameters_invalid | TSqlCriteria::setParameters() got a value that is not an array or ArrayAccess (TInvalidDataTypeException) | Pass an array |
 | dbtablegateway_no_primary_key_found | Table has no primary key | Use alternative find/update/delete methods |
 | dbtablegateway_missing_pk_values | Missing primary key values | Provide all key values for composite keys |
 | dbtablegateway_pk_value_count_mismatch | Wrong number of key values | Match composite key column count |
-| dbtablegateway_mismatch_args_exception | Dynamic finder arg mismatch | Match number of method arguments to conditions |
-| dbtablegateway_mismatch_column_name | Invalid column in dynamic finder | Use actual column names from table schema |
+| dbtablegateway_mismatch_args_exception | Dynamic finder has fewer arguments than conditions | Match number of method arguments to conditions |
+| dbtablegateway_mismatch_column_name | Dynamic finder condition is not column names joined by And/Or | Use actual column names from table schema |
 
 ---
 
@@ -2303,16 +2365,21 @@ echo $criteria;  // Uses __toString() for debugging
 **Constructor**:
 
 ```php
-public function __construct($table, $connection)
+public function __construct($table, $connection)  // IDataTableInfo|string, IDataConnection
 ```
+
+`TTableGateway` extends `TComponent`. Its events are `onCreateCommand($sender, $param)` and `onExecuteCommand($sender, $param)`.
 
 **Properties**:
 
 ```php
-public function getTableInfo()  // TDbTableInfo
+public function getTableInfo()  // IDataTableInfo
 public function getTableName()  // string
-public function getDbConnection()  // TDbConnection
+public function getTableExists(): bool  // @since 4.4.0
+public function getDbConnection()  // IDataConnection
 ```
+
+There is no `updateByPk()`, `findCount()`, or `delete()` on TTableGateway; use `update()`, `count()`, and `deleteAll()`.
 
 **Find Methods**:
 
@@ -2329,8 +2396,9 @@ public function findAllBySql($sql, $parameters = [])
 
 ```php
 public function insert($data)
+public function insertOrIgnore(array $data): mixed   // @since 4.4.0
+public function upsert(array $data, ?array $updateData = null, ?array $conflictColumns = null): mixed   // @since 4.4.0
 public function update($data, $criteria, $parameters = [])
-public function updateByPk($data, $keys)
 ```
 
 **Delete Methods**:
@@ -2376,12 +2444,19 @@ public function findAllByPk($keys)
 public function findBySql($criteria)
 public function findAllBySql($criteria)
 public function insert($data)
+public function insertOrIgnore(array $data): mixed   // @since 4.4.0
+public function upsert(array $data, ?array $updateData = null, ?array $conflictColumns = null): mixed   // @since 4.4.0
 public function update($data, $criteria)
 public function updateByPk($data, $keys)
-public function delete($criteria)
+public function findAllByIndex($criteria, $fields, $values)
+public function delete($criteria)   // raises OnCreateCommand only
 public function deleteByPk($keys)
 public function count($criteria)
+public function getLastInsertID()
+public function createCriteriaFromString($method, $condition, $args)  // dynamic finders
 ```
+
+`getIndexKeyCondition()` is deprecated since 4.3.3.
 
 **Events**:
 
@@ -2390,7 +2465,21 @@ public function onCreateCommand($command, $criteria)  // Raises OnCreateCommand
 public function onExecuteCommand($command, $result)  // Raises OnExecuteCommand
 ```
 
+### IDataCriteria
+
+@since 4.4.0. Interface in `Prado\Data\DataGateway`:
+
+```php
+public function getParameters()
+public function getOrdersBy()
+public function getLimit()
+public function getOffset()
+public function getSelect()
+```
+
 ### TSqlCriteria
+
+`TSqlCriteria extends TComponent implements IDataCriteria`.
 
 **Constructor**:
 
@@ -2424,6 +2513,8 @@ public function getIsNamedParameters()  // bool
 
 ### TDataGatewayEventParameter
 
+Extends `TEventParameter`.
+
 **Constructor**:
 
 ```php
@@ -2433,11 +2524,13 @@ public function __construct($command, $criteria)
 **Properties**:
 
 ```php
-public function getCommand()  // TDbCommand
+public function getCommand()  // IDataCommand (TDbCommand for SQL drivers)
 public function getCriteria()  // mixed
 ```
 
 ### TDataGatewayResultEventParameter
+
+Extends `TEventParameter` (not TDataGatewayEventParameter); it has no `getCriteria()`.
 
 **Constructor**:
 
@@ -2448,7 +2541,7 @@ public function __construct($command, $result)
 **Properties**:
 
 ```php
-public function getCommand()  // TDbCommand
+public function getCommand()  // IDataCommand (TDbCommand for SQL drivers)
 public function getResult()  // mixed
 public function setResult($value)  // modify before returning
 ```
@@ -2458,6 +2551,7 @@ public function setResult($value)  // modify before returning
 ## Appendix B: Change Log
 
 **Version 4.3.3**:
+- `TTableGateway` accepts any `IDataCriteria`; `insertOrIgnore()`, `upsert()`, `getTableExists()` added; dynamic finders reject conditions that are not column names joined by And/Or
 - Added comprehensive Data.DataGateway manual
 - Expanded event system documentation
 - Added complete usage examples

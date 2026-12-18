@@ -8,11 +8,11 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THeader4 is a simple control for rendering h4 elements with theme support. It extends THtmlElement and allows themes to redefine the TagName via TWebControlDecorator.
+THeader4 is a simple control for rendering h4 elements with theme support. It extends THtmlElement (since 3.2a) and allows themes to redefine the TagName via TWebControlDecorator.
 
 ## Key Properties/Methods
 
-- `getDefaultTagName()` - Returns 'h4'
+- `getDefaultTagName()` - Returns 'h4' (`TagName` can still be set, for example by a skin)
 
 ## See Also
 

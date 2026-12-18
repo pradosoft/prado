@@ -14,7 +14,15 @@ Post-select statement binding.
 
 ## Description
 
-`TPostSelectBinding` manages post-select statement execution for nested result loading.
+`TPostSelectBinding` is a plain data holder (not a `TComponent`) that `TMappedStatement::enquequePostSelect()` creates for each non-lazy nested `select` of a result property. After the main query, `TMappedStatement` runs the binding's statement with its keys and assigns the result to the result object's property.
+
+| Property | Description |
+|---|---|
+| `Statement` | The mapped statement to run (the property's `select`) |
+| `ResultProperty` | The `TResultProperty` being populated |
+| `ResultObject` | The result object that receives the value |
+| `Keys` | Parameter (key) values for the post select |
+| `Method` | `TMappedStatement::QUERY_FOR_LIST` (default, `0`), `QUERY_FOR_ARRAY` (`1`) or `QUERY_FOR_OBJECT` (`2`) |
 
 ## See Also
 

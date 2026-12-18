@@ -20,25 +20,38 @@ Cache configuration for statements.
 
 | Type | Description |
 |------|-------------|
-| `LRU` | Least Recently Used |
-| `FIFO` | First In First Out |
-| `OSCache` | OSCache compatible |
-| `MemoryCache` | In-memory reference cache |
+| `Basic` | Prado application cache (`TSqlMapApplicationCache`) |
+| `LRU` | Least Recently Used eviction (`TSqlMapLruCache`) |
+| `FIFO` | First In First Out eviction (`TSqlMapFifoCache`) |
 
 ## Key Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
 | `ID` | `string` | Unique cache identifier |
-| `Type` | `string` | Cache eviction type |
-| `FlushInterval` | `int` | Seconds between flushes |
-| `Size` | `int` | Maximum cache size |
+| `Implementation` | `string` | Cache type: `Basic`, `LRU`, or `FIFO` |
+| `FlushInterval` | `int` | Seconds before the cached value expires (0 = never) |
+
+Default `Implementation` is `Basic`. An implementation name that was added with `TSqlMapCacheModel::registerCacheType()` is accepted as well; other values must be a `TSqlMapCacheTypes` constant, otherwise `TPropertyValue::ensureEnum()` throws.
 
 ## Key Methods
 
-### `flush()`
+```php
+public static function registerCacheType($type, $className)
+public function initialize($cache = null)
+public function getImplementationClass()
+public function registerTriggerStatement($mappedStatement)
+public function flush()
+public function get($key)
+public function set($key, $value)
+public function getHitRatio()
+```
 
-Flushes all cached objects in this cache model.
+- `registerCacheType($type, $className)` — static; maps a custom implementation name to a cache class that `initialize()` instantiates with the cache model as its argument.
+- `initialize($cache = null)` — uses `$cache` when given, otherwise creates `getImplementationClass()` with `Prado::createComponent()`.
+- `registerTriggerStatement()` — attaches the mapped statement's `OnExecuteQuery` event to `flush()`, so executing the statement clears this cache.
+- `get()`/`set()` — accept a `TSqlMapCacheKey` or its hash; `set()` stores nothing for a `null` value.
+- `getHitRatio()` — cache hits over requests since instantiation.
 
 ## See Also
 
@@ -48,3 +61,6 @@ Flushes all cached objects in this cache model.
 ## Category
 
 SqlMap Configuration
+
+## Change Log
+- 4.3.3 — Insert and update statements with a cache model register as flush triggers (`TSqlMapXmlConfiguration::attachCacheModels()`).

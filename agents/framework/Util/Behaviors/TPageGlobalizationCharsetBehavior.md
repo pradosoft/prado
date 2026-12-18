@@ -8,13 +8,13 @@
 **Namespace:** `Prado\Util\Behaviors`
 
 ## Overview
-TPageGlobalizationCharsetBehavior attaches to pages and adds a charset meta tag to the page head from the globalization settings. If there is no globalization configured, 'utf-8' is used as the default charset.
+`TPageGlobalizationCharsetBehavior` extends [TBehavior](../TBehavior.md) (`@since 4.2.0`). It attaches to pages and adds a charset `TMetaTag` to the page head from `getGlobalization()->getCharset()`. If there is no globalization configured, 'utf-8' is used. Nothing is added when the behavior is disabled or the page has no head.
 
 ## Key Properties/Methods
 
 - `events()` - Returns `['OnInitComplete' => 'addCharsetMeta']`
 - `addCharsetMeta($page, $param)` - Adds charset meta tag to page head
-- `getCheckMetaCharset()` / `setCheckMetaCharset($value)` - Whether to check existing meta tags for charset before adding
+- `getCheckMetaCharset()` / `setCheckMetaCharset($value)` - Boolean, default `false`. When true, skips adding the tag if a meta tag that only has a charset already exists
 
 ## See Also
 

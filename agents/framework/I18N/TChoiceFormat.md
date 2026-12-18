@@ -6,14 +6,16 @@
 ## Class Info
 **Location:** `framework/I18N/TChoiceFormat.php`
 **Namespace:** `Prado\I18N`
+**Extends:** [TTranslate](./TTranslate.md)
 
 ## Overview
-Plural/choice selection control. Maps a numeric value to a localized string based on ICU-style choice patterns.
+Plural/choice selection control. The template body is translated like [TTranslate](./TTranslate.md), then [ChoiceFormat](./core/ChoiceFormat.md) selects the string whose set contains `Value`; `{Value}` in the selected string is replaced by the number.
 
 ## Usage
 
 ```php
 <com:TChoiceFormat Value="1">[1] One Apple. |[2] Two Apples</com:TChoiceFormat>
+<com:TChoiceFormat Value="<%= $n %>">[0] no files |[1] one file |(1,Inf] {Value} files</com:TChoiceFormat>
 ```
 
 ## Properties
@@ -22,40 +24,15 @@ Plural/choice selection control. Maps a numeric value to a localized string base
 |----------|------|-------------|
 | `Value` | float | The numeric value used to select the choice string |
 
+## Rendering
+- A body with no matching set renders an empty string.
+- A selected string of `'0'` renders as `0` (a falsy chosen string is no longer treated as "no match").
+
 ## Choice Pattern Syntax
+The notation is that of [ChoiceFormat](./core/ChoiceFormat.md): each string is preceded by a set (`[1,2]`, `(1,2)`, `{1,2,3}`, `[-Inf,0)`, or `{n: expression}`) and strings are separated by `|`.
 
-Patterns use pipe-separated ranges:
-
-```
-value#string | value#string | value#string
-```
-
-| Notation | Meaning |
-|----------|---------|
-| `0#no items` | Equal to 0 |
-| `1#one item` | Equal to 1 |
-| `1<{0} items` | Greater than 1 (uses `{Value}` for substitution) |
-
-### Set Notation
-
-```php
-// Range [1,2] - accepts 1 and 2
-[1,2] one or two | rest
-
-// Set {1,2,3,4} - accepts only these values
-{1,2,3,4} special | rest
-
-// Greater than or equal to negative infinity, less than 0
-[-Inf,0) negative | rest
-```
-
-### Expression Syntax (since 3.1.2)
-
-```php
-{n: n % 10 > 1 && n % 10 < 5} few items | rest
-```
-
-Supports: `<`, `<=`, `>`, `>=`, `==`, `%`, `-`, `+`, `&`, `&&`, `|`, `||`, `!`
+## Change Log
+- 4.3.3 — A chosen string of `'0'` renders instead of an empty string.
 
 ## See Also
 

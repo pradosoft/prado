@@ -8,13 +8,13 @@
 **Namespace:** `Prado\Util\Behaviors`
 
 ## Overview
-TPageTopAnchorBehavior adds a `<a name='top'>` anchor at the top of every page just before the TForm. This enables page navigation to return to the top from elsewhere on the page.
+`TPageTopAnchorBehavior` extends [TBehavior](../TBehavior.md) (`@since 4.2.0`). It adds an `<a name="top"></a>` anchor as the page's last-moment control, just before the `TForm`, so links can return to the top of the page. Nothing is added when the behavior is disabled or the page has no form.
 
 ## Key Properties/Methods
 
 - `events()` - Returns `['OnSaveStateComplete' => 'addFormANameAnchor']`
-- `addFormANameAnchor($page, $param)` - Inserts the anchor before the TForm
-- `getTopAnchor()` / `setTopAnchor($value)` - Gets/sets the anchor name (default: 'top')
+- `addFormANameAnchor($page, $param)` - Inserts the anchor string before the form in the form parent's controls
+- `getTopAnchor()` / `setTopAnchor($value)` - Gets/sets the anchor name (string, default `'top'`)
 
 ## See Also
 

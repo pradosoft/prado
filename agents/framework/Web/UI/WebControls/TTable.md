@@ -10,14 +10,14 @@
 ## Overview
 Renders an HTML `<table>` element. Child rows are managed via `TTableRowCollection`. Supports caption, cell spacing/padding, grid lines, horizontal alignment, and a background image. Rows may be grouped into `<thead>`, `<tbody>`, and `<tfoot>` sections.
 
-Extends `[TWebControl](./TWebControl.md)`.
+Extends [`TWebControl`](./TWebControl.md). `getControls()` is the `TTableRowCollection`.
 
 ## Key Properties
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `Caption` | string | '' | Text for `<caption>` element |
-| `CaptionAlign` | TTableCaptionAlign | NotSet | Caption alignment (Top/Bottom/Left/Right/NotSet) |
+| `CaptionAlign` | TTableCaptionAlign | NotSet | `Top`/`Bottom` render `caption-side`; `Left`/`Right` render `caption-side:top` plus `text-align:left`/`right` (via protected `addCaptionAlignToRender()`, @since 4.3.3) |
 | `CellSpacing` | int | -1 | `cellspacing` attribute (-1 = not rendered) |
 | `CellPadding` | int | -1 | `cellpadding` attribute (-1 = not rendered) |
 | `HorizontalAlign` | THorizontalAlign | NotSet | Table alignment (Left/Center/Right/NotSet) |
@@ -40,7 +40,7 @@ Represents `<tr>`. Child of `TTable` or `TTableSection`.
 | `Cells` | TTableCellCollection of TTableCell / TTableHeaderCell |
 | `HorizontalAlign` | Row-level horizontal alignment |
 | `VerticalAlign` | Row-level vertical alignment |
-| `TableSection` | TTableRowSection enum: TableHeader / TableBody / TableFooter |
+| `TableSection` | TTableRowSection enum: Header / Body / Footer |
 
 ## TTableCell / TTableHeaderCell
 
@@ -106,3 +106,7 @@ Or with sections:
 - **`Caption` requires `CaptionAlign`** — if `Caption` is set but `CaptionAlign` is `NotSet`, the caption is still rendered without an `align` attribute (valid HTML5).
 - **`TDataGrid` uses TTable internally** — `TDataGrid` is a specialized subclass; use `TTable` directly only for static or manually managed table layouts.
 - **`addParsedObject()`** — accepts both `TTableRow` (direct child) and `TTableSection` (group container). Template parsing routes children automatically.
+
+## Change Log
+
+- 4.3.3 — `CaptionAlign` `Left` and `Right` render `caption-side:top` plus `text-align`, because CSS has no left or right caption side.

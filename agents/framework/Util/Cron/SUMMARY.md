@@ -4,22 +4,24 @@ Cron-style scheduled task engine supporting both file-configured and database-ba
 
 ## Classes
 
-- **`TCronModule`** — Main cron scheduler `TModule`; parses cron schedule expressions (standard Linux `minute hour day month dayOfWeek` format).
+- **[`TCronModule`](./TCronModule.md)** — Main cron scheduler `TModule`; parses cron schedule expressions (standard Linux `minute hour day month dayOfWeek` format).
 
-- **`TDbCronModule`** — Extends `TCronModule` with database-backed task storage, execution logging, and failed-task retry logic.
+- **[`TDbCronManager`](./TDbCronManager.md)** — Extends `TCronModule` with database-backed task storage, task CRUD, execution logging, and runtime tasks (since 4.3.3).
 
-- **`TCronTask`** — Abstract base for cron tasks; implement `execute(TCronTaskInfo)`; properties: `Name`, `Schedule`, `init()`, `run()`.
+- **[`TDbCronModule`](./TDbCronModule.md)** — Deprecated subclass of `TDbCronManager`; removed in 4.4.
 
-- **`TCronMethodTask`** — Concrete task that calls a method on a module or class.
+- **[`TCronTask`](./TCronTask.md)** — Abstract base for cron tasks; implement `execute($cronModule)`; properties: `Name`, `Schedule`, `UserName`, `ModuleId`.
 
-- **`TCronTaskInfo`** — Task metadata: name, schedule, task class, last run time.
+- **[`TCronMethodTask`](./TCronMethodTask.md)** — Concrete task that calls a method on a module.
 
-- **`TTimeScheduler`** — Cron expression parser supporting multi-language expressions and special tokens (`@daily`, `@hourly`, etc.); method: `getNextTriggerTime($lastRun)`.
+- **[`TCronTaskInfo`](./TCronTaskInfo.md)** — Task metadata a module advertises through `fxGetCronTaskInfos`.
 
-- **`TDbCronCleanLogTask`** — Pre-built task that auto-purges old cron log entries from the database.
+- **[`TTimeScheduler`](./TTimeScheduler.md)** — Cron expression parser supporting multi-language expressions and special tokens (`@daily`, `@hourly`, etc.); method: `getNextTriggerTime($lastRun)`.
 
-- **`TShellCronAction`** — CLI action to manually trigger cron evaluation (`prado-cli cron`).
+- **[`TDbCronCleanLogTask`](./TDbCronCleanLogTask.md)** — Pre-built task that auto-purges old cron log entries from the database.
 
-- **`TShellDbCronAction`** — CLI action for managing database-backed cron tasks.
+- **[`TShellCronAction`](./TShellCronAction.md)** — CLI action to manually trigger cron evaluation (`prado-cli cron`).
 
-- **`TShellCronLogBehavior`** — Behavior that adds execution logging to cron tasks.
+- **[`TShellDbCronAction`](./TShellDbCronAction.md)** — CLI action for managing database-backed cron tasks.
+
+- **[`TShellCronLogBehavior`](./TShellCronLogBehavior.md)** — Behavior that writes cron run and task start/end to the shell output.

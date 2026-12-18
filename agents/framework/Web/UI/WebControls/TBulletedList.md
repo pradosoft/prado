@@ -8,16 +8,24 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TBulletedList displays items in a bullet format with configurable bullet styles (disc, circle, square, numbered, alphabetical, roman numerals) and display modes (text, hyperlink, linkbutton).
 
-## Key Properties/Methods
+TBulletedList extends `TListControl` and implements `IPostBackEventHandler` (since 3.0). It renders its items as an `ul` or `ol` list. Each item is rendered as plain text, a hyperlink or a link button according to `DisplayMode`. Nothing is rendered when the list has no items.
 
-- `BulletStyle` - Style of bullets (TBulletStyle)
-- `BulletImageUrl` - Custom image for bullets when style is CustomImage
-- `DisplayMode` - How items are displayed (Text, HyperLink, LinkButton)
-- `FirstBulletNumber` - Starting index for numbered lists
-- `Target` - Target window for hyperlinks
-- `onClick()` - Event raised when LinkButton item clicked
+## Properties
+
+- `BulletStyle` ([`TBulletStyle`](./TBulletStyle.md), default `NotSet`) - Chooses `ol` or `ul` and the CSS list style.
+- `BulletImageUrl` (string, default `''`) - Image used when `BulletStyle` is `CustomImage`.
+- `DisplayMode` ([`TBulletedListDisplayMode`](./TBulletedListDisplayMode.md), default `Text`) - How each item is rendered.
+- `FirstBulletNumber` (int, default `1`) - Emitted as the `start` attribute for numbered and alphabetic styles (and `None`) when it is not 1.
+- `Target` (string, default `''`) - Link target for `HyperLink` items.
+
+## Events
+
+- `onClick($param)` - Raises `OnClick` with a [`TBulletedListEventParameter`](./TBulletedListEventParameter.md) from `raisePostBackEvent()` when a `LinkButton` item is clicked. If `CausesValidation` is true, the page validates the `ValidationGroup` first.
+
+## Unsupported Members
+
+These setters throw `TNotSupportedException`: `setAutoPostBack`, `setSelectedIndex`, `setSelectedIndices`, `setSelectedValue` and `setSelectedValues`.
 
 ## See Also
 

@@ -20,10 +20,10 @@ Class behavior automatically attached to [IPermissions](./IPermissions.md) imple
 
 | Method | Description |
 |--------|-------------|
-| `attach(TComponent $owner)` | On attach, calls `getPermissions()` and registers with manager |
-| `__dycall(string $method, array $args)` | Intercepts `dy*` calls to check permissions |
+| `attach(TComponent $owner)` | When the owner has `getPermissions()` and a manager resolves, registers each returned [TPermissionEvent](./TPermissionEvent.md) with the manager and maps `[event => permission names]`. A [TPermissionsManager](./TPermissionsManager.md) owner other than the behavior's manager registers nothing. |
+| `__dycall(string $method, array $args)` | Intercepts `dy*` calls in the event map: for each mapped permission calls `$user->can($permission, $extra)`; returns `true` (blocked) when the chain returns `true` or any check fails. `$extra` is `$args[last]['extra']` when present. Without a `TCallChain` as last argument it returns `$args[0]`. |
 | `getPermissionEvents(): TPermissionEvent[]` | Returns registered permission events |
-| `dyLogPermissionFailed(...)` | Logs permission failures |
+| `dyLogPermissionFailed($permission, $action, $callchain)` | Logs the failure with `Prado::log()` (WARNING); in a [TShellApplication](../../Shell/TShellApplication.md) also writes it to the shell writer, naming the permission only in Debug mode |
 
 ## Pattern
 
@@ -36,6 +36,12 @@ public function doProtectedAction($param) {
     // ... proceed
 }
 ```
+
+## Gotchas
+
+- Only events listed by [TPermissionEvent](./TPermissionEvent.md)`::getEvents()` are checked; other `dy*` calls pass through.
+- The check uses `$user->can()` from [TUserPermissionsBehavior](./TUserPermissionsBehavior.md); without a manager the behavior is not attached.
+- Serialization and wakeup handling comes from [TPermissionsManagerPropertyTrait](./TPermissionsManagerPropertyTrait.md).
 
 ## See Also
 

@@ -88,7 +88,7 @@ $this->assertUninitialized(string $property, ?string $exceptionKey = null): void
 $this->assertInitialized(string $property, ?string $exceptionKey = null): void
 ```
 
-Both throw `TInvalidOperationException`. The exception message includes the property name and short class name.
+Both throw `TInvalidOperationException` with the property name (`{0}`) and the short class name (`{1}`). `assertUninitialized()` throws in both the initializing and initialized states, so `markStartInitialize()` also freezes the setters during `init()`; `assertInitialized()` throws until `markInitialized()` is called.
 
 ## Overridable Exception Keys
 
@@ -97,25 +97,22 @@ Override to supply module-specific catalogue keys for error messages:
 ```php
 protected function getIsInitializedExceptionKey(): string
 {
-    return 'mymodule_property_unchangeable';  // default: 'initialized_property_unchangeable'
+    return 'mymodule_property_unchangeable';  // default: 'initialized_property_unchangeable' ({1}.{0} cannot be set because it is already initialized.)
 }
 
 protected function getIsNotInitializedExceptionKey(): string
 {
-    return 'mymodule_requires_initialization';  // default: 'initialized_requires_initialization'
+    return 'mymodule_requires_initialization';  // default: 'initialized_requires_initialization' ({1}.{0} requires initialization before processing.)
 }
 ```
 
 ## Users in Prado
 
-- [`TParameterModule`](../TParameterModule.md)
-- [`TDbParameterModule`](../TDbParameterModule.md)
-- [`TCronModule`](../Cron/TCronModule.md)
-- [`TDbCronManager`](../Cron/TDbCronManager.md)
+[`TParameterModule`](../TParameterModule.md), [`TDbParameterModule`](../TDbParameterModule.md), [`TCronModule`](../Cron/TCronModule.md) (and so [`TDbCronManager`](../Cron/TDbCronManager.md)), [`TAuthManager`](../../Security/TAuthManager.md), [`TDbUserManager`](../../Security/TDbUserManager.md), [`TPermissionsManager`](../../Security/Permissions/TPermissionsManager.md), [`THttpSession`](../../Web/THttpSession.md), [`THttpResponse`](../../Web/THttpResponse.md), [`TAssetManager`](../../Web/TAssetManager.md), [`TThemeManager`](../../Web/UI/TThemeManager.md), [`TPageService`](../../Web/Services/TPageService.md), [`TMemCache`](../../Caching/TMemCache.md), and [`TRedisCache`](../../Caching/TRedisCache.md).
 
 ## Patterns & Gotchas
 
 - **`markInitialized()` after `parent::init()`** — call it last so that parent setup (which may also call setters) is not blocked by the guard.
 - **`markStartInitialize()` is optional** — use it only when you need to prevent property mutation during the init phase itself (in addition to after).
 - **`resetInitialized()` in catch** — restores the uninitialized state so that a module can be re-configured and re-initialized after a failure.
-- **`assertUninitialized` via `hasMethod`** — `TDbModule.setConnectionID()` uses `$this->hasMethod('assertUninitialized')` to detect whether the concrete subclass mixes in this trait without requiring it directly.
+- **`assertUninitialized` via `hasMethod`** — `TDbModule::setConnectionID()` and `TDbPluginModule::setConnectionID()` call `$this->hasMethod('assertUninitialized')` to detect whether the concrete subclass mixes in this trait without requiring it.

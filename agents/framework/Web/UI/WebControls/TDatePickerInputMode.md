@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDatePickerInputMode defines the input method for TDatePicker.
+TDatePickerInputMode extends `\Prado\TEnumerable` (since 3.0.4) and defines the input method (`InputMode`, default `TextBox`) of TDatePicker.
 
 ## Constants
 

@@ -22,9 +22,9 @@ Localized date/time formatting control. Uses PHP's `IntlDateFormatter` internall
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `Value` | mixed | Date/time to format (timestamp, date string, or empty for current time) |
+| `Value` | int\|string | Date/time to format (timestamp, date string, or empty for current time unless `DefaultText` is set) |
 | `Pattern` | string | ICU date pattern (e.g., `'yyyy-MM-dd'`) or preset (`'full'`, `'long'`, `'medium'`, `'short'`) |
-| `DefaultText` | string | Text to display when Value is empty |
+| `DefaultText` | string | Text rendered in place of a date when `Value` is empty |
 | `Culture` | string | Locale (falls back to `TI18NControl` hierarchy) |
 | `Charset` | string | Output charset (falls back to `TI18NControl` hierarchy) |
 

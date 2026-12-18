@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TButtonType defines the possible types for TButton controls.
+TButtonType extends `\Prado\TEnumerable` (since 3.0.4) and defines the possible types for TButton controls.
 
 ## Constants
 

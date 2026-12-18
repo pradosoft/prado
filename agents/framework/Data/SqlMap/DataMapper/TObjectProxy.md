@@ -14,7 +14,7 @@ Generic proxy that intercepts property access for lazy loading.
 
 ## Description
 
-`TObjectProxy` is a generic proxy that intercepts property access on a result object to trigger lazy loads of nested selects.
+`TObjectProxy` is a plain class that wraps an object and a handler. Its `__call($method, $params)` relays a method call to `$handler->intercept($method, $params)` when `$handler->hasMethod($method)` is true, and calls the wrapped object otherwise. It does not intercept property access. `TLazyLoadList::newInstance()` returns one around the lazily loaded list, so the first list method call (for example `count()`) triggers the nested select.
 
 ## See Also
 

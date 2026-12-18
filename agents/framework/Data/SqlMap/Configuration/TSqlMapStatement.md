@@ -52,7 +52,7 @@ The `TStaticSql` containing the SQL text.
 
 ### `ListClass`
 
-A PHP class implementing `\ArrayAccess` for collection handling.
+A PHP class implementing `\ArrayAccess` for collection handling; `createInstanceOfListClass()` returns an `array` or an `ArrayAccess` instance.
 
 ### `Extends`
 

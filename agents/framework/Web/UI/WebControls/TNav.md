@@ -7,6 +7,7 @@
 **Location:** `framework/Web/UI/WebControls/TNav.php`
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `THtmlElement`
+**Since:** 4.3.3
 
 ## Overview
 TNav represents the HTML5 `<nav>` element — a section of a page that links to other pages or to parts within the page (a navigation directory).
@@ -37,5 +38,3 @@ Inherits all properties from [TWebControl](./TWebControl.md) and [THtmlElement](
 - [THtmlElement](./THtmlElement.md)
 - [THeader](./THeader.md)
 - [TAside](./TAside.md)
-
-**@since 4.3.3**

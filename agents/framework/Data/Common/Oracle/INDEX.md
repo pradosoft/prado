@@ -12,20 +12,23 @@ This file provides guidance to Agents when working with code in this repository.
 
 ## Purpose
 
-Oracle driver-specific implementations of the database metadata and query-builder abstractions.
+Oracle driver-specific implementations of the database metadata and query-builder abstractions (PDO driver `oci`), plus the command class that avoids the `pdo_oci` prepared-statement crash.
 
 ## Classes
 
-- **`TOracleMetaData`** — Extends `TDbMetaData`. Queries Oracle data dictionary views (`ALL_COLUMNS`, `ALL_CONSTRAINTS`, `ALL_CONS_COLUMNS`) to build table/column metadata. Handles Oracle's uppercase-by-default identifiers.
+- **[`TOracleMetaData`](./TOracleMetaData.md)** — Extends `TDbMetaData`. `ALL_TAB_COLUMNS`, `ALL_CONSTRAINTS`, and `ALL_OBJECTS` queries; `DefaultSchema` resolves lazily from `SELECT USER FROM DUAL`; identifiers are not quoted.
 
-- **`TOracleTableInfo`** — Extends `TDbTableInfo`. Stores Oracle-specific table metadata; schema/owner name is tracked separately.
+- **[`TOracleTableInfo`](./TOracleTableInfo.md)** — Extends `TDbTableInfo`; implements `IDataHasSchema` (the schema is the owner). Full name is `owner.table`, or the table alone without an owner.
 
-- **`TOracleTableColumn`** — Extends `TDbTableColumn`. Maps Oracle types (`NUMBER`, `VARCHAR2`, `CLOB`, `BLOB`, `DATE`, `TIMESTAMP`) to generic PHP types.
+- **[`TOracleTableColumn`](./TOracleTableColumn.md)** — Extends `TDbTableColumn`. No effective type map: every column is `string`.
 
-- **`TOracleCommandBuilder`** — Extends `TDbCommandBuilder`. Generates Oracle dialect: double-quote `"IDENTIFIER"` quoting for case-sensitive names, `ROWNUM` or `FETCH FIRST` for row limiting, sequence-based insert ID retrieval.
+- **[`TOracleCommandBuilder`](./TOracleCommandBuilder.md)** — Extends `TDbCommandBuilder`. `ROW_NUMBER()` paging (or `OFFSET`/`FETCH` without a table), `MERGE` from `DUAL` for the upsert family, text-column search.
+
+- **[`TOracleDbCommand`](./TOracleDbCommand.md)** — Extends `TDbCommand`. Substitutes bound values into the SQL with `PDO::quote()` instead of preparing a statement (@since 4.4.0).
 
 ## Conventions
 
-- Oracle identifiers are uppercase by default; quoted identifiers preserve case.
-- There is no native `AUTO_INCREMENT`; sequences + triggers are used for surrogate keys.
-- `DATE` in Oracle includes time components (unlike SQL standard); use `TIMESTAMP` for explicit time precision.
+- Oracle dictionary views store unquoted identifiers in upper case; the metadata upper-cases names for SQL and keeps the caller's case in the table info.
+- Column and table names are not quoted, and sequence detection is not implemented.
+- Upsert and insert-or-ignore require an active transaction.
+- `TDbConnection::createCommand()` returns a `TOracleDbCommand` for `pdo_oci` through `TDbDriverCapabilities::getCommandClass()`.

@@ -15,7 +15,7 @@ THttpCookieCollection implements a collection class for storing cookies. It exte
 - `insertAt($index, $item)` - Inserts a THttpCookie at the specified position
 - `removeAt($index)` - Removes a cookie at the specified position
 - `itemAt($index)` - Returns the cookie at the index or by name
-- `findCookieByName($name)` - Finds a cookie by its name
+- `findCookieByName($name)` - Finds a cookie by its name; returns `null` when not found
 
 ## See Also
 

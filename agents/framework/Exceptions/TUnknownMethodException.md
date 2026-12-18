@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Raised when calling an undefined method on a component via `TComponent::__call()` or `TComponent::__callStatic()`. Extends `TSystemException`.
+Raised when calling an undefined method on a component via `TComponent::__call()` or `TComponent::__callStatic()`. Extends [TSystemException](./TSystemException.md). The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
 
 ## Hierarchy
 
@@ -21,14 +21,11 @@ TUnknownMethodException
 
 ## Usage
 
-This exception is typically thrown by `TComponent::__call()` when:
-
-- A method starting with `get`, `set`, or `on` doesn't exist
-- No behavior handles the dynamic event/method
+`TComponent::__call()` and `TComponent::__callStatic()` throw it when no behavior handles the method and the method does not exist natively (undefined `dy` and `fx` events do not throw):
 
 ```php
 // In TComponent::__call()
-throw new TUnknownMethodException('unknown_method', $class, $method);
+throw new TUnknownMethodException('component_method_undefined', $this::class, $method);
 ```
 
 ## See Also

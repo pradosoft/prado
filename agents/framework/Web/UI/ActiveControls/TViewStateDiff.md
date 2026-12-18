@@ -12,10 +12,11 @@ Abstract base class for calculating viewstate changes during callback requests. 
 
 ## Key Properties/Methods
 
-- `$_new` - Updated viewstate value
-- `$_old` - Viewstate value at request start
-- `$_null` - Null value representation
-- `getDifference()` - Abstract method returning changes or null object if no difference
+- `__construct($new, $old, $null)` - Stores the updated value, the value at the start of the request, and the null-object marker
+- `$_new`, `$_old`, `$_null` (protected) - Updated viewstate value, viewstate value at request start, null object returned for "no difference"
+- `getDifference()` - Abstract; returns the changes, or the null object if there is no difference
+
+Declaration: `abstract class TViewStateDiff` (no parent), since 3.1.
 
 ## See Also
 

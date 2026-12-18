@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDataGridPagerPosition defines where the pager can be positioned.
+TDataGridPagerPosition extends `\Prado\TEnumerable` (since 3.0.4) and defines where the pager can be positioned (`TDataGridPagerStyle::Position`, default `Bottom`).
 
 ## Constants
 

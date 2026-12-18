@@ -1,13 +1,13 @@
 # Data/Common/Sqlite/SUMMARY.md
 
-SQLite driver-specific implementations of database metadata and query-builder abstractions.
+SQLite driver-specific implementations of the database metadata and query-builder abstractions (PDO drivers `sqlite`, `sqlite2`).
 
 ## Classes
 
-- **`TSqliteMetaData`** — Extends `TDbMetaData`; uses `PRAGMA table_info()` and `PRAGMA index_list()`/`PRAGMA index_info()`; handles SQLite's flexible typing and `INTEGER PRIMARY KEY` autoincrement.
+- **`TSqliteMetaData`** — Extends `TDbMetaData`. `PRAGMA table_info` and `PRAGMA foreign_key_list`; composite primary keys in key order; double-quote quoting.
 
-- **`TSqliteTableInfo`** — Extends `TDbTableInfo`; SQLite-specific table metadata.
+- **`TSqliteTableInfo`** — Extends `TDbTableInfo`. No schema (`IDataHasSchema` is not implemented). Full name is the double-quoted table name.
 
-- **`TSqliteTableColumn`** — Extends `TDbTableColumn`; maps SQLite's affinity types (`INTEGER`, `REAL`, `TEXT`, `BLOB`, `NUMERIC`) to PHP types.
+- **`TSqliteTableColumn`** — Extends `TDbTableColumn`. Type map plus SQLite type-affinity fallback; only a lone `INTEGER PRIMARY KEY` is auto-increment.
 
-- **`TSqliteCommandBuilder`** — Extends `TDbCommandBuilder`; generates SQLite dialect with double-quote/backtick quoting, `LIMIT`/`OFFSET`, `INSERT OR REPLACE`, `last_insert_rowid()`.
+- **`TSqliteCommandBuilder`** — Extends `TDbCommandBuilder`. `INSERT OR IGNORE` and `ON CONFLICT` upsert; `LIMIT`/`OFFSET` only when a limit or offset is above zero.

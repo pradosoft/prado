@@ -11,8 +11,8 @@ This file provides guidance to Agents when working with code in this repository.
 | [`../`](../INDEX.md) | Data Directory |
 | [`Exceptions/`](Exceptions/INDEX.md) | `TActiveRecordException`, `TActiveRecordConfigurationException` |
 | [`Relations/`](Relations/INDEX.md) | `TActiveRecordHasOne`, `HasMany`, `BelongsTo`, `HasManyAssociation` + context class |
-| [`Scaffold/`](INDEX.md) | Auto-generated CRUD UI controls (`TScaffoldListView`, `TScaffoldEditView`, etc.) |
-| [`Scaffold/InputBuilder/`](INDEX.md) | Driver-specific column-to-control mapping for scaffold edit forms |
+| [`Scaffold/`](Scaffold/INDEX.md) | Auto-generated CRUD UI controls (`TScaffoldListView`, `TScaffoldEditView`, etc.) |
+| [`Scaffold/InputBuilder/`](Scaffold/InputBuilder/INDEX.md) | Driver-specific column-to-control mapping for scaffold edit forms |
 
 ## Purpose
 
@@ -20,34 +20,34 @@ Active Record ORM for the Prado framework. Each AR class maps to one database ta
 
 ## Core Classes
 
-- **`TActiveRecord`** — Base class for all Active Record domain objects. Key conventions:
-  - Declare `const TABLENAME = 'my_table'` (optional; defaults to lowercased class name).
+- **[`TActiveRecord`](TActiveRecord.md)** — Abstract base class for all Active Record domain objects. Key conventions:
+  - Declare `const TABLE = 'my_table'` or a `table()` method (optional; defaults to the lower-cased class name without namespace).
   - Declare `public static $COLUMN_MAPPING = ['db_col' => 'phpProp']` for name translation.
   - Declare `public static $RELATIONS = [...]` for lazy-loaded relationships.
-  - Public properties correspond to table columns (or COLUMN_MAPPING entries).
-  - **Static finder via `finder()`:** `UserRecord::finder()->findByPk(1)`, `findAll()`, `findBySql()`, `findAllBySql()`, `count()`.
-  - **Persistence:** `save()` (insert or update), `insert()`, `update()`, `delete()`.
-  - **Lifecycle events:** `onBeforeSave`, `onAfterSave`, `onBeforeDelete`, `onAfterDelete` — attach handlers or override.
+  - Public properties correspond to table columns (or `$COLUMN_MAPPING` entries).
+  - **Static finder via `finder()`:** `UserRecord::finder()->findByPk(1)`, `find()`, `findAll()`, `findBySql()`, `findAllBySql()`, `count()`, dynamic `findByName()` / `findAllByName()` / `deleteByName()`, and `withRelation()`.
+  - **Persistence:** `save()` (INSERT for a new record, UPDATE for a loaded one) and `delete()`; `deleteByPk()` and `deleteAll()` on the finder.
+  - **Events:** `OnInsert`, `OnUpdate`, `OnDelete` (raised before; set `IsValid` false on the parameter to cancel), `OnCreateCommand`, `OnExecuteCommand`.
   - **Criteria:** `findAll(new TActiveRecordCriteria('active=1'))`.
 
-- **`TActiveRecordManager`** — Singleton registry. Provides the shared `TDbConnection` and `TDbMetaData` cache. Configure via `TActiveRecordConfig` in `application.xml` or call `TActiveRecordManager::getInstance()->setDbConnection($conn)` directly.
+- **[`TActiveRecordManager`](TActiveRecordManager.md)** — Singleton registry. Provides the default `TDbConnection`, the metadata cache, the gateway and the invalid-finder setting. Configure via `TActiveRecordConfig` in `application.xml` or call `TActiveRecordManager::getInstance()->setDbConnection($conn)` directly.
 
-- **`TActiveRecordConfig`** — `TModule` subclass registered in `application.xml`. Properties: `ConnectionID`, `EnableCache`. Initialises the `TActiveRecordManager` during application startup.
+- **[`TActiveRecordConfig`](TActiveRecordConfig.md)** — `TDataSourceConfig` module registered in `application.xml`. Properties: `ConnectionID`, `EnableCache`, `ManagerClass`, `GatewayClass`, `InvalidFinderResult`. Initializes the `TActiveRecordManager` during application startup.
 
-- **`TActiveRecordGateway`** — Internal bridge between `TActiveRecord` and `TDbCommandBuilder`. Generates INSERT/UPDATE/DELETE/SELECT commands from the AR metadata. Not used directly by application code.
+- **[`TActiveRecordGateway`](TActiveRecordGateway.md)** — Internal bridge between `TActiveRecord` and the data gateway command/command builder. Resolves the table name, caches table metadata per connection, runs find/insert/update/delete. Not used directly by application code.
 
-- **`TActiveRecordCriteria`** — Extends `TSqlCriteria` with AR-specific options. Properties: `Condition`, `Parameters`, `OrdersBy`, `Limit`, `Offset`. Also supports `with()` for eager-loading named relations.
+- **[`TActiveRecordCriteria`](TActiveRecordCriteria.md)** — Extends `TSqlCriteria`. Properties: `Condition`, `Parameters`, `OrdersBy`, `Limit`, `Offset`. Eager loading of relations is done with the `withRelation()` dynamic methods on the finder, not on the criteria.
 
-- **`TActiveRecordChangeEventParameter`** — Event parameter passed to `onBeforeSave`, `onAfterSave`, etc. Contains the record and the change type (`INSERT`, `UPDATE`, `DELETE`).
+- **[`TActiveRecordChangeEventParameter`](TActiveRecordChangeEventParameter.md)** — Parameter of `OnInsert`/`OnUpdate`/`OnDelete`; its `IsValid` property cancels the operation when set to false.
 
-- **`TActiveRecordInvalidFinderResult`** — Enum-like: controls what `findByPk()` returns for missing records (`null` vs exception). Set via `TActiveRecordManager::setInvalidFinderResult()`.
+- **[`TActiveRecordInvalidFinderResult`](TActiveRecordInvalidFinderResult.md)** — Enum-like: what an unknown dynamic finder method does (`Null` or `Exception`). Set via `TActiveRecordManager::setInvalidFinderResult()` or per record.
 
 ## Defining a Record Class
 
 ```php
 class PostRecord extends TActiveRecord
 {
-    const TABLENAME = 'posts';
+    const TABLE = 'posts';
 
     public $id;
     public $title;
@@ -59,18 +59,18 @@ class PostRecord extends TActiveRecord
         'tags'     => [self::MANY_TO_MANY, 'TagRecord', 'post_tag'],
     ];
 
-    public static function finder($class = __CLASS__)
+    public static function finder($className = __CLASS__)
     {
-        return parent::finder($class);
+        return parent::finder($className);
     }
 }
 ```
 
 ## Patterns & Gotchas
 
-- **`finder()` is a static factory** — always call it on the concrete subclass to get a properly typed instance. `parent::finder(__CLASS__)` is the standard boilerplate.
-- **Lazy relations** — relation properties are populated on first `__get` access; no explicit `load()` call needed.
-- **`COLUMN_MAPPING`** — maps physical DB column names to PHP property names. If omitted, column names must match property names exactly.
-- **`save()` vs `insert()`/`update()`** — `save()` performs an INSERT if the PK is null/empty, otherwise UPDATE. For upsert semantics, use explicit `insert()`/`update()`.
-- **Composite PKs** — `findByPk(['id1' => $a, 'id2' => $b])` — pass an associative array.
-- **Connection scope** — `TActiveRecordManager` uses one connection; for multi-database scenarios, configure separate manager instances.
+- **`finder()` is a static factory** returning one shared instance per class; override it with `return parent::finder($className);` for typed results (the override is optional since 4.3.3).
+- **Lazy relations** — relation properties are fetched on first `__get` access and cached; no explicit `load()` call needed. `withRelation()` eager loads.
+- **`COLUMN_MAPPING`** — maps physical DB column names to PHP property names. Without an entry, a column maps to the property of the same name (matched case-insensitively since 4.3.3).
+- **`save()` is state driven** — a record created with `new` is INSERTed, a record loaded by a finder is UPDATEd, a deleted one throws. There are no public `insert()`/`update()` methods.
+- **Composite PKs** — `findByPk([$a, $b])` (values in primary-key order) or `findByPk(['id1' => $a, 'id2' => $b])` (name/value pairs).
+- **Connection scope** — the manager holds the default connection; a record or finder can use another with `setDbConnection()`, and records read by a finder keep that finder's connection.

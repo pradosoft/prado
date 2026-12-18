@@ -16,8 +16,8 @@ Extends [TPriorityList](../Collections/TPriorityList.md) - rules are sorted by p
 
 | Method | Description |
 |--------|-------------|
-| `isUserAllowed(IUser $user, string $verb, string $ip, array $extra = null): bool` | Returns true if user is allowed based on rules |
-| `insertAt(int $index, TAuthorizationRule $item)` | Adds rule at position (validates type) |
+| `isUserAllowed($user, $verb, $ip, $extra = null): bool` | Lowercases and trims `$verb`, then asks each rule in order; the first rule returning non-zero decides (`> 0` allows). Returns `true` when no rule matches, and `false` when `$user` is not an `IUser`. |
+| `insertAt($index, $item)` | Inserts the rule by priority (`insertAtIndexInPriority`) and returns the rule's priority. Throws `TInvalidDataTypeException` (`authorizationrulecollection_authorizationrule_required`) when `$item` is not a `TAuthorizationRule`. |
 
 ## See Also
 

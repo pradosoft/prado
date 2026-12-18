@@ -7,52 +7,47 @@
 **Location:** `framework/Util/TFirePhpLogRoute.php`
 **Namespace:** `Prado\Util`
 **Extends:** [`TLogRoute`](./TLogRoute.md)
-**Implements:** `IOutputLogRoute`
+**Implements:** [`IOutputLogRoute`](./IOutputLogRoute.md)
+**Since:** 3.1.5
 
 ## Overview
-`TFirePhpLogRoute` delivers log entries to the Firebug console via the FirePHP library, using HTTP response headers rather than inline HTML. Logs are grouped under a collapsible label. If headers have already been sent, it falls back gracefully to `TBrowserLogRoute` output with an error notice.
+`TFirePhpLogRoute` sends the batch through the FirePHP library (`\FirePHP`, a separate dependency) as response headers: a collapsed group labeled `GroupLabel`, an opening `Time,  Message` line, one `fb()` call per entry (`+<delta>: <message>`, the category as the label, the `(line N)` suffix removed, a non-string message as a dump), and the cumulated time. It writes nothing for an empty batch or in `Performance` mode. When PHP has already sent the headers (`getHeadersSent()`, @since 4.3.3, wraps `headers_sent()`), it echoes a red notice and falls back to a [`TBrowserLogRoute`](./TBrowserLogRoute.md) table.
 
-## Constants
+## Constants and Properties
 
-| Constant | Value |
-|----------|-------|
-| `DEFAULT_LABEL` | `'Prado\Util\TLogRouter(TFirePhpLogRoute)'` |
+| Name | Default | Description |
+|------|---------|-------------|
+| `DEFAULT_LABEL` | `'Prado\Util\TLogRouter(TFirePhpLogRoute)'` | Constant used when `GroupLabel` is unset. |
+| `GroupLabel` | `DEFAULT_LABEL` | Label of the FirePHP group. |
 
-## Properties
+## Level Mapping (`translateLogLevel()`)
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `GroupLabel` | `string` | `DEFAULT_LABEL` | Label for the collapsed FirePHP log group shown in the Firebug console. |
-
-## Level Mapping
-
-| Prado Level | FirePHP Level |
+| Prado level | FirePHP level |
 |-------------|---------------|
-| Debug / Notice / Profile | `LOG` |
+| Info | `INFO` |
+| Debug, Notice, Profile entries | `LOG` |
 | Warning | `WARN` |
-| Error / Alert / Fatal | `ERROR` |
+| Error, Alert, Fatal | `ERROR` |
 
 ## Configuration
 
-Configured as a `<route>` sub-element inside a `TLogRouter` module, not as a standalone module.
+Configured as a `<route>` element of a [`TLogRouter`](./TLogRouter.md), not as a standalone module.
 
-**application.xml:**
 ```xml
 <modules>
   <module id="log" class="Prado\Util\TLogRouter">
-    <route class="Prado\Util\TFirePhpLogRoute" Levels="Debug|Info|Warning|Error" />
+    <route class="Prado\Util\TFirePhpLogRoute" Levels="Debug, Info, Warning, Error" />
   </module>
 </modules>
 ```
 
-**PHP equivalent:**
 ```php
 return [
     'modules' => [
         'log' => [
             'class' => 'Prado\Util\TLogRouter',
             'routes' => [
-                ['class' => 'Prado\Util\TFirePhpLogRoute', 'properties' => ['Levels' => 'Debug|Info|Warning|Error']],
+                ['class' => 'Prado\Util\TFirePhpLogRoute', 'properties' => ['Levels' => 'Debug, Info, Warning, Error']],
             ],
         ],
     ],
@@ -61,6 +56,10 @@ return [
 
 ## See Also
 
-- [`TLogRoute`](./TLogRoute.md) — abstract base class
-- [`TFirebugLogRoute`](./TFirebugLogRoute.md) — alternative Firebug route using inline `<script>` tags
-- [`TLogRouter`](./TLogRouter.md) — module that manages all log routes
+- [`TFirebugLogRoute`](./TFirebugLogRoute.md) — callback-response console route
+- [`TLogRoute`](./TLogRoute.md) — abstract base class, filters, and message formatting
+- [`TLogRouter`](./TLogRouter.md) — module that manages the routes
+
+## Change Log
+
+- 4.3.3 — A non-string message is written as a dump; an array message threw `TypeError` (#1591).

@@ -20,18 +20,18 @@
 | Property | Type | Default | Notes |
 |---|---|---|---|
 | `GuestName` | `string` | `'Guest'` | Name used for unauthenticated users |
-| `PasswordMode` | `TUserManagerPasswordMode` | `MD5` | How passwords are stored: `Clear`, `MD5`, `SHA1` |
-| `UserFile` | `string` | `null` | Namespace-format path to external XML/PHP file with user/role data. Read-only after `init()`. |
+| `PasswordMode` | [`TUserManagerPasswordMode`](./TUserManagerPasswordMode.md) | `MD5` | How passwords are stored: `Clear`, `MD5`, `SHA1`. Accepts a string or enum value. |
+| `UserFile` | `string` | `null` | Namespace-format path to external XML/PHP file with user/role data (format follows the application configuration type). Read-only after `init()`; an unresolvable path throws `usermanager_userfile_invalid`. |
 
 ## Key Methods
 
 ```php
-public function validateUser(string $username, #[\SensitiveParameter] string $password): bool
+public function validateUser($username, #[\SensitiveParameter] $password)
 ```
-Hashes the password per `PasswordMode`, then does a case-insensitive username lookup in `$_users`. Returns `true` on match.
+Hashes the password per `PasswordMode`, then looks up the lowercased username in `$_users`. Returns `true` when the stored and given values match under `hash_equals()` (constant-time comparison); `false` for an unknown user.
 
 ```php
-public function getUser(?string $username = null): ?TUser
+public function getUser($username = null): ?TUser
 ```
 Returns a new [TUser](./TUser.md) instance. If `$username` is `null`, returns a guest. If the username is not in `$_users`, returns `null`. Roles from both `<user roles="...">` and `<role users="...">` elements are merged and applied.
 
@@ -95,6 +95,7 @@ External user file (set `UserFile` to a namespace path matching the config forma
 
 ## Patterns & Gotchas
 
+- **A `<user>` (or PHP `users` entry) without a name is skipped** during load, in both the configuration and `UserFile`.
 - **Usernames are normalized to lowercase** during load and lookup — `Joe` and `joe` are the same user.
 - **`UserFile` cannot be changed after `init()`** — throws [TInvalidOperationException](../Exceptions/TInvalidOperationException.md).
 - **Roles can be declared on `<user>` elements AND on `<role>` elements** — both are merged into the same per-user role list.
@@ -102,3 +103,7 @@ External user file (set `UserFile` to a namespace path matching the config forma
 - **`PasswordMode::MD5` is the default** — applications that require stronger hashing should use [TDbUserManager](./TDbUserManager.md) with bcrypt/Argon2 in the custom `TDbUser`.
 - **Not suitable for large user bases** — the entire user list is loaded into memory on every request.
 - **`validateUser()` uses `#[\SensitiveParameter]`** on the password argument, so it is redacted from stack traces.
+
+## Change Log
+
+- 4.3.3 — `validateUser()` compares passwords with `hash_equals()`; users without a name are skipped on load.

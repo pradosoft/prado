@@ -22,7 +22,7 @@ Inherits from [`TSqlMapStatement`](./TSqlMapStatement.md).
 
 ### `SelectKey`
 
-The [`TSqlMapSelectKey`](./TSqlMapSelectKey.md) configuration for retrieving generated keys.
+The [`TSqlMapSelectKey`](./TSqlMapSelectKey.md) configuration for retrieving generated keys, default `null`. `TSqlMapXmlMappingConfiguration::loadSelectKeyTag()` sets it from the nested `<selectKey>` element (its statement ID is `<insertId>.SelectKey`).
 
 ## Usage
 

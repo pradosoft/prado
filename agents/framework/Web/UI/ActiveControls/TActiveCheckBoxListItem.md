@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\ActiveControls`
 
 ## Overview
-Individual checkbox item used within [TActiveCheckBoxList](./TActiveCheckBoxList.md). Extends `TActiveCheckBox` but overrides `renderInputTag` to avoid emitting duplicate JavaScript since the parent list handles callback registration.
+Individual checkbox item used within [TActiveCheckBoxList](./TActiveCheckBoxList.md). Extends `TActiveCheckBox` but overrides the protected `renderInputTag($writer, $clientID, $onclick)` to avoid emitting duplicate JavaScript since the parent list handles callback registration; it calls `TCheckBox::renderInputTag()` directly, skipping the `TActiveCheckBox` implementation.
 
 ## See Also
 

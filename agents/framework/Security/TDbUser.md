@@ -19,12 +19,12 @@ TComponent → TUser → TDbUser  (abstract)
 ## Abstract Methods (must implement in subclass)
 
 ```php
-abstract public function validateUser(string $username, #[\SensitiveParameter] string $password): bool
+abstract public function validateUser($username, #[\SensitiveParameter] $password)
 ```
 Checks username/password against the database. Use `getDbConnection()` to query. The `#[SensitiveParameter]` attribute prevents the password from appearing in stack traces.
 
 ```php
-abstract public function createUser(string $username): ?TDbUser
+abstract public function createUser($username)
 ```
 Loads a user record from the database by username and returns a fully initialized `TDbUser` instance (with name, roles, etc. set via `setState`). Returns `null` if the username is not found.
 
@@ -33,7 +33,7 @@ Loads a user record from the database by username and returns a fully initialize
 ```php
 public function getDbConnection(): TDbConnection
 ```
-Lazily retrieves the active database connection from the owning [TDbUserManager](./TDbUserManager.md). Throws [TConfigurationException](../Exceptions/TConfigurationException.md)('dbuser_dbconnection_invalid')` if no valid connection exists. Activates the connection automatically (`setActive(true)`).
+Lazily retrieves the active database connection from the owning [TDbUserManager](./TDbUserManager.md). Throws [TConfigurationException](../Exceptions/TConfigurationException.md) (`dbuser_dbconnection_invalid`) if no valid connection exists. Activates the connection automatically (`setActive(true)`).
 
 ```php
 public function createUserFromCookie([THttpCookie](../Web/THttpCookie.md) $cookie): ?TDbUser

@@ -6,6 +6,8 @@
 ## Class Info
 **Location:** `framework/Caching/TCache.php`
 **Namespace:** `Prado\Caching`
+**Extends:** [`TModule`](../TModule.md)
+**Implements:** [`ICache`](./ICache.md), `ArrayAccess`
 
 ## Overview
 Abstract base [TCache](./TCache.md) defines a unified key-value cache API over multiple storage backends. Implements [ICache](./ICache.md) and `ArrayAccess`. Registered as a module in `application.xml`; accessed via `Prado::getApplication()->getCache()`.
@@ -24,52 +26,38 @@ interface ICache {
 
 - `$expire` — seconds; `0` = never expires
 - `$dependency` — [ICacheDependency](./ICacheDependency.md) object; value is invalidated when dependency changes
-- `add()` — no-op if key already exists; returns false if present
+- `get()` returns `false` for a missing, expired, or dependency-changed value
+- `add()` — stores only when the key is absent; returns `false` if present
 
 ## TCache Base Class
 
-**Template Method Pattern** — subclasses implement four protected methods:
+**Template Method Pattern** — subclasses implement four abstract protected methods:
 ```php
-protected abstract function getValue($key): mixed;
-protected abstract function setValue($key, $value, $expire): bool;
-protected abstract function addValue($key, $value, $expire): bool;
-protected abstract function deleteValue($key): bool;
+abstract protected function getValue($key);               // false when absent
+abstract protected function setValue($key, $value, $expire);
+abstract protected function addValue($key, $value, $expire);
+abstract protected function deleteValue($key);
 ```
+Subclasses also implement `flush()` themselves. `get()`, `set()` and `add()` store `[$value, $dependency]` (serialized by the backend) under `generateUniqueKey($id)` = `md5($KeyPrefix . $id)`, and `get()` checks the dependency's `getHasChanged()` before it returns the value.
 
 **Key properties:**
-- `KeyPrefix` — prepended to all cache keys to isolate apps sharing a backend. Defaults to MD5 of app unique ID.
-- `PrimaryCache` — when `true` (default), registers as [TApplication](../TApplication.md)'s primary cache used by the framework itself.
+- `KeyPrefix` — prefixed to every key before hashing to isolate apps sharing a backend. Defaults to the application's `UniqueID`.
+- `PrimaryCache` — default `false`. When `true`, `init()` registers the module as [TApplication](../TApplication.md)'s primary cache (used by the framework for parsed templates, themes, and so on); a second primary cache throws `TConfigurationException` (`cache_primary_duplicated`).
+
+**Empty values:** `set()` with an empty value (`empty($value)`: `null`, `false`, `0`, `''`, `[]`) and `$expire === 0` deletes the key instead of storing it, and `add()` of such a value returns `false`. `NAN` is not empty. `isEmptyValue()` (protected, @since 4.3.3) makes the test without PHP 8.5's bool-coercion warning for `NAN`.
 
 ## Storage Backends
 
-### [TAPCCache](./TAPCCache.md)
-- Requires: `apcu` PHP extension
-- Fast single-server in-memory cache
-- Data lost on PHP-FPM restart
-- Config: no extra properties needed
+| Class | Backing store | Notes |
+|---|---|---|
+| [TAPCCache](./TAPCCache.md) | APCu | Single-server shared memory; lost on PHP-FPM restart |
+| [TMemCache](./TMemCache.md) | Memcached | `PersistentID`, multiple `<server>` elements; expiry over 30 days is converted to a timestamp |
+| [TRedisCache](./TRedisCache.md) | Redis | `Host`, `Port`, `Socket`, `Index`; PHP serializer |
+| [TDbCache](./TDbCache.md) | PDO table | `ConnectionID`/`ConnectionString`, `CacheTableName`, `AutoCreateCacheTable`, `FlushInterval`; cron task via `fxGetCronTaskInfos()` |
+| [TEtcdCache](./TEtcdCache.md) | etcd v2 over cURL | `Host`, `Port`, `Dir` |
+| [TPsrCache](./TPsrCache.md) | A PSR-16 or PSR-6 cache | The reverse adapter (@since 4.3.3) |
 
-### [TMemCache](./TMemCache.md)
-- Requires: `memcached` PHP extension
-- Distributed across multiple servers
-- Properties: `PersistentID`, servers via `<server host="..." port="..." weight="..."/>` in XML config
-- Falls back gracefully when server unavailable
-
-### [TRedisCache](./TRedisCache.md)
-- Requires: `redis` PHP extension
-- Properties: `Host` (default `'localhost'`), `Port` (default `6379`), `Socket` (Unix socket), `Index` (DB 0–15), `Password`
-- Uses PHP serializer (`Redis::SERIALIZER_PHP`)
-
-### [TDbCache](./TDbCache.md)
-- Requires: PDO database connection
-- Properties: `ConnectionID`, `CacheTableName` (default `'pradocache'`), `AutoCreateCacheTable`, `FlushInterval`
-- Supports MySQL, PostgreSQL, SQLite, Oracle, MSSQL, IBM DB2
-- Auto-creates table on first use if `AutoCreateCacheTable=true`
-- Registers a cron cleanup task via `fxGetCronTaskInfos()`
-
-### [TEtcdCache](./TEtcdCache.md)
-- Requires: cURL + running etcd v2
-- Properties: `Host`, `Port` (default `2379`), `Dir` (etcd key prefix, default `'pradocache'`)
-- Stores values as JSON with optional TTL
+[TPsrSimpleCache](./TPsrSimpleCache.md) and [TPsrCacheItemPool](./TPsrCacheItemPool.md) expose any `ICache` to PSR-16 and PSR-6 consumers (@since 4.3.3).
 
 ## Cache Dependencies
 
@@ -87,10 +75,10 @@ protected abstract function deleteValue($key): bool;
 ```xml
 <modules>
     <!-- Primary cache using Redis: -->
-    <module id="cache" class="Prado\Caching\TRedisCache" Host="localhost" Port="6379"/>
+    <module id="cache" class="Prado\Caching\TRedisCache" Host="localhost" Port="6379" PrimaryCache="true"/>
 
     <!-- Database cache: -->
-    <module id="cache" class="Prado\Caching\TDbCache" ConnectionID="db" AutoCreateCacheTable="true"/>
+    <module id="dbcache" class="Prado\Caching\TDbCache" ConnectionID="db" AutoCreateCacheTable="true"/>
 </modules>
 ```
 
@@ -106,8 +94,13 @@ isset($cache['mykey']);            // check existence
 
 ## Patterns & Gotchas
 
-- **Only one primary cache** — `PrimaryCache=true` on two modules throws `TConfigurationException`.
+- **Only one primary cache** — `PrimaryCache=true` on two modules throws `TConfigurationException`. The default is `false`; set it explicitly (`<module id="cache" ... PrimaryCache="true"/>`) for the framework to use the cache.
 - **`add()` vs `set()`** — `add()` is a conditional insert; `set()` always overwrites.
 - **Dependency serialization** — dependency objects are serialized alongside the cached value. Keep them small and serializable.
 - **`TDbCache` cleanup** — expired entries are NOT purged on every read; cleanup runs on configurable `FlushInterval` or via cron task.
-- **Key prefix** — two Prado apps sharing the same Redis/Memcached are isolated by default. Override `KeyPrefix` for intentional sharing.
+- **Key prefix** — two Prado apps sharing the same Redis/Memcached are isolated by default (the prefix is the application `UniqueID`). Override `KeyPrefix` for intentional sharing.
+- **Falsy values** — storing `0`, `''`, `false`, `null` or `[]` with `$expire = 0` removes the key; pass a positive `$expire` to cache such a value.
+
+## Change Log
+
+- 4.3.3 — `set()` and `add()` test `NAN` without bool coercion, which PHP 8.5 warns on (#1578).

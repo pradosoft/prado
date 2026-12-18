@@ -8,13 +8,13 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THtmlElement represents a generic HTML element with a configurable tag name. Extends TWebControl.
+THtmlElement extends `TWebControl` (since 3.1.2) and represents a generic HTML element with a configurable tag name.
 
 ## Key Properties/Methods
 
-- `TagName` - The HTML tag name (defaults to 'span')
-- `DefaultTagName()` - Returns default tag name (override in subclasses)
-- `IsMutated` - Whether TagName differs from default
+- `TagName` - The HTML tag name; read/write, defaults to `getDefaultTagName()`
+- `getDefaultTagName()` - Returns the default tag name, 'span' (override in subclasses, see [THeader1](./THeader1.md))
+- `IsMutated` (read-only) - Whether `TagName` was set and differs from the default
 
 ## See Also
 

@@ -12,14 +12,15 @@
 
 Delete statement configuration.
 
-Inherits from [`TSqlMapStatement`](./TSqlMapStatement.md).
+Inherits from [`TSqlMapUpdate`](./TSqlMapUpdate.md) (and through it [`TSqlMapStatement`](./TSqlMapStatement.md)).
 
 ## Description
 
-`TSqlMapDelete` corresponds to the `<delete>` element.
+`TSqlMapDelete` corresponds to the `<delete>` element. It is an empty subclass of `TSqlMapUpdate` that adds no properties.
 
 ## See Also
 
+- [TSqlMapUpdate](./TSqlMapUpdate.md)
 - [TSqlMapStatement](./TSqlMapStatement.md)
 
 ## Category

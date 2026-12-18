@@ -16,10 +16,10 @@ $control->setStyle('color: red; font-size: 14px;');
 $control->setAccessKey('A');
 $control->setTabIndex(3);
 $control->setToolTip('Hover text');
-$control->setAttributes(['data-id' => '42']);
+$control->getAttributes()->add('data-id', '42');
 ```
 
-Properties: `CssClass`, `Style`, `AccessKey`, `TabIndex`, `ToolTip`, `Attributes` (TAttributeCollection).
+Properties: `CssClass`, `Style`, `AccessKey`, `TabIndex`, `ToolTip`, `Attributes` (`TAttributeCollection`; read-only, add entries through `getAttributes()`). `AccessKey` accepts the empty string or exactly one character, which may be multibyte UTF-8 such as `é`; anything longer throws `TInvalidDataValueException` (`webcontrol_accesskey_invalid`). `copyBaseAttributes($control)` copies `AccessKey`, `ToolTip`, `TabIndex`, `Enabled`, and the attributes.
 
 ---
 
@@ -204,3 +204,7 @@ Like TRepeater but with `EditItemIndex` for inline editing and `AlternatingItemT
 - **Data control binding** — always set `DataSource` and call `dataBind()` on `onLoad` for non-postback requests. On postback, viewstate restores the rendered output automatically.
 - **`TDataGrid` columns** — use `TTemplateColumn` for custom cell content; `SortExpression` property on columns enables sort events.
 - **Client-side validation** — built-in validators generate JavaScript. Disable with `EnableClientScript=false` for server-only validation.
+
+## Change Log
+
+- 4.3.3 — `setAccessKey()` accepts a multibyte UTF-8 character.

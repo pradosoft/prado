@@ -14,7 +14,7 @@ Factory for creating prepared statements.
 
 ## Description
 
-`TPreparedStatementFactory` creates prepared statement instances.
+`TPreparedStatementFactory` is a plain class. Its constructor takes the [`TSqlMapStatement`](../Configuration/TSqlMapStatement.md) and the SQL string (`__construct($statement, $sqlString)`); `prepare()` returns a `TPreparedStatement` holding that SQL and, when the statement has a parameter map, the property names of the map in order. `TStaticSql::buildPreparedStatement()` uses it.
 
 ## See Also
 

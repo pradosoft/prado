@@ -15,6 +15,10 @@ TAttributeCollection extends [TMap](./TMap.md) to provide a collection for stori
 - Case-insensitive attribute names (converted to lowercase)
 - Property-style access: `$collection->Text` instead of `$collection->add('Text', 'value')`
 - Extends TMap functionality
+- `__get($name)` returns the item when the key exists (otherwise falls back to the normal property lookup); `__set($name, $value)` always calls `add()`
+- `canSetProperty()` always returns true; `hasProperty()` and `canGetProperty()` are true for existing keys
+- `itemAt()`, `add()`, `remove()`, and `contains()` lowercase the key unless `CaseSensitive` is true
+- When `CaseSensitive` is false (the default), it is omitted from the serialized state
 
 ## Usage
 
@@ -36,7 +40,7 @@ echo $attrs->TEXT;  // 'World'
 
 ### CaseSensitive
 
-By default, keys are case-insensitive. Set to `true` for case-sensitive behavior:
+`getCaseSensitive()` / `setCaseSensitive(bool)`, default `false`: keys are lowercased. Set to `true` for case-sensitive behavior (set it before adding items; existing keys are not re-cased):
 
 ```php
 $attrs->setCaseSensitive(true);

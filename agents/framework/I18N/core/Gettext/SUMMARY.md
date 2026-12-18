@@ -4,8 +4,8 @@ GNU Gettext `.po`/`.mo` file reader/writer for the Prado I18N message source sys
 
 ## Classes
 
-- **`TGettext`** — Abstract base class for Gettext file handling; defines interface: `load($file)`, `save($file)`, `toArray()`, `fromArray($data)`.
+- **`TGettext`** — Base class for Gettext file handling; `factory()`, `poFile2moFile()`, `toArray()`, `fromArray()`, `toMO()`, `toPO()` (subclasses add `load()`/`save()`).
 
 - **`TGettext_MO`** — Reads and writes compiled Gettext binary `.mo` files; handles both little-endian and big-endian byte orders.
 
-- **`TGettext_PO`** — Reads and writes Gettext source `.po` text files; parses `msgid`/`msgstr` pairs, plural forms, metadata headers.
+- **`TGettext_PO`** — Reads and writes Gettext source `.po` text files; parses singular `msgid`/`msgstr` pairs and metadata headers.

@@ -8,9 +8,9 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THorizontalAlign defines the enumerable type for possible horizontal alignments in CSS styles. Note: deprecated, use CSS text-align property instead.
+THorizontalAlign defines the enumerable type for possible horizontal alignments in CSS styles. Extends `\Prado\TEnumerable` (since 3.0.4). Deprecated: use the CSS text-align property instead.
 
-## Key Properties/Methods
+## Constants
 
 - `NotSet` - Alignment not specified
 - `Left` - Left aligned

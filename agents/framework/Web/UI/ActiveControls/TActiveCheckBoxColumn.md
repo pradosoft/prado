@@ -12,8 +12,10 @@ Active counterpart to TCheckBoxColumn for use in [TActiveDataGrid](./TActiveData
 
 ## Key Properties/Methods
 
-- `initializeCell($cell, $columnIndex, $itemType)` - Creates TActiveCheckbox for item cells
-- `initializeHeaderCell($cell, $columnIndex)` - Creates active controls for sortable headers
+- `initializeCell($cell, $columnIndex, $itemType)` - For Item, AlternatingItem, SelectedItem and EditItem cells, adds a `TActiveCheckBox` (disabled when `ReadOnly` is true or the item is not in EditItem mode), centers the cell, registers the box as object `CheckBox`, and attaches `dataBindColumn` to `OnDataBinding` when `DataField` is set. Other cell types use the parent.
+- `initializeHeaderCell($cell, $columnIndex)` (protected) - Same header logic as [TActiveBoundColumn](./TActiveBoundColumn.md): active sort buttons (`TActiveImageButton` or `TActiveLinkButton`) when sorting is allowed, `TActiveImage` or text otherwise
+
+Declaration: `class TActiveCheckBoxColumn extends TCheckBoxColumn`, since 3.1.9.
 
 ## See Also
 

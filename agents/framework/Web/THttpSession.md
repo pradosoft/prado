@@ -21,12 +21,12 @@ THttpSession provides session-level data management and the related configuratio
 
 ## Core Properties
 - `AutoStart` (bool): Whether to automatically start session when module is initialized, defaults to false
-- `CookieMode` ([THttpSessionCookieMode](./THttpSessionCookieMode.md)): How to use cookie to store session ID (None, Allow, Only), defaults to Allow
+- `CookieMode` ([THttpSessionCookieMode](./THttpSessionCookieMode.md) value or its string): How to use cookie to store session ID (None, Allow, Only). The getter reads it from the `session.use_cookies` and `session.use_only_cookies` INI settings, so PHP's defaults give `Only`. The setter is deprecated since 4.3.1: since PHP 8.4 disabling `session.use_only_cookies` is deprecated, so only `Only` is supported there.
 - `SavePath` (string): Session save path, defaults to '/tmp'
 - `UseCustomStorage` (bool): Whether to use user-specified handlers, defaults to false
 - `GCProbability` (int): Probability (percentage) that garbage collection is started, defaults to 1
 - `Timeout` (int): Number of seconds after which data is seen as 'garbage', defaults to 1440
-- `UseTransparentSessionID` (bool): Whether to enable transparent session IDs, defaults to false
+- `UseTransparentSessionID` (bool): Whether to enable transparent session IDs, defaults to false; the setter is deprecated since 4.3.3 (see below)
 - `SessionName` (string): Session name for current session, defaults to PHPSESSID
 - `SessionID` (string): Current session ID
 - `IsStarted` (bool): Whether session has started
@@ -79,7 +79,7 @@ return [
 - `getUseCustomStorage()`, `setUseCustomStorage($value)`: Gets/sets custom storage flag
 - `getGCProbability()`, `setGCProbability($value)`: Gets/sets GC probability
 - `getTimeout()`, `setTimeout($value)`: Gets/sets timeout value
-- `getUseTransparentSessionID()`, `setUseTransparentSessionID($value)`: Gets/sets transparent session ID
+- `getUseTransparentSessionID()`, `setUseTransparentSessionID($value)`: Gets/sets transparent session ID. The setter is deprecated since 4.3.3: since PHP 8.4 enabling the `session.use_trans_sid` INI setting is deprecated; it also requires the deprecated `CookieMode` `None` or `Allow`.
 
 ### Cookie Handling
 - `getCookie()`: Returns [THttpCookie](./THttpCookie.md) used to store session ID

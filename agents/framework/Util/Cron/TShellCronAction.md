@@ -24,7 +24,7 @@ php prado-cli.php /app cron index    # display registered task info from fxGetCr
 ## Key Methods
 
 - `getModuleClass()` — returns `TCronModule::class`; override in subclasses to target a different module type
-- `getCronModule()` — finds and returns the first `TCronModule` instance from the application modules
+- `getCronModule()` — finds and returns the first `TCronModule` instance from the application modules; reports a missing module and returns `null`, and each `action*()` method then returns `true` without running
 - `actionRun($args)` — calls `processPendingTasks()` on the cron module
 - `actionTasks($args)` — displays task table: name, schedule, last run, next run, run count
 - `actionIndex($args)` — displays task info from `fxGetCronTaskInfos`
@@ -33,3 +33,7 @@ php prado-cli.php /app cron index    # display registered task info from fxGetCr
 
 - [`TCronModule`](TCronModule.md)
 - [`TShellDbCronAction`](TShellDbCronAction.md) — extends this for `TDbCronManager`
+
+## Change Log
+
+- 4.3.3 — The `cron` shell actions report a missing cron module and return; `cron/tasks`, `cron/index`, `cron/add`, `cron/update`, and `cron/remove` called a method on null.

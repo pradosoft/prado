@@ -114,3 +114,7 @@ if (!$this->outputCache->ContentCached) {
   }
   ```
 - **`VaryBySession`** — include when cached content is user-specific. Without this, all users share the same cached output.
+
+## Change Log
+
+- 4.3.3 — A cache entry stored by an earlier version without a cache time is read as time 0 instead of raising an undefined-index error.

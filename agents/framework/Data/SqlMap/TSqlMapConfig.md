@@ -36,7 +36,11 @@ return [
     'modules' => [
         'sqlmap' => [
             'class' => 'Prado\Data\SqlMap\TSqlMapConfig',
-            'properties' => ['ConnectionID' => 'db'],
+            'properties' => [
+                'ConnectionID' => 'db',
+                'ConfigFile' => 'application.config.sqlmap',
+                'EnableCache' => 'true',
+            ],
         ],
     ],
 ];

@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Base class for all framework-level exceptions. Extends `TException`.
+Base class for all framework-level exceptions. Extends [TException](./TException.md); it adds no members. The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
 
 ## Hierarchy
 

@@ -6,16 +6,17 @@
 ## Class Info
 **Location:** `framework/Collections/TPagedListFetchDataEventParameter.php`
 **Namespace:** `Prado\Collections`
+**Extends:** [`TEventParameter`](../TEventParameter.md)
 
 ## Overview
-Event parameter for the [TPagedList](./TPagedList.md)::OnFetchData event. Used in custom paging mode to request data from a handler.
+Event parameter for the [TPagedList](./TPagedList.md)::OnFetchData event. Used in custom paging mode to request data from a handler. [TPagedList](./TPagedList.md) creates it with `new TPagedListFetchDataEventParameter($pageIndex, $offset, $limit)` and passes it to `onFetchData()`.
 
 ## Properties
 
 ### NewPageIndex
 
 ```php
-public function getNewPageIndex(): int
+public function getNewPageIndex()
 ```
 
 The zero-based index of the new page being requested.
@@ -23,7 +24,7 @@ The zero-based index of the new page being requested.
 ### Offset
 
 ```php
-public function getOffset(): int
+public function getOffset()
 ```
 
 The offset (starting index) of the first item needed.
@@ -31,19 +32,19 @@ The offset (starting index) of the first item needed.
 ### Limit
 
 ```php
-public function getLimit(): int
+public function getLimit()
 ```
 
-The maximum number of items requested.
+The maximum number of items requested (the page size).
 
 ### Data
 
 ```php
-public function getData(): mixed
-public function setData(mixed $value): void
+public function getData()
+public function setData($value)
 ```
 
-The data returned by the handler. Set this in your event handler.
+The data returned by the handler (default `null`); the handler sets it, and [TPagedList](./TPagedList.md) then loads it as the page's items.
 
 ## Usage
 

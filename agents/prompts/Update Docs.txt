@@ -1,4 +1,4 @@
-Everything is documented in Working Knowlodge up to the Last Update commit stated in “agents/framework/INDEX.md”.
+Everything is documented in Working Knowledge up to the Last Update commit stated in “agents/framework/INDEX.md”.
 
 Please add any new class, trait, or interface markdown, update the markdown of existing classes, traits, or interfaces that changed. Update their directory INDEX.md, then update any parents directories (recursively)- if necessary, and only when necessary.
 

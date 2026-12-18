@@ -8,21 +8,19 @@
 **Namespace:** `Prado\Collections`
 
 ## Overview
-
-
-Iterator for traversing items in a TQueue. Used internally by [TQueue](./TQueue.md).
+Iterator over a list-style array by position (`0..count-1`). [TQueue](./TQueue.md) does not use it; `TQueue::getIterator()` returns an `\ArrayIterator`. The item count is read once in the constructor.
 
 ## Implementation
 
-Implements PHP's Iterator interface with array reference passthrough.
+Implements `\Iterator`; the constructor keeps a reference to the array it is given.
 
 ## Constructor
 
 ```php
-public function __construct(array &$data)
+public function __construct(&$data)
 ```
 
-Takes an array reference to the queue's internal data.
+Takes a reference to the data array (untyped parameter) and records `count($data)`.
 
 ## Iterator Methods
 
@@ -34,14 +32,11 @@ Takes an array reference to the queue's internal data.
 
 ## Usage
 
-Typically not used directly:
+Typically not used directly; `foreach` over a TQueue uses an `\ArrayIterator`:
 
 ```php
-$queue = new TQueue();
-$queue->enqueue('a');
-$queue->enqueue('b');
-
-foreach ($queue as $item) {  // Uses TQueueIterator internally
+$data = ['a', 'b'];
+foreach (new TQueueIterator($data) as $item) {
     echo $item;
 }
 ```

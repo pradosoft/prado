@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI`
 
 ## Overview
-**Deprecated** — `TWebColors` is now a thin stub that extends [TWebColor](./TWebColor.md) (singular). All color constants live in `TWebColor`; `TWebColors` exists only for backward compatibility and will be removed in v4.4.
+**Deprecated** — `TWebColors` is now a thin stub that extends [TWebColor](./TWebColor.md) (singular). All color constants live in `TWebColor`; `TWebColors` exists only for backward compatibility and is deprecated since 4.3.3 and 4.4 removes it.
 
 Use [TWebColor](./TWebColor.md) in all new code.
 
@@ -43,7 +43,7 @@ All color constants are inherited from [TWebColor](./TWebColor.md). Color lookup
 
 ## Patterns & Gotchas
 
-- **Deprecated** — use `TWebColor` (singular). `TWebColors` will be removed in v4.4.
+- **Deprecated** — use `TWebColor` (singular). `TWebColors` is deprecated since 4.3.3 and 4.4 removes it.
 - **All constants are in `TWebColor`** — `TWebColors` inherits them and adds nothing new.
 - **@since 4.3.0** — added in 4.3.0; deprecated as of 4.3.3.
 

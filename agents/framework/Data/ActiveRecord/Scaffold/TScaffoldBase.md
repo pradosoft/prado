@@ -18,7 +18,7 @@ Inherits from `Prado\Web\UI\TTemplateControl`.
 
 `TScaffoldBase` is the base class for all scaffold views (`TScaffoldListView`, `TScaffoldEditView`, `TScaffoldListView`, `TScaffoldView`). It provides common properties and methods for scaffolding Active Record data.
 
-During the `OnPrRender` stage, the default CSS style file (`style.css`) is published and registered. To override the default style, provide your own stylesheet file explicitly.
+During the `OnPrRender` stage, the default CSS style file (`style.css`) is published and registered. The stylesheet is read from the directory of the control's own class when `DefaultStyle`.css exists there, otherwise from the directory of `TScaffoldBase`, so a subclass in another directory can ship its own `style.css`. To override the default style, provide your own stylesheet file explicitly.
 
 ## Key Properties
 
@@ -42,7 +42,7 @@ Returns the [`TDbTableInfo`](../../Common/TDbTableInfo.md) for the current recor
 
 ### `getRecordObject($pk = null)`
 
-Gets the current Active Record instance. Creates a new instance if the primary key is null, otherwise fetches from the database.
+Gets the current Active Record instance. Creates a new instance if the primary key is null, otherwise fetches from the database; a missing record throws `scaffold_invalid_record_pk` (a composite key is listed comma separated in the message).
 
 ### `getRecordFinder()`
 
@@ -70,3 +70,6 @@ Publishes the default stylesheet file if enabled.
 ## Category
 
 ActiveRecord Scaffold
+
+## Change Log
+- 4.3.3 — A composite primary key no longer breaks the `scaffold_invalid_record_pk` message; the style sheet lookup honors the subclass directory.

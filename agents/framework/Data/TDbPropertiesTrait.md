@@ -6,21 +6,22 @@
 ## Trait Info
 **Location:** `framework/Data/TDbPropertiesTrait.php`
 **Namespace:** `Prado\Data`
+**Since:** 4.3.3
 
 ## Overview
 `TDbPropertiesTrait` provides reusable database connection management for any class that needs to connect to a database. It supports:
 - Explicit connection configuration via a [`TDataSourceConfig`](./TDataSourceConfig.md) module ID (`ConnectionID`).
 - Automatic SQLite database creation in the runtime path when no connection is configured (via `getSqliteDatabaseName()`).
-- Cached [`TTableGateway`](TTableGateway.md) instances per table name.
+- Cached [`TTableGateway`](./DataGateway/TTableGateway.md) instances per table name.
 
-Classes using this trait can optionally override extension points to customise behaviour.
+Classes using this trait can optionally override extension points to customize behavior.
 
 ## Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
 | `ConnectionID` | `string` | Module ID of a [`TDataSourceConfig`](./TDataSourceConfig.md). Empty string means not set. |
-| `DbConnection` | `IDataConnection` | Active connection; creates and opens one on first access. Returns `IDataConnection` so custom implementations can be injected via `getCustomDbConnection()`. |
+| `DbConnection` | `IDataConnection` | Active connection; creates and opens one on first access (see `getDbConnectionActivationType()`). Typed `IDataConnection`, because a `TDataSourceConfig` module may supply any connection implementation. |
 | `HasDbConnection` | `bool` | `true` if a connection has already been established. |
 
 ## Key Methods
@@ -44,13 +45,13 @@ $gw = $object->getTableGateway('users', false); // skip cache, get fresh instanc
 |--------|---------|---------|
 | `getDbConnectionActivationType()` | `false` | `false` = activate on creation, `true` = activate on every access, `null` = never auto-activate. |
 | `getSqliteDatabaseName()` | `null` | Return a filename to auto-create an SQLite DB in the runtime path when no `ConnectionID` is set. |
-| `getCustomDbConnection()` | `null` | Return a custom `IDataConnection` when `ConnectionID` is empty. Override to inject a non-TDbConnection implementation. |
+| `getCustomDbConnection()` | `null` | Return a custom `?TDbConnection` when `ConnectionID` is empty (the declared return type is `TDbConnection`; subclass it for a custom connection). |
 | `getConnectionInvalidExceptionKey()` | `'dbproperties_connectionid_invalid'` | Error message key for invalid module ID. |
 | `getConnectionRequiredExceptionKey()` | `'dbproperties_property_required'` | Error message key when no connection is available. |
 
 ## Identifier Validation
 
-`ensureSqlIdentifier(string $value, string $property): string` (4.4.0) validates a configured table or column name before a using class writes it into SQL. An identifier is one to three `.`-separated parts; each part is a plain name (`[A-Za-z_][A-Za-z0-9_$]*`) or a name quoted with back-ticks, double quotes, or square brackets that does not contain its closing quote. Anything else throws `TInvalidDataValueException` (`dbproperties_identifier_invalid`).
+`ensureSqlIdentifier(string $value, string $property): string` (@since 4.3.3) validates a configured table or column name before a using class writes it into SQL. An identifier is one to three `.`-separated parts; each part is a plain name (`[A-Za-z_][A-Za-z0-9_$]*`) or a name quoted with back-ticks, double quotes, or square brackets that does not contain its closing quote. Anything else throws `TInvalidDataValueException` (`dbproperties_identifier_invalid`).
 
 ## Connection Resolution Order
 
@@ -74,4 +75,4 @@ Most database-backed modules use this trait: [`TDbModule`](../Util/TDbModule.md)
 - [IDataConnection](./IDataConnection.md) — Interface returned by `getDbConnection()`
 - [TDataSourceConfig](./TDataSourceConfig.md) — Application module for DB configuration
 - [TDbConnection](./TDbConnection.md) — Default PDO-based connection class
-- [TTableGateway](TTableGateway.md) — Stateless table gateway
+- [TTableGateway](./DataGateway/TTableGateway.md) — Stateless table gateway

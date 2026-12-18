@@ -72,3 +72,6 @@ The search uses [`TDbCommandBuilder`](../../Common/TDbCommandBuilder.md)::getSea
 ## Category
 
 ActiveRecord Scaffold
+
+## Change Log
+- 4.3.3 — The search field list is trimmed before it is split.

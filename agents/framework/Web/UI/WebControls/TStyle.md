@@ -14,7 +14,7 @@ TStyle encapsulates CSS style properties applied to a control. It manages five d
 
 `addAttributesToRender` emits in this order (lowest to highest priority):
 1. Custom style string (parsed field by field)
-2. Named `_fields`
+2. Named fields from `getRenderStyleFields()`
 3. Font CSS from `TFont::addAttributesToRender`
 4. CSS class as `class=` attribute
 
@@ -47,12 +47,15 @@ TStyle encapsulates CSS style properties applied to a control. It manages five d
 - `mergeWith($style)` - Merges with another style (target wins)
 - `addAttributesToRender($writer)` - Adds CSS attributes to renderer
 
-## New in 4.3.3
+## Subclass Hooks
 
-- `DEFAULT_DISPLAY_STYLE` constant (overridable in subclasses via late-static binding)
-- `__wakeup()` restores `_displayStyle` to `static::DEFAULT_DISPLAY_STYLE` when missing from serialized data
-- `getHasCssClass()`, `getHasFont()`, `getHasCustomStyle()`, `getHasStyleFields()` — introspection helpers
-- `setFont(TFont $font)` and `newFont(): TFont` protected methods for subclass customization
+- `DEFAULT_DISPLAY_STYLE` — the default `TDisplayStyle`, overridable in subclasses through late static binding. `reset()` and `__wakeup()` restore `_displayStyle` to it when it is missing from serialized data (@since 4.3.3).
+- `getRenderStyleFields(): array` — protected; returns the named CSS fields that `addAttributesToRender()` writes (@since 4.3.3). The base implementation returns `getStyleFields()`. A subclass merges CSS derived from its own properties with `array_merge()` (see [`TPanelStyle`](./TPanelStyle.md)), so rendering never writes back into the style's own fields.
+- `setFont(TFont $font)` and `newFont(): TFont` — protected; subclasses customize the lazily created font (@since 4.3.3).
+
+## Change Log
+
+- 4.3.3 — Rendering no longer mutates the style's named fields; derived CSS comes from `getRenderStyleFields()`.
 
 ## See Also
 

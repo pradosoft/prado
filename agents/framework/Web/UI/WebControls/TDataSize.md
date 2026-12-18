@@ -16,10 +16,7 @@ TDataSize displays file sizes in human-readable format (bytes, KB, MB, GB, etc.)
 - `UseMarketingSize` - Use base 1000 (marketing) vs 1024 (technical)
 - `Abbreviate` - Use abbreviated units (B, KB, MB) vs full names
 - `Culture` - Localization culture for formatting
-
-## New in 4.3.3
-
-- `unitFromMagnitude(int $magnitude): ?string` (protected) — Returns the ICU unit string for the given decimal magnitude (per 1000). Used internally for number formatting.
+- `unitFromMagnitude(int $magnitude): ?string` - Protected (@since 4.3.3); returns the ICU unit string for the given decimal magnitude (per 1000), used for number formatting
 
 ## See Also
 

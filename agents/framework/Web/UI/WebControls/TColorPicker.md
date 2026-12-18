@@ -12,7 +12,7 @@ Color picker control. Extends `TTextBox`, displaying a color swatch button that 
 
 JavaScript: `colorpicker/colorpicker.js` (published via `TAssetManager`).
 
-Extends `[TTextBox](./TTextBox.md)`.
+Extends [`TTextBox`](./TTextBox.md).
 
 ## Constants
 
@@ -46,6 +46,8 @@ The control stores the selected color as a hex string in the text box `Text` pro
 $color = $picker->getText();   // e.g., '#ff3300'
 $picker->setText('#00aaff');   // set programmatically
 ```
+
+The picker button shows the text as its background color only when the protected `isCssColor()` (@since 4.3.3) accepts it: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()`/`hsl()`/`hsla()` of numbers, percentages, commas, slashes and spaces, or a color name of letters. Any other text, such as one that appends a CSS declaration, is ignored.
 
 ## Template Usage
 
@@ -87,3 +89,7 @@ $picker->setText(string $v): void
 - **`ShowColorPicker=false`** — hides the swatch button entirely, leaving only the text input. The user must type hex values manually.
 - **No AutoPostBack** — color picker changes do not auto-submit. Use a submit button or call JavaScript to trigger form submission.
 - **`TWebColors`** — provides a mapping of CSS named colors to hex values. Use `TWebColors::colorValues()` to populate a predefined color list for users.
+
+## Change Log
+
+- 4.3.3 — A text that is not a CSS color is no longer written into the button's `style` attribute.

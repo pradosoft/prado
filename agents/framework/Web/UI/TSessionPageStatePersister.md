@@ -11,7 +11,7 @@
 **Since:** 3.1
 
 ## Overview
-`TSessionPageStatePersister` stores page view-state in the PHP session instead of a hidden form field. A FIFO queue keyed by a unique page token keeps the most recent `HistorySize` snapshots, evicting the oldest entry when the limit is exceeded. This reduces page payload at the cost of server-side session memory.
+`TSessionPageStatePersister` stores page view-state in the PHP session instead of a hidden form field. A FIFO queue keyed by a unique page token keeps the most recent `HistorySize` snapshots, evicting the oldest entry when the limit is exceeded. This reduces page payload at the cost of server-side session memory. Each stored state is prefixed with an HMAC from the application [TSecurityManager](../../Security/TSecurityManager.md); a state altered in session storage fails validation and is not unserialized.
 
 ## Constants
 
@@ -31,11 +31,15 @@
 
 | Method | Description |
 |--------|-------------|
-| `save(mixed $state): void` | Serialises `$state`, writes it to the session under a unique key, and updates the FIFO queue, evicting the oldest snapshot when `HistorySize` is exceeded. |
-| `load(): mixed` | Reads the state snapshot for the current request token from the session and returns the deserialised state. Throws `THttpException` if the state is corrupted. |
+| `save(mixed $state): void` | Serializes `$state`, prefixes it with an HMAC from the application security manager, writes it to the session under a unique key, and updates the FIFO queue, evicting the oldest snapshot when `HistorySize` is exceeded. |
+| `load(): mixed` | Reads the state snapshot for the current request token from the session, validates its HMAC, and returns the deserialized state; unvalidatable data is skipped as if missing. Throws `THttpException` if the state is corrupted. |
 
 ## See Also
 
 - [`TPageStatePersister`](./TPageStatePersister.md) — default hidden-field-based persister
 - `IPageStatePersister` — interface defining `save()` and `load()`
 - [`TPage`](./TPage.md) — owner of the persister
+
+## Change Log
+
+- 4.3.3 — Stored session state is HMAC-prefixed and validated before `unserialize()`.

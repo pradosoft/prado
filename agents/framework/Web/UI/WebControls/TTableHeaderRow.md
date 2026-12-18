@@ -13,7 +13,7 @@ TTableHeaderRow displays a table header row. It extends TTableRow and always ret
 ## Key Properties/Methods
 
 - `getTableSection()` - Always returns 'Header'
-- `setTableSection($value)` - Throws exception (read-only)
+- `setTableSection($value)` - Always throws `TInvalidOperationException` (`tableheaderrow_tablesection_readonly`)
 
 ## See Also
 

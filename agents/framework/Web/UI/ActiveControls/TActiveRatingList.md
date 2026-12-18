@@ -17,8 +17,13 @@ Clickable star rating control that behaves like a TRadioButtonList. Supports rea
 - `setCaption($value)` - Set caption with client-side update
 - `raiseCallbackEvent($param)` - Raises callback event
 - `onCallback($param)` - Event raised when callback is requested
+- `callClientFunction($func, $value)` - Calls a method of this control's client-side object (`Prado.Registry[clientID]`); the value is encoded as a JavaScript literal
 - `getClientClassName()` - Returns `Prado.WebUI.TActiveRatingList`
 
 ## See Also
 
 - `TRatingList`, [ICallbackEventHandler](./ICallbackEventHandler.md)
+
+## Change Log
+
+- 4.3.3 — `callClientFunction()` encodes the value as a JavaScript literal.

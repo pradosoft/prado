@@ -20,4 +20,5 @@ TValidationDataType defines the enumerable type for the possible data types that
 ## See Also
 
 - [TCompareValidator](./TCompareValidator.md)
-- [TValidationDataType](./TValidationDataType.md)
+- [TRangeValidationDataType](./TRangeValidationDataType.md)
+- [TDataTypeValidator](./TDataTypeValidator.md)

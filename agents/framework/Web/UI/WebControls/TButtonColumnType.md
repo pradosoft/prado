@@ -8,13 +8,14 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TButtonColumnType defines the types of buttons available in TButtonColumn.
+
+TButtonColumnType extends `\Prado\TEnumerable` (since 3.0.4). It defines the `ButtonType` values of `TButtonColumn` and `TEditCommandColumn`.
 
 ## Constants
 
-- `LinkButton` - Hyperlink-style button
-- `PushButton` - Form submit button
-- `ImageButton` - Image button
+- `LinkButton` - `TLinkButton`
+- `PushButton` - `TButton` (form submit button)
+- `ImageButton` - `TImageButton`
 
 ## See Also
 

@@ -13,10 +13,10 @@ Extends [TAuthorizationRule](../TAuthorizationRule.md) to check object ownership
 ## Key Method
 
 ```php
-public function isUserAllowed(IUser $user, string $verb, string $ip, array $extra = null): int
+public function isUserAllowed(IUser $user, $verb, $ip, $extra = null)
 ```
 
-Returns 1 (allow) if parent rule matches AND `$extra['username']` equals current user name.
+Returns 1 (action `allow`) or -1 (otherwise) when the parent rule applies (parent result is not 0) AND `$extra['username']` equals the user's name (case-insensitive, `strcasecmp`); returns 0 when the parent rule does not apply, the username differs, or `$extra['username']` is absent. Use it in XML with `class="Prado\Security\Permissions\TUserOwnerRule"` on a `<permissionrule>`.
 
 ## See Also
 

@@ -18,6 +18,8 @@ TUrlMappingPatternSecureConnection defines the enumerable type for SecureConnect
 - `EnableIfNotSecure` - Prefix with `https://` if current connection is not secure
 - `DisableIfSecure` - Prefix with `http://` if current connection is secure
 
+The class extends `\Prado\TEnumerable` and has existed since 3.2. It is the value type of `TUrlMappingPattern::SecureConnection`; the prefix is the request's base URL built with `getBaseUrl(true)` (https) or `getBaseUrl(false)` (http). The constant's doc block for `DisableIfSecure` shows an `https://` example, which is a typo for `http://`.
+
 ## See Also
 
 - [TUrlMapping](./TUrlMapping.md)

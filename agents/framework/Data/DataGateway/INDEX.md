@@ -12,30 +12,21 @@ This file provides guidance to Agents when working with code in this repository.
 
 ## Purpose
 
-Stateless Table Gateway pattern implementation. Provides a thin, object-based interface to a single database table without any identity tracking or object state.
+Stateless Table Gateway pattern. A thin, object-based interface to a single table or view without identity tracking or object state. It runs on any [`IDataConnection`](../IDataConnection.md): the gateway talks to the command builder of the connection's metadata handler, so SQL drivers and non-SQL drivers that supply builders share it. Long-form guide: [MANUAL_FOR_DATAGATEWAY](./MANUAL_FOR_DATAGATEWAY.md).
 
 ## Classes
 
-- **`TTableGateway`** — Main gateway class. Constructor: `new TTableGateway($tableOrView, $connection)`. Key methods:
-  - **Finders:** `findByPk($pk)`, `findAll($criteria)`, `findAllBySql($sql, $params)`, `find($criteria)`, `findBySql($sql, $params)`, `findCount($criteria)`
-  - **Mutators:** `insert($data)`, `update($data, $criteria)`, `updateByPk($data, $pk)`, `delete($criteria)`, `deleteByPk($pk)`
-  - Multi-row results return a `TDbDataReader`; single-row results return an array or `false`.
-  - Events: `OnCreateCommand` (before execution, inspect/modify the command), `OnExecuteCommand` (after execution, inspect results).
+- **[`TTableGateway`](./TTableGateway.md)** — The gateway. `new TTableGateway($tableNameOrTableInfo, $connection)`. Finders: `find()`, `findAll()`, `findByPk()`, `findAllByPks()`, `findBySql()`, `findAllBySql()`, `count()`; mutators: `insert()`, `insertOrIgnore()`, `upsert()`, `update()`, `deleteAll()`, `deleteByPk()`; `getTableExists()`; dynamic `findBy…`/`findAllBy…`/`deleteBy…` finders. Multi-row results return a [`TDbDataReader`](../TDbDataReader.md). Events `OnCreateCommand`, `OnExecuteCommand`.
 
-- **`TDataGatewayCommand`** — Internal command builder used by `TTableGateway`. Wraps `TDbCommandBuilder` and binds `TSqlCriteria` parameters to `TDbCommand` objects. Raises `OnCreateCommand` and `OnExecuteCommand` on the parent gateway.
+- **[`TDataGatewayCommand`](./TDataGatewayCommand.md)** — Builds the command with the table's command builder, raises the two events, executes, and returns the result. Also used by `TActiveRecordGateway`.
 
-- **`TSqlCriteria`** — Query criteria value object. Properties:
-  - `Condition` — SQL WHERE clause (parameterised, e.g. `"name = :name"`)
-  - `Parameters` — `TAttributeCollection` of named bind values (`:name => 'value'`)
-  - `OrdersBy` — ordered map of `column => 'asc'|'desc'`
-  - `Limit` — integer row limit
-  - `Offset` — integer row offset
-  - `Select` — custom SELECT expression (default `*`)
-  - Constructor shorthand: `new TSqlCriteria('name = :name AND active = 1', [':name' => $name])`
+- **[`IDataCriteria`](./IDataCriteria.md)** (@since 4.4.0) — Driver-agnostic criteria contract: `getParameters()`, `getOrdersBy()`, `getLimit()`, `getOffset()`, `getSelect()`. `TTableGateway` accepts any implementation.
 
-- **`TDataGatewayEventParameter`** — Event parameter for `OnCreateCommand`: gives access to the `TDbCommand` before execution.
+- **[`TSqlCriteria`](./TSqlCriteria.md)** — SQL criteria (`IDataCriteria`). `Condition`, `Parameters`, `OrdersBy`, `Limit`, `Offset`, `Select`; shorthand `new TSqlCriteria('name = :n', [':n' => $v])`; parses a trailing `ORDER BY`/`LIMIT`/`OFFSET` out of the condition.
 
-- **`TDataGatewayResultEventParameter`** — Event parameter for `OnExecuteCommand`: gives access to the `TDbCommand` and result after execution.
+- **[`TDataGatewayEventParameter`](./TDataGatewayEventParameter.md)** — `OnCreateCommand` parameter: `Command` (an `IDataCommand`) and `Criteria`.
+
+- **[`TDataGatewayResultEventParameter`](./TDataGatewayResultEventParameter.md)** — `OnExecuteCommand` parameter: `Command` and a replaceable `Result`.
 
 ## Usage Pattern
 
@@ -43,19 +34,21 @@ Stateless Table Gateway pattern implementation. Provides a thin, object-based in
 $conn = new TDbConnection('pgsql:host=localhost;dbname=mydb', 'user', 'pass');
 $gateway = new TTableGateway('users', $conn);
 
-// Find with criteria
 $criteria = new TSqlCriteria('active = :a', [':a' => 1]);
 $criteria->OrdersBy['created_at'] = 'desc';
 $criteria->Limit = 20;
 $rows = $gateway->findAll($criteria)->readAll();
 
-// Insert
 $newId = $gateway->insert(['name' => 'Alice', 'email' => 'alice@example.com']);
+$gateway->update(['active' => 0], 'id = ?', $newId);
+$gateway->deleteByPk($newId);
 ```
 
 ## Patterns & Gotchas
 
-- **Stateless** — `TTableGateway` holds no row data; every call hits the database. Prefer `TActiveRecord` (the `pradosoft/prado-activerecord` package) when you need object identity or lazy relations.
-- **Always use parameterised `Condition`** — never interpolate user input into the `Condition` string.
-- **`OnCreateCommand` hook** — useful for logging, query modification (e.g. adding tenant scoping), or debugging. Attach a handler before calling find/insert/update/delete.
-- `findByPk` / `deleteByPk` accept a scalar for single-column PKs or an associative array for composite PKs.
+- **Stateless** — no row data is kept; prefer [`TActiveRecord`](../ActiveRecord/TActiveRecord.md) ([ActiveRecord](../ActiveRecord/INDEX.md)) for identity or lazy relations.
+- **Parameterize** — never interpolate user input into a `Condition`.
+- **There is no `findCount()`, `delete()`, or `updateByPk()` on `TTableGateway`**; use `count()`, `deleteAll()`, and `update()`/`TDataGatewayCommand::updateByPk()`.
+- **`OnCreateCommand` hook** — logging, tenant scoping, debugging; attach before the first call. Not every operation raises both events; see [`TDataGatewayCommand`](./TDataGatewayCommand.md#operations).
+- `findByPk` / `deleteByPk` take a scalar for a single-column key or values in key-column order (an array) for a composite key.
+- Dynamic finders reject a condition that is not column names joined by And/Or.

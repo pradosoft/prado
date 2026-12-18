@@ -12,20 +12,21 @@ This file provides guidance to Agents when working with code in this repository.
 
 ## Purpose
 
-SQLite driver-specific implementations of the database metadata and query-builder abstractions.
+SQLite driver-specific implementations of the database metadata and query-builder abstractions (PDO drivers `sqlite`, `sqlite2`).
 
 ## Classes
 
-- **[`TSqliteMetaData`](./TSqliteMetaData.md)** — Extends `TDbMetaData`. Uses `PRAGMA table_info()` and `PRAGMA foreign_key_list()` to introspect table structure: `notnull` sets `AllowNull`, `pk` positions give the (composite) primary key, and a lone `INTEGER PRIMARY KEY` auto-increments.
+- **[`TSqliteMetaData`](./TSqliteMetaData.md)** — Extends `TDbMetaData`. `PRAGMA table_info` and `PRAGMA foreign_key_list`; composite primary keys in key order; double-quote quoting.
 
-- **`TSqliteTableInfo`** — Extends `TDbTableInfo`. SQLite-specific table metadata; no schema namespace (SQLite uses attached databases instead).
+- **[`TSqliteTableInfo`](./TSqliteTableInfo.md)** — Extends `TDbTableInfo`. No schema (`IDataHasSchema` is not implemented). Full name is the double-quoted table name.
 
-- **[`TSqliteTableColumn`](./TSqliteTableColumn.md)** — Extends `TDbTableColumn`. `getPHPType()` maps the declared type by name, then by the SQLite affinity rules (`int` → integer, `char`/`clob`/`text` → string, `real`/`floa`/`doub` → float). Reports a lone `INTEGER PRIMARY KEY` as the implicit `rowid` auto-increment.
+- **[`TSqliteTableColumn`](./TSqliteTableColumn.md)** — Extends `TDbTableColumn`. Type map plus SQLite type-affinity fallback; only a lone `INTEGER PRIMARY KEY` is auto-increment.
 
-- **`TSqliteCommandBuilder`** — Extends `TDbCommandBuilder`. Generates SQLite dialect: double-quote or backtick identifier quoting, `LIMIT`/`OFFSET`, `INSERT OR REPLACE` for upsert, `last_insert_rowid()`.
+- **[`TSqliteCommandBuilder`](./TSqliteCommandBuilder.md)** — Extends `TDbCommandBuilder`. `INSERT OR IGNORE` and `ON CONFLICT` upsert; `LIMIT`/`OFFSET` only when a limit or offset is above zero.
 
 ## Conventions
 
-- SQLite uses dynamic/affinity typing — `getDbType()` returns the declared affinity, not a strict SQL type.
-- `INTEGER PRIMARY KEY` is always auto-increment (maps to `rowid`); no separate sequence needed.
-- SQLite does not support `ALTER TABLE … DROP COLUMN` in older versions; schema migrations are often done by recreating the table.
+- SQLite quotes identifiers with double quotes; single quotes are string literals.
+- The rowid alias is the only auto-increment column; `getSequenceName()` is null.
+- `ON CONFLICT` upsert needs SQLite 3.24 or later.
+- Upsert needs no transaction.

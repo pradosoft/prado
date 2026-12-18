@@ -8,12 +8,13 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TBulletedListDisplayMode defines how items are displayed in a TBulletedList.
+
+TBulletedListDisplayMode extends `\Prado\TEnumerable` (since 3.0.4). It defines the values of `TBulletedList::DisplayMode`.
 
 ## Constants
 
-- `Text` - Items displayed as plain texts
-- `HyperLink` - Items displayed as hyperlinks
+- `Text` - Items displayed as plain text (disabled items are rendered in a `span`)
+- `HyperLink` - Items displayed as hyperlinks (the item value is the URL)
 - `LinkButton` - Items displayed as link buttons that cause postbacks
 
 ## See Also

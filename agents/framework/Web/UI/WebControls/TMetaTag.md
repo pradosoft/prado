@@ -18,9 +18,15 @@ TMetaTag represents a meta tag appearing in a page head section. Supports http-e
 - `getContent()` / `setContent()` - Gets or sets content attribute
 - `getScheme()` / `setScheme()` - Gets or sets scheme attribute (deprecated)
 - `getCharset()` / `setCharset()` - Gets or sets charset attribute
-- `render()` - Renders the meta tag
+- `render()` - Renders the meta tag: the non-empty `id`, `name`, `http-equiv`, `scheme`, and `charset` attributes, plus `content` unless `Charset` is set
+
+All properties are strings; the setters coerce with `TPropertyValue::ensureString()`.
 
 ## See Also
 
 - [THead](./THead.md)
 - [TMetaTagCollection](./TMetaTagCollection.md)
+
+## Change Log
+
+- 4.3.3 — The setters cast values to strings, and `render()` writes the attributes through the getters, so subclass overrides take effect.

@@ -18,11 +18,11 @@
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `Logger` | `LoggerInterface\|string\|null` | `null` | The PSR-3 logger: an instance, the ID of an application module implementing `LoggerInterface`, or a class name with a no-argument constructor. A module ID or class name is resolved on first use, module ID first. Required. |
-| `FormatMessage` | `bool` | `false` | Send [`TLogRoute::formatLogMessage()`](../TLogRoute.md) output (time, prefix, level, category) as the PSR-3 message instead of the raw message. |
+| `FormatMessage` | `bool` | `false` | Send [`TLogRoute::formatLogMessage()`](../TLogRoute.md) output (time, prefix, level, category, traces) as the PSR-3 message instead of the raw message. |
 
 ## PSR-3 Message and Context
 
-The message is the raw log message. An exception message is its `getMessage()`; a non-string token is dumped with `TVarDumper`. The context carries the remaining fields under the [`TPsrLogger::CONTEXT_*`](./TPsrLogger.md) keys, so [`TPsrLogger`](./TPsrLogger.md) can decode the context back into an equivalent entry:
+The message is the raw log message: a `Throwable` contributes its `getMessage()`, a string or `Stringable` is cast, and any other token is dumped with [`TVarDumper`](../TVarDumper.md). With `FormatMessage`, the message is `formatLogMessage()` output, which is control-character escaped while `EscapeControlCharacters` is true. The context carries the remaining fields under the [`TPsrLogger::CONTEXT_*`](./TPsrLogger.md) keys, so [`TPsrLogger`](./TPsrLogger.md) can decode the context back into an equivalent entry:
 
 | Key | Value |
 |---|---|

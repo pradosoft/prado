@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-Client-side JavaScript options for TColorPicker control.
+Client-side JavaScript options for the TColorPicker control. Extends `\Prado\Web\UI\TClientSideOptions` (since 3.1); reached through `TColorPicker::ClientSide`.
 
 ## Key Properties/Methods
 

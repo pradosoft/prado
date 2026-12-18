@@ -8,7 +8,11 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Represents an exception related to improper I/O operations. Extends `TSystemException`.
+Represents an exception related to improper I/O operations. Extends [TSystemException](./TSystemException.md). The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
+
+```php
+throw new TIOException('theme_path_inexistent', $themePath);
+```
 
 ## Hierarchy
 
@@ -27,5 +31,5 @@ TIOException
 
 ## See Also
 
-- `[TSocketException](./TSocketException.md)` - Socket-specific I/O
-- `[TNetworkException](./TNetworkException.md)` - Network-level I/O
+- [TNetworkException](./TNetworkException.md) - Streaming, socket, and network errors; it extends `TException`, not `TIOException`
+- [TSocketException](./TSocketException.md) - Socket errors (a `TNetworkException`)

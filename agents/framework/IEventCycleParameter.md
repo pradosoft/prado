@@ -74,7 +74,7 @@ class TLoggingEventParameter extends TEventParameter implements IEventCycleParam
 
 ## Relationship to TEventParameter
 
-[`TEventParameter`](./TEventParameter.md) provides stub implementations of `preRaiseEvent` and `postRaiseEvent` (doing nothing). Subclasses implement `IEventCycleParameter` directly when they need the lifecycle hooks.
+[`TEventParameter`](./TEventParameter.md) implements [`IEventParameter`](./IEventParameter.md), not this interface, and provides stub `preRaiseEvent`/`postRaiseEvent` methods that do nothing. A subclass declares `implements IEventCycleParameter` and overrides the stubs when it needs the lifecycle hooks; `raiseEvent()` calls them only for a parameter that implements the interface.
 
 ## See Also
 - [`TEventParameter`](./TEventParameter.md) — base event parameter class with stub lifecycle methods

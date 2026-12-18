@@ -22,7 +22,15 @@ Inherits from [`TSqlMapXmlConfigBuilder`](./TSqlMapXmlConfigBuilder.md).
 
 ### `configure($filename)`
 
-Configures the `TSqlMapManager` using the given XML configuration file.
+Configures the `TSqlMapManager` using the given XML configuration file: loads global `<property>` replacements, `<typeHandler>` entries, the `<connection>`, and all `<sqlMap>` resource files; then resolves nested result mappings, initializes discriminators, and attaches cache models.
+
+### `attachCacheModels()`
+
+Sets the cache model on each statement that declares a `cacheModel` property. An insert or update statement with a cache model also registers as a trigger statement, flushing that cache when it executes — the same as a `<flushOnExecute>` entry in the cache model.
+
+### `replaceProperties($string)`
+
+Replaces `${name}` placeholders with the corresponding global property value.
 
 ## See Also
 
@@ -32,3 +40,6 @@ Configures the `TSqlMapManager` using the given XML configuration file.
 ## Category
 
 SqlMap Configuration
+
+## Change Log
+- 4.3.3 — Insert and update statements with a cache model flush that cache when executed.

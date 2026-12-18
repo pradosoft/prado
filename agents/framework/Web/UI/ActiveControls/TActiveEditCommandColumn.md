@@ -12,7 +12,9 @@ Active counterpart to TEditCommandColumn for [TActiveDataGrid](./TActiveDataGrid
 
 ## Key Properties/Methods
 
-- `createButton(...)` - Creates [TActiveLinkButton](./TActiveLinkButton.md), [TActiveButton](./TActiveButton.md), or [TActiveImageButton](./TActiveImageButton.md) based on button type
+- `createButton($commandName, $text, $causesValidation, $validationGroup)` (protected) - Creates [TActiveLinkButton](./TActiveLinkButton.md), [TActiveButton](./TActiveButton.md), or [TActiveImageButton](./TActiveImageButton.md) based on `ButtonType`; image buttons take the tooltip from `$text` and the URL from `UpdateImageUrl`, `CancelImageUrl` or `EditImageUrl` according to the command name (`Update`, `Cancel`, otherwise Edit). The button's `Text`, `CommandName`, `CausesValidation` and `ValidationGroup` are set from the arguments
+
+Declaration: `class TActiveEditCommandColumn extends TEditCommandColumn`, since 3.1.9
 
 ## See Also
 

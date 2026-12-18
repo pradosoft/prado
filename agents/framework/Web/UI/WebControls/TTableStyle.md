@@ -19,8 +19,14 @@ TTableStyle represents the CSS style specific for HTML tables. It extends TStyle
 - `getGridLines()` / `setGridLines(TTableGridLines)` - Grid line setting (deprecated)
 - `getBorderCollapse()` / `setBorderCollapse(bool)` - Whether to collapse borders
 - `addAttributesToRender($writer)` - Renders style attributes
+- `CellPadding` / `CellSpacing` below -1 throw `TInvalidDataValueException`; -1 means unset
 
 ## See Also
 
 - [TStyle](./TStyle.md)
 - [TTable](./TTable.md)
+
+## Change Log
+
+- 4.3.3 — `reset()` also resets the base `TStyle` state.
+- 4.3.3 — An invalid `CellPadding` or `CellSpacing` (below -1) no longer leaves the invalid value stored.

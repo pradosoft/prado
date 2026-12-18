@@ -66,6 +66,8 @@ $param2 = new TEventParameter();
 $param2['foo'] = 'bar';     // Parameter becomes ['foo' => 'bar']
 ```
 
+A null offset is normalized by the private `normalizeOffset()`: for a PHP array Parameter it becomes the empty-string key, as PHP array keys do (so `$param[] = $x` stores under `''` rather than appending); an `ArrayAccess` Parameter receives the null unchanged, and `offsetSet(null, $x)` on it is an append that does not read the offset first. The setters ignore an assignment of an identical value (no `ParameterChanged`). When `Parameter` is neither an array nor `ArrayAccess`, every `offset*` call is a no-op (reads return null, `offsetExists` false).
+
 ## Event Lifecycle Hooks
 
 `TEventParameter` provides no-op stub implementations of `preRaiseEvent` and `postRaiseEvent`. Subclasses that implement [`IEventCycleParameter`](./IEventCycleParameter.md) override these to hook into `raiseEvent`'s lifecycle.
@@ -110,3 +112,7 @@ class TMyEventParameter extends TEventParameter
 ## See Also
 - [`IEventCycleParameter`](./IEventCycleParameter.md) — interface for lifecycle hooks
 - [`TComponent`](./TComponent.md) — calls `setEventName`, `preRaiseEvent`, `postRaiseEvent` from `raiseEvent`
+
+## Change Log
+
+- 4.3.3 — A null `ArrayAccess` offset no longer reads the offset before an append, and a null offset on an array parameter maps to the `''` key instead of raising a deprecation.

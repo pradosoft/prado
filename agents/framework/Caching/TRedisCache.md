@@ -6,6 +6,8 @@
 ## Class Info
 **Location:** `framework/Caching/TRedisCache.php`
 **Namespace:** `Prado\Caching`
+**Extends:** [`TCache`](./TCache.md)
+**Since:** 4.0
 
 ## Overview
 [TRedisCache](./TRedisCache.md) provides caching using the Redis key-value store. Supports both TCP and Unix socket connections.

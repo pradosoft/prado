@@ -12,7 +12,10 @@ Event parameter for [TActiveTableRow](./TActiveTableRow.md) callbacks. Extends [
 
 ## Key Properties/Methods
 
-- `getSelectedRowIndex()` - Returns zero-based row index
+- `__construct($response, $parameter, $index = -1)` - Passes `$response` and `$parameter` to the parent and stores the row index
+- `getSelectedRowIndex()` - Returns the zero-based index of the row within the parent table's row collection; `-1` by default
+
+Since 3.1.9.
 
 ## See Also
 

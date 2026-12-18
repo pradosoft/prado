@@ -58,6 +58,8 @@ Same as `MessageSource`:
 - `update($text, $target, $comments, $catalogue)` - Update translation
 - `delete($message, $catalogue)` - Delete translation
 
+A `trans-unit` is matched by exact string comparison of its `source`. `save()` clears the untranslated list after a successful write. `update()` returns `false`, leaving the file unchanged, when no unit matches. Loading tolerates a file without `trans-unit` and a missing culture or directory; catalogue files are recognized by a trailing `.php` extension.
+
 ## See Also
 
 - [MessageSource](./MessageSource.md) - Abstract base class

@@ -6,13 +6,13 @@
 ## Class Info
 **Location:** `framework/TComponentReflection.php`
 **Namespace:** `Prado`
-**Since:** 3.0 (static caches and attribute lookup: 4.4.0)
+**Since:** 3.0 (static caches and attribute lookup: 4.3.3)
 
 ## Overview
 `TComponentReflection` has two sides.
 
 - An instance describes one class: its Prado properties (`getXxx()` methods), events (`onXxx()` methods), other public and protected methods, and class attributes. `TErrorHandler` and the template system use the description.
-- The static `...ByType` methods are the framework's reflection cache. `ReflectionClass`, `ReflectionMethod`, `ReflectionProperty` and attribute instances are built once per process and shared. [`TReflectionClassTrait`](Util/Traits/TReflectionClassTrait.md) delegates to `getReflectionClassByType()`.
+- The static `...ByType` methods (@since 4.3.3) are the framework's reflection cache. `ReflectionClass`, `ReflectionMethod`, `ReflectionProperty` and attribute instances are built once per process and shared. Code that needs a `ReflectionClass` calls `getReflectionClassByType()` instead of keeping its own cache. (`TReflectionClassTrait`, which delegates to it, exists in 4.4 only; this branch does not contain it.)
 
 The static side accepts any class or object; only the instance side is specific to [`TComponent`](TComponent.md).
 
@@ -75,9 +75,12 @@ $r->getMethods();      // [name => [class, protected, static, comments]]
 $r->getAttributes();   // [[name, arguments, class], ...] own first, then parents
 ```
 
-- Properties and events are collected only when the class is a `TComponent`; methods are collected for any class.
+- Only public and protected methods are examined. Properties and events are collected only when the class is a `TComponent`, from non-static methods: a `getXxx()` with no required parameters is a property (`readonly` when no `setXxx()` exists), an `onXxx()` is an event (stored as `OnXxx`). Property `type` is the first token after `@return` in the getter's doc comment, else `{unknown}`.
+- `getMethods()` is collected for any class. It omits `__`-prefixed magic methods and every method already reported as a property accessor (`getXxx`/`setXxx`) or event, so the three lists do not overlap. Static methods are included with `static => true`.
+- All three lists are sorted by key.
+- `getClassName()` returns the reflected class name.
 - `getAttributes()` reads `getName()` and `getArguments()` and does not instantiate, so an attribute whose class is not loaded is still listed.
-- The constructor throws `TInvalidDataTypeException` for a string that is not a loaded class (`class_exists($name, false)`).
+- The constructor throws `TInvalidDataTypeException` (`componentreflection_class_invalid`) for a string that is not an already-loaded class (`class_exists($name, false)`, no autoload) or for a non-object, non-string argument.
 
 ## Patterns & Gotchas
 

@@ -18,13 +18,15 @@ Data structure implementations extending `TComponent` with PHP standard interfac
 
 - **`TPriorityCollectionTrait`** — Shared logic for both priority collections: `sortPriorities()`, `flattenPriorities()`, cache management.
 
-- **`TWeakList`** — TList backed by weak references; dead entries automatically removed.
+- **`TWeakList`** / **`TWeakMap`** / **`TWeakCallableCollection`** — TList, TMap and TPriorityList (event handler store) backed by weak references; dead entries automatically removed or read as null; scrubbing is identity-based and safe against destructors that mutate the collection (`TWeakCollectionTrait`, `IWeakCollection`, `IWeakRetainable`).
+
+- **`TCollectionItemChangeParameter`** — Event parameter for a single key change in a collection (key, value, old value, flags); used by `TApplication::onGlobalStateChange`.
 
 - **`TAttributeCollection`** — HTML/XML attribute storage (name=value pairs); case-insensitive key lookup.
 
 - **`TListItemCollection`** — Collection of `TListItem` objects for UI list controls.
 
-- **`TPagedList`** — Paged collection with lazy loading via `OnFetchData` event; properties: `PageSize`, `CurrentPageIndex`, `ItemCount`.
+- **`TPagedList`** — Read-only paged list with managed or custom paging (`OnFetchData`, `OnPageIndexChanged`); properties: `PageSize`, `CurrentPageIndex`, `CustomPaging`, `VirtualCount`. `TPagedDataSource` pages a data source for data-bound controls.
 
 - **`TDummyDataSource`** — Null/empty data source useful for testing.
 

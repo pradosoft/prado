@@ -5,38 +5,44 @@
 
 ## Purpose
 
-HTTP layer, URL routing, asset management, session handling, and all web UI components for the Prado framework.
+The HTTP layer of the Prado framework: request and response objects, URL construction and routing, cookies and sessions, publishing of private files as web-accessible assets (including generated "virtual" assets), the application services that answer requests, the JavaScript/CSS package registry, and, in `UI/`, the page and control framework.
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
-| [Behaviors/](Behaviors/INDEX.md) | `TRequestConnectionUpgrade` — WebSocket HTTP 101 upgrade handler |
-| [Javascripts/](Javascripts/INDEX.md) | JS/CSS package registry and asset utilities. PHP classes: `TJavaScript`, `TJavaScriptAsset`, `TJavaScriptLiteral`, `TJavaScriptString`. Package manifests: `packages.php` (JS) and `css-packages.php` (CSS) consumed by `TClientScriptManager`. Source packages include: prado core, ajax/callbacks, validator, datepicker, colorpicker, ratings, accordion, tabpanel, slider, keyboard, htmlarea (v3/v4 and v5+), activefileupload. External packages: jQuery, jQuery UI, TinyMCE, HighlightJS, Clipboard. Always register packages via `TClientScriptManager::registerPackage()` — never reference JS files directly. Use `TJavaScriptLiteral` for raw JS expressions and `TJavaScript::quoteJsLiteral()` for safe PHP→JS encoding. |
-| [Services/](Services/INDEX.md) | `TPageService`, `TJsonService`, `TRpcService`, `TSoapService`, `TFeedService` |
-| [UI/](UI/INDEX.md) | All UI controls: `TControl`, `TPage`, `TTemplateControl`, `TTemplate`, theming/skins, client scripts |
+| [Behaviors/](Behaviors/INDEX.md) | `TRequestConnectionUpgrade` — maps the `Upgrade` header (e.g. `websocket`) into URL parameters for service selection |
+| [Javascripts/](Javascripts/INDEX.md) | JS/CSS package registry (`packages.php`, `css-packages.php`) consumed by `TClientScriptManager`, the JavaScript sources under `source/prado/`, and the PHP helpers `TJavaScript`, `TJavaScriptAsset`, `TJavaScriptLiteral`, `TJavaScriptString`. Register packages via `TClientScriptManager::registerPackage()`; never reference JS files directly |
+| [Services/](Services/INDEX.md) | `TPageService`, `TJsonService`, `TSoapService`, `TFeedService` and their helpers. The RPC service and clients have moved to the external `pradosoft/prado-rpc` package |
+| [UI/](UI/INDEX.md) | Pages, controls, templates, themes, client scripts, and validators |
 
-## Top-Level Classes
+## Request and Response
 
-- **[THttpRequest](THttpRequest.md)** — Encapsulates the incoming HTTP request. Implements `ArrayAccess`/`IteratorAggregate` for unified GET+POST access. Manages URL parsing, path-info extraction, service routing, and cookie access. Lazily loads `TUrlManager`. Properties: `RequestType`, `Url`, `ServerPort`, `IsSecureConnection`, `PathInfo`.
+- **[THttpRequest](THttpRequest.md)** — Incoming request. `ArrayAccess`/`IteratorAggregate` over merged GET+POST. Parses the URL through the [TUrlManager](TUrlManager.md) module and resolves the service (`resolveRequest()`, `onResolveRequest`, `THttpRequestResolveMethod`). Exposes headers (cached per instance), cookies, content type, secure-connection and path-info state. Enumerations: [THttpRequestUrlFormat](THttpRequestUrlFormat.md) (`Get`, `Path`, `HiddenPath`), [THttpRequestResolveMethod](THttpRequestResolveMethod.md); event parameter [THttpRequestParameter](THttpRequestParameter.md). Lazily loads the URL manager.
+- **[THttpResponse](THttpResponse.md)** — Output. Status code and reason (`getHttpHeaderSent()` reports when it is fixed), headers, cookies, content type and charset, output buffering, `writeFile()` downloads, redirects, and the HTML writer. [THttpResponseAdapter](THttpResponseAdapter.md) lets callback (AJAX) responses override flushing, redirects, and writers.
+- **[THttpUtility](THttpUtility.md)** — Static HTML/URL encode and decode helpers.
+- **[TUri](TUri.md)** — URI parsing and construction.
 
-- **[THttpResponse](THttpResponse.md)** — HTTP response output. Manages status codes, headers, cookies, content type, charset, output buffering, file downloads (`writeFile()`), and redirects. Extended by `THttpResponseAdapter` for callback/AJAX responses.
+## Cookies and Sessions
 
-- **[THttpSession](THttpSession.md)** — PHP session wrapper implementing `ArrayAccess`. Properties: `AutoStart`, `SessionName`, `CookieMode`, `GCProbability`. Supports custom storage via `THttpSessionHandler`. Cookie attributes: `HttpOnly`, `SameSite`.
+- **[THttpCookie](THttpCookie.md)** / **[THttpCookieCollection](THttpCookieCollection.md)** — A cookie (`Domain`, `Path`, `Expire`, `Secure`, `HttpOnly`, `SameSite` with [THttpCookieSameSite](THttpCookieSameSite.md)) and the request/response cookie list.
+- **[THttpSession](THttpSession.md)** — PHP session wrapper with `ArrayAccess`; `AutoStart`, `SessionName`, `GCProbability`, `Timeout`, `CookieMode` ([THttpSessionCookieMode](THttpSessionCookieMode.md)), and custom storage through [THttpSessionHandler](THttpSessionHandler.md). [TCacheHttpSession](TCacheHttpSession.md) stores session data in a cache module; [TSessionIterator](TSessionIterator.md) iterates it.
 
-- **[TAssetManager](TAssetManager.md)** — Publishes private `framework/` and application assets to a web-accessible `assets/` directory. Uses timestamp-based caching. Handles recursive directory publishing and TAR extraction. Access via `$app->getAssetManager()`.
+## URL Management
 
-- **[TUrlManager](TUrlManager.md)** — Base URL manager. Constructs URLs in `Get`, `Path`, and `HiddenPath` formats. Parses incoming URLs into GET variables.
+- **[TUrlManager](TUrlManager.md)** — Default `Get`/`Path`/`HiddenPath` URL construction and parsing. The URL format is a `THttpRequest` property.
+- **[TUrlMapping](TUrlMapping.md)** — SEF routing with [TUrlMappingPattern](TUrlMappingPattern.md) objects (named parameters, constants, HTTP verb filtering, optional secure-connection prefixing via [TUrlMappingPatternSecureConnection](TUrlMappingPatternSecureConnection.md)); patterns come from the module configuration or a `ConfigFile`.
 
-- **[TUrlMapping](TUrlMapping.md)** — Advanced SEF (Search Engine Friendly) URL routing. Defines regex-based patterns (`TUrlMappingPattern`) with named parameter extraction and optional secure-connection enforcement.
+## Asset Publishing
 
-- **[TUri](TUri.md)** — URI parsing and construction (scheme, host, port, path, query string).
-
-- **[THttpCookie](THttpCookie.md)** / **[THttpCookieCollection](THttpCookieCollection.md)** — Cookie objects with `Domain`, `Path`, `ExpireTime`, `HttpOnly`, `SameSite` attributes.
+- **[TAssetManager](TAssetManager.md)** — Publishes private files and directories to the web-accessible `assets/` directory and returns URLs: timestamp or completion-marker freshness, symbolic-link publishing, cache-busting timestamps, gitignore-style `Only`/`Except` filters, atomic writes, tar publishing, and `AssetMap` lookups. Also publishes virtual assets that generate their own content:
+  - **[IPublishable](IPublishable.md)** — an object that names its own published path and writes its own content.
+  - **[IPublishedCapture](IPublishedCapture.md)** — an `IPublishable` that is handed back its published path and URL.
 
 ## Key Patterns
 
-- **Lazy TUrlManager init** — URL manager is loaded on first URL construction or request parse; don't assume it's available before `TApplication::onBeginRequest`.
-- **TAssetManager path publishing** — Publish a directory once; the manager caches decisions by timestamp. Call `$assetMgr->getPublishedPath($dir)` to get the public URL.
-- **THttpResponse buffering** — Output is buffered; call `flush()` to send to client. The page lifecycle does this automatically.
-- **Session lazy start** — `THttpSession` does not start PHP's session until `open()` is called or a value is accessed. Set `AutoStart=true` in config to start eagerly.
+- **Lazy TUrlManager init** — The URL manager is loaded on first URL construction or request parse; do not assume it exists before `TApplication::onBeginRequest`.
+- **Publish once, use the URL** — `TAssetManager::publish()` returns the URL and caches by path and options; `getPublishedPath()`/`getPublishedUrl()` only compute locations and throw for a missing path.
+- **THttpResponse buffering** — Output is buffered; `flush()` sends it. The page lifecycle flushes automatically.
+- **Session lazy start** — `THttpSession` does not start PHP's session until `open()` is called or a value is accessed; `AutoStart=true` starts it eagerly.
+- **Services are not modules** — Services register under `<services>`; see [Services/](Services/INDEX.md).

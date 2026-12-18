@@ -23,7 +23,7 @@ public function __construct(
 
 Either `$getter` or `$setter` may be `null` for write-only or read-only virtual properties respectively.
 
-## Key Behaviours
+## Key Behaviors
 
 | Method | Returns |
 |---|---|

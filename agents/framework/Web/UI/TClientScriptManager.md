@@ -25,15 +25,20 @@ TClientScriptManager manages JavaScript and CSS stylesheets for a page. It suppo
 - `registerFocusControl($target)` - Registers a control to receive default focus
 - `getCallbackReference($callbackHandler, $options)` - Returns JavaScript for callback request
 
-## New in 4.3.3 (static methods)
+## Hidden Fields
 
-- `static getPradoScriptsFolders(): array` — Returns the map of package base keys to PRADO namespace paths used by `ensurePradoJavascript`.
-- `static ensurePradoJavascript(): void` — Ensures JavaScript packages are loaded. Raises the global event `fxLoadPradoJavascript` to allow plugins to extend the package system. Called internally by `registerPradoScript`.
-- `static loadPradoJavascript(): array` — Loads and returns `[folders, scripts, dependencies]` from the packages file.
+`registerHiddenField($name, $value)` renders a `type="text"` element hidden with `display:none` and `autocomplete="off"` (browsers do not restore a hidden input, #642). The element `id` is the field name unchanged, so a `:` in a name stays in the `id`. An array value renders one `name[]` element per item; only the first carries the `id`, since an `id` is unique in a page.
 
-## JavaScript Package System
+## JavaScript Package System (@since 4.3.3)
 
-Packages are defined in `PACKAGES_FILE` (`Web/Javascripts/packages.php`). Each package specifies folders, named JS file collections, and a dependency map. When `ensurePradoJavascript` is called it raises `fxLoadPradoJavascript` (feed-forward pattern) so behavior attachments can register additional packages.
+Packages are defined in `PACKAGES_FILE` (`Web/Javascripts/packages.php`; CSS in `CSS_PACKAGES_FILE`). Each package specifies folders, named JS file collections, and a dependency map. The static accessors are:
+
+- `getPradoPackages(): array`, `getPradoScripts(): array`: package definitions and dependencies.
+- `getPradoScriptsFolders(): array` (@since 4.3.3): package base keys (such as `prado`, `jquery`) mapped to PRADO namespace paths.
+- `ensurePradoJavascript(): void`: loads the definitions once and raises the global feed-forward event `fxLoadPradoJavascript`, so a behavior can add packages. `registerPradoScript()` calls it.
+- `loadPradoJavascript(): array`: returns `[folders, scripts, dependencies]` from the packages file.
+
+A package base that is the asset manager's base URL, or starts with it and a `/`, counts as already published; any other base is a folder and is published through the asset manager (`getPackagePathUrl()`).
 
 ## See Also
 
@@ -41,4 +46,7 @@ Packages are defined in `PACKAGES_FILE` (`Web/Javascripts/packages.php`). Each p
 - [TJavaScript](../Javascripts/TJavaScript.md)
 - [ICallbackEventHandler](./ActiveControls/ICallbackEventHandler.md)
 
-(End of file - total 29 lines)
+## Change Log
+
+- 4.3.3 — A hidden field array renders each value (the array itself was encoded, raising a `TypeError`) with a single `id` (#1617).
+- 4.3.3 — A package folder counts as published only when it starts with the asset base URL; a folder that contained the URL anywhere matched (#1615).

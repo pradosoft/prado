@@ -21,7 +21,7 @@ Drop target based on jQuery UI Droppable interaction. Extends [TActivePanel](../
 - `onDrop($params)` - Raises OnDrop event
 - `onOut($params)` - Raises OnOut event
 - `onOver($params)` - Raises OnOver event
-- `onCallback($param)` - Raises OnCallback event
+- `onCallback($param)` - Raises OnCallback event. `callback` is not a jQuery UI droppable event, so a droppable callback does not raise it; a callback raises the droppable events, such as OnDrop
 
 ## See Also
 

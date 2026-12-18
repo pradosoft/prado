@@ -18,12 +18,13 @@ TDummyDataSourceIterator implements the PHP Iterator interface for traversing du
 
 ## Implementation
 
-Implements standard Iterator methods:
+Implements `\Iterator`:
+- Constructor: `__construct($count)`
 - `rewind()` - Reset to beginning
 - `key()` - Return current index
 - `current()` - Return null
 - `next()` - Advance index
-- `valid()` - Check if still within count
+- `valid()` - True while the index is less than the count
 
 ## See Also
 

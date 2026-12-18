@@ -14,7 +14,7 @@ Result set map item parameter.
 
 ## Description
 
-`TResultSetMapItemParameter` holds parameters for result set map items.
+`TResultSetMapItemParameter` (extends `TComponent`) is the argument passed to a row delegate in `TMappedStatement::runQueryForMap()`. The constructor is `__construct($key, $value, $parameter, &$map)`. Read-only properties: `Key`, `Value` (the row's key and value), `Parameter` (the statement's parameter object) and `Map` (the result map, returned by reference so the delegate can add to it).
 
 ## Category
 

@@ -22,7 +22,7 @@ It also implements [IPermissions](./IPermissions.md) itself, registering three b
 ## Interfaces Implemented
 
 - [IPermissions](./IPermissions.md) (declares own shell/manage permissions)
-- Extends [TModule](../../TModule.md)
+- Extends [TModule](../../TModule.md); uses [TInitializedTrait](../../Util/Traits/TInitializedTrait.md)
 
 ## Constants
 
@@ -39,9 +39,9 @@ It also implements [IPermissions](./IPermissions.md) itself, registering three b
 
 | Property | Type | Default | Notes |
 |---|---|---|---|
-| `SuperRoles` | `string\|string[]` | `[]` | Roles that receive the special `all` child (bypassing all permission checks). Read-only after `init()`. |
-| `DefaultRoles` | `string\|string[]` | `[]` | Roles automatically merged into every user. Read-only after `init()`. |
-| `PermissionFile` | `string` | `null` | Namespace-format path to an external roles/rules config file. Read-only after `init()`. |
+| `SuperRoles` | `string\|string[]` | `null` (none) | Roles that receive the special `all` child (bypassing all permission checks). Read-only after `init()`. |
+| `DefaultRoles` | `string\|string[]` | `null` (none) | Roles automatically merged into every user. Read-only after `init()`. |
+| `PermissionFile` | `string` | `null` | Namespace-format path to an external roles/rules config file; an unresolvable file throws `permissions_permissionfile_invalid`. Read-only after `init()`. |
 | `AutoRulePriority` | `numeric` | `5` | Priority for auto-added "allow with permission" rules and preset rules. Read-only after `init()`. |
 | `AutoAllowWithPermission` | `bool` | `true` | Automatically adds a rule allowing any user whose role hierarchy includes the permission. Read-only after `init()`. |
 | `AutoPresetRules` | `bool` | `true` | Automatically adds preset rules supplied by `TPermissionEvent::getRules()` at registration. Read-only after `init()`. |
@@ -82,9 +82,9 @@ public function getHierarchyRoles(): string[]
 Returns all role names defined in the hierarchy (keys of `$_hierarchy`).
 
 ```php
-public function getHierarchyRoleChildren(?string $role): ?array
+public function getHierarchyRoleChildren(?string $role): null|array
 ```
-Returns children for a specific role, or the entire hierarchy array if `$role` is falsy.
+Returns the child names of a specific role (`string[]`, or `null` when the role is unknown), or the entire hierarchy (`array<string, string[]>`) if `$role` is falsy.
 
 ```php
 public function getPermissionRules(?string $permission): TAuthorizationRuleCollection|array|null
@@ -94,7 +94,7 @@ Returns the rule collection for one permission (string), or all permission rules
 ```php
 public function loadPermissionsData(array|TXmlElement $config): void
 ```
-Parses role hierarchy and permission rules from XML or PHP array. Used internally by `init()` and can be called by `TPermissionsConfigurationBehavior` for per-page rules.
+Parses role hierarchy and permission rules from XML or PHP array. Used internally by `init()` and can be called by `TPermissionsConfigurationBehavior` for per-page rules. In PHP arrays the top-level keys (`roles`, `permissionrules`) and each rule's property keys (`name`, `action`, `users`, `roles`, `verb`, `ips`, `priority`, `class`) are matched case-insensitively, as XML attributes are. Invalid data throws [TConfigurationException](../../Exceptions/TConfigurationException.md) (`permissions_role_children_invalid`, `permissions_rule_invalid`, `permissions_rules_require_name`, `permissions_rule_class_invalid`).
 
 ```php
 public function addRoleChildren(string $role, string|string[] $children): bool
@@ -123,6 +123,10 @@ Event handler on `onAuthenticationComplete`. Registers the [TPermissionsAction](
 public function getPermissions(TPermissionsManager $manager): TPermissionEvent[]
 ```
 `IPermissions` implementation — registers the three built-in permissions.
+
+## Initialization
+
+`init()` throws `permissions_init_once` when called twice. It resolves a string `DbParameter` to a [TDbParameterModule](../../Util/TDbParameterModule.md) (`permissions_dbparameter_nonexistent` / `permissions_dbparameter_invalid`), attaches the three class behaviors at priority `-10`, then loads configuration data in order: inline config, `PermissionFile`, `DbParameter` runtime data (`LoadParameter` key). `SuperRoles` get the `all` child, and the manager attaches `registerShellAction()` to `onAuthenticationComplete`.
 
 ## Dynamic Events (`@method`)
 
@@ -184,7 +188,8 @@ PHP format:
 | [TAuthorizationRule](../TAuthorizationRule.md) | Single access-control rule (action, users, roles, verb, IPs, priority) |
 | [TAuthorizationRuleCollection](../TAuthorizationRuleCollection.md) | Ordered priority collection of rules; first match wins |
 | [IPermissions](./IPermissions.md) | Interface for classes declaring their own permissions |
-| [TPermissionsAction](./TPermissionsAction.md) | Shell action for listing/debugging roles and permissions | |
+| [TPermissionsAction](./TPermissionsAction.md) | Shell action for listing/debugging roles and permissions |
+| [TPermissionsManagerPropertyTrait](./TPermissionsManagerPropertyTrait.md) | `PermissionsManager` property for the behaviors |
 
 ## Patterns & Gotchas
 
@@ -199,106 +204,11 @@ PHP format:
 - **Circular hierarchy** — `isInHierarchy()` and `addPermissionRuleInternal()` both guard against infinite loops via a visited-set.
 - **`AutoAllowWithPermission`** — by default, if a user's roles include the permission name itself (because the role hierarchy includes it), they are automatically allowed. Disable with `AutoAllowWithPermission="false"` if you want fully explicit rules.
 - **All config properties are read-only after `init()`** — setting them post-init throws [TInvalidOperationException](../../Exceptions/TInvalidOperationException.md).
-- **`__destruct()` detaches all three class behaviors** — this is important in long-running CLI processes where the module may be destroyed and re-created.
+- **`__destruct()` detaches the three class behaviors only if this instance's `init()` attached them** — a second manager (or one that never initialized) does not remove the class behaviors of the active manager. This matters in long-running CLI processes and tests where managers are destroyed and re-created.
+- **Another `TPermissionsManager` as owner** — [TPermissionsBehavior](./TPermissionsBehavior.md) registers the permissions of a `TPermissionsManager` owner only with that same manager, so a second manager does not register its permissions with the first.
 - **`TDbParameterModule` runtime data** is loaded during `init()` and merged on top of static config — runtime changes via `addRoleChildren()` / `addPermissionRule()` take effect immediately in the current request.
 
----
+## Change Log
 
-## TPermissionEvent
-
-**Location:** `framework/Security/Permissions/TPermissionEvent.php`
-
-A simple data-container [TComponent](../../TComponent.md) that links a permission name to one or more dynamic events and optional preset [TAuthorizationRule](../TAuthorizationRule.md) objects.
-
-### Constructor
-
-```php
-public function __construct(
-    string $permissionName = '',
-    string $description = '',
-    string|string[] $events = [],
-    ?TAuthorizationRule[] $rules = null
-)
-```
-
-### Properties
-
-| Property | Type | Notes |
-|---|---|---|
-| `Name` | `string` | Forced lowercase. The permission identifier. |
-| `Description` | `string` | Short human-readable description. |
-| `Events` | `string[]` | Dynamic event names (e.g., `'dyPermissionAction'`). Accepts comma-separated string or array. All forced lowercase. |
-| `Rules` | `TAuthorizationRule[]` | Preset rules applied when the permission is registered (subject to `AutoPresetRules`). Single rule is auto-wrapped in array. |
-
-### Usage Pattern
-
-```php
-public function getPermissions($manager) {
-    return [
-        new TPermissionEvent(
-            'blog_post_edit',
-            'Edit blog posts.',
-            ['dyEditPost', 'dyDeletePost'],
-            [new TAuthorizationRule('allow', '*', 'blog_editor')]
-        ),
-    ];
-}
-```
-
----
-
-## TPermissionsBehavior
-
-**Location:** `framework/Security/Permissions/TPermissionsBehavior.php`
-
-A class behavior automatically attached (by `TPermissionsManager::init()`) to every class implementing [IPermissions](./IPermissions.md). It intercepts dynamic events and enforces permission checks.
-
-### Interfaces Implemented
-
-- `IDynamicMethods` (implements `__dycall`)
-- Extends [TBehavior](../../Util/TBehavior.md)
-- Uses [TPermissionsManagerPropertyTrait](./TPermissionsManagerPropertyTrait.md)
-
-### Key Behavior
-
-**`attach($owner)`** — on attachment, calls `$owner->getPermissions($manager)`, registers each returned [TPermissionEvent](./TPermissionEvent.md) with the manager, and builds an internal map of `[dynamic_event => [permission_names]]`.
-
-**`__dycall(string $method, array $args)`** — intercepts all `dy*` calls on the owner. If the event name is in the permission map:
-1. Calls `$user->can($permission, $extra)` for each mapped permission.
-2. If the user lacks permission, returns `true` (blocks the action) OR propagates the call chain result.
-3. If the user has permission, the call chain continues normally.
-
-The `$extra` data is extracted from the last argument if it is an array with an `'extra'` key.
-
-**`dyLogPermissionFailed($permission, $action, $callchain)`** — logs permission failures via `Prado::log()` (WARNING level). In [TShellApplication](../../Shell/TShellApplication.md), also writes to the shell writer. In non-Debug mode, hides the exact permission name from shell output for security.
-
-### Key Method
-
-```php
-public function getPermissionEvents(): TPermissionEvent[]
-```
-Returns the [TPermissionEvent](./TPermissionEvent.md) array that was provided by the owner's `getPermissions()` call.
-
-### Pattern: Implementing a Permission-Gated Method
-
-```php
-// In IPermissions class:
-public function getPermissions($manager) {
-    return [new TPermissionEvent('my_action', 'Do my action.', 'dyMyAction')];
-}
-
-public function doMyAction($param) {
-    // First argument to dy* call is the "default return value" = false (not blocked)
-    if ($this->dyMyAction(false, $param) === true) {
-        return; // permission denied — behavior returned true to block
-    }
-    // ... proceed with action
-}
-```
-
-### Gotchas
-
-- `__dycall` only fires for events listed in [TPermissionEvent](./TPermissionEvent.md)::`getEvents()`. Unregistered events pass through unchanged.
-- The [TCallChain](../../Util/TCallChain.md) must be the last argument in `$args` — if it is missing, the behavior returns `$args[0]` unchanged (no-op).
-- Permission check uses `$user->can()` from [TUserPermissionsBehavior](./TUserPermissionsBehavior.md) — if that behavior is not attached (no `TPermissionsManager`), `can()` does not exist and the check is skipped.
-- Attachment happens only if `TPermissionsManager` is resolvable via `getPermissionsManager()` (from the trait) at behavior-attach time.
+- 4.3.3 — `__destruct()` detaches the class behaviors only when this manager attached them.
+- 4.3.3 — PHP array configuration keys are case-insensitive; a `TPermissionsManager` owner registers its permissions only with itself.

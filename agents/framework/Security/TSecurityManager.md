@@ -30,7 +30,12 @@ return [
     'modules' => [
         'security' => [
             'class' => 'Prado\Security\TSecurityManager',
-            'properties' => ['EncryptionKey' => 'your-secret-encryption-key', 'ValidationKey' => 'your-secret-validation-key'],
+            'properties' => [
+                'ValidationKey' => 'your-secret-validation-key',
+                'EncryptionKey' => 'your-secret-encryption-key',
+                'EncryptionVersion' => '2',
+                'UseEncryptionHmac' => 'true',
+            ],
         ],
     ],
 ];
@@ -50,13 +55,13 @@ return [
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `ValidationKey` | auto-generated | Private key for HMAC generation; persisted in global state when auto-generated |
-| `EncryptionKey` | auto-generated | Key for encrypt/decrypt; persisted in global state when auto-generated |
-| `HashAlgorithm` | `sha256` | Hash algorithm for HMAC (any value from `hash_hmac_algos()`) |
-| `CryptAlgorithm` | `aes-256-cbc` | OpenSSL cipher algorithm |
-| `EncryptionVersion` | `1` | Format `encrypt()` writes: `1` legacy, `2` derived keys. `decrypt()` reads both. @since 4.3.3 |
+| `ValidationKey` | auto-generated | Private key for HMAC generation; a generated key is 64 hexadecimal characters (256 bits) and is persisted in global state. Empty value throws `securitymanager_validationkey_invalid` |
+| `EncryptionKey` | auto-generated | Key for encrypt/decrypt; generated and persisted like `ValidationKey`. Empty value throws `securitymanager_encryptionkey_invalid` |
+| `HashAlgorithm` | `sha256` | Hash algorithm for HMAC (any value from `supportedHashAlgorithms()`); else `securitymanager_hash_algorithm_invalid` |
+| `CryptAlgorithm` | `aes-256-cbc` | OpenSSL cipher algorithm (any value from `supportedCipherAlgorithms()`); else `securitymanager_crypt_algorithm_invalid` |
+| `EncryptionVersion` | `1` | Format `encrypt()` writes: `1` legacy, `2` derived keys. `decrypt()` reads both. Any other value throws `securitymanager_encryption_version_invalid`. @since 4.3.3 |
 | `EncryptionKeyAlgorithm` | `md5` | Algorithm used to hash `EncryptionKey` before passing to OpenSSL in the version `1` format. @since 4.3.3 |
-| `UseEncryptionHmac` | `false` | When `true`, `encrypt()` prepends an HMAC over `[IV][ciphertext]` to enable authenticated encryption. and `decrypt()` returns `false` for input without a valid HMAC. @since 4.3.3 |
+| `UseEncryptionHmac` | `false` | When `true`, `encrypt()` prepends an HMAC over `[IV][ciphertext]` to enable authenticated encryption, and `decrypt()` returns `false` for input without a valid HMAC. @since 4.3.3 |
 
 ## Key Methods
 
@@ -66,6 +71,10 @@ return [
 | `validateData(string $data): string\|false` | Strips and validates HMAC; returns raw data or `false` |
 | `encrypt(string $data): string` | Encrypts in the `EncryptionVersion` format through `encryptLegacy()` or `encryptDerived()` |
 | `decrypt(string $data): string\|false` | `decryptDerived()` first; when it returns null, `decryptLegacy()` |
+| `encryptLegacy()` / `decryptLegacy()` | Protected: the version `1` format. @since 4.3.3 |
+| `encryptDerived()` / `decryptDerived()` | Protected: the version `2` format; `decryptDerived()` returns null when the version byte or HMAC does not match. @since 4.3.3 |
+| `computeDerivedHmac($version, $payload)` / `getDerivedEncryptionKey()` | Protected: the version `2` HMAC and cipher key. @since 4.3.3 |
+| `getCipherKeyLength(string $cipher): int` / `parseCipherKeyLength()` | Protected: cipher key length in bytes; the parser is the PHP 8.1 fallback. @since 4.3.3 |
 | `deriveKey($key, int $length, string $info): string` | Protected: HKDF-SHA512 of a key property, cached per info string until a key property changes. @since 4.3.3 |
 | `computeHMAC(string $data): string` | Protected: computes `hash_hmac(algo, data, validationKey)` |
 | `supportedHashAlgorithms(): array` | @since 4.3.3 — returns `hash_hmac_algos()` or `hash_algos()` |
@@ -105,6 +114,8 @@ Data encrypted with `UseEncryptionHmac=false` does not decrypt once the property
 
 ## Gotchas
 
+- **Exceptions** — `encrypt()`/`decrypt()` throw `securitymanager_openssl_required`; `parseCipherKeyLength()` throws `securitymanager_cipher_key_length_unknown` (PHP 8.1 with a cipher it cannot size).
+- **Changing a key property** — `setValidationKey()`/`setEncryptionKey()` clear the derived-key cache; changing `HashAlgorithm` or `CryptAlgorithm` makes existing version `2` data fail its HMAC.
 - **OpenSSL required** — `encrypt()` and `decrypt()` throw `TNotSupportedException` if the `openssl` extension is absent.
 - **`EncryptionVersion` defaults to `1`** for backward compatibility; the version `1` cipher key holds 128 bits with any `EncryptionKeyAlgorithm`. New deployments set `EncryptionVersion="2"`.
 - **Generated keys hold 256 bits** — `generateRandomKey()` returns 64 hexadecimal characters. A key persisted by 4.3.2 holds 128 bits until it is replaced.
@@ -116,3 +127,9 @@ Data encrypted with `UseEncryptionHmac=false` does not decrypt once the property
 ## See Also
 
 - [TAuthManager](./TAuthManager.md) - Uses security manager for cookies and session tokens
+
+## Change Log
+
+- 4.3.3 — `decrypt()` returns `false` for input shorter than the IV instead of a `TPhpErrorException` from `openssl_decrypt()`.
+- 4.3.3 — `decrypt()` with `UseEncryptionHmac` on returns `false` for input without a valid HMAC; it decrypted such input unauthenticated.
+- 4.3.3 — Key generation throws without a random source; the predictable `mt_rand()`/`uniqid()` fallback is gone.

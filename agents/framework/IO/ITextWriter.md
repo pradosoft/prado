@@ -11,13 +11,15 @@ Interface for text writers. Defines the contract for writing and flushing text o
 
 ## Methods
 
-### `write($str): void`
+### `write($str)`
 
 Writes a string to the output.
 
 ### `flush(): string`
 
 Flushes and returns the accumulated content, clearing the buffer.
+
+`writeLine()` is not part of the interface; [TTextWriter](./TTextWriter.md) and its subclasses provide it.
 
 ## Implementations
 

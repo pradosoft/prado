@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Caching`
 
 ## Overview
-[TCacheDependencyList](./TCacheDependencyList.md) is a typed collection that holds only [ICacheDependency](./ICacheDependency.md) objects. Extends [TList](../Collections/TList.md) with type validation.
+[TCacheDependencyList](./TCacheDependencyList.md) is a typed collection that holds only [ICacheDependency](./ICacheDependency.md) objects. Extends [TList](../Collections/TList.md) and overrides `insertAt($index, $item)`; any item that is not an `ICacheDependency` throws [TInvalidDataTypeException](../Exceptions/TInvalidDataTypeException.md) (`cachedependencylist_cachedependency_required`).
 
 ## Usage
 

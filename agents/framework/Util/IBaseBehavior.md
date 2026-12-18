@@ -6,7 +6,8 @@
 ## Class Info
 **Location:** `framework/Util/IBaseBehavior.php`
 **Namespace:** `Prado\Util`
-**Extends:** `IPriorityProperty`
+**Extends:** [`IPriorityProperty`](../Collections/IPriorityProperty.md)
+**Since:** 3.2.3
 
 ## Overview
 `IBaseBehavior` is the root interface for all PRADO behaviors. Both stateful per-instance behaviors ([`IBehavior`](IBehavior.md)) and stateless class-wide behaviors ([`IClassBehavior`](IClassBehavior.md)) derive from this interface.
@@ -23,11 +24,11 @@ Behaviors extend owner components at runtime with new methods, properties, and `
 
 | Method | Description |
 |--------|-------------|
-| `init($config)` | Processes behavior configuration (called before `attach()`). Handles XML/array configs from [`TBehaviorsModule`](TBehaviorsModule.md). |
-| `attach(TComponent $component)` | Attaches the behavior to a component. |
-| `detach(TComponent $component)` | Detaches the behavior from a component. |
-| `getName(): ?string` | Returns the behavior's name as registered in the owner. |
-| `setName(?string $value)` | Sets the behavior name. |
+| `init($config)` | Processes behavior configuration (called before `attach()`); handles the configuration from [`TBehaviorsModule`](TBehaviorsModule.md) and [`TBehaviorParameterLoader`](Behaviors/TBehaviorParameterLoader.md) (@since 4.2.2). |
+| `attach($component)` | Attaches the behavior to a component. |
+| `detach($component)` | Detaches the behavior from a component. |
+| `getName(): ?string` | Returns the behavior's name as registered in the owner (@since 4.3.0). |
+| `setName($value)` | Sets the behavior name (`?string`). |
 | `getEnabled(): bool` | Returns whether the behavior is enabled. |
 | `setEnabled($value)` | Enables or disables the behavior. |
 | `getOwners(): array` | Returns all owner components (one for `IBehavior`, many for `IClassBehavior`). |

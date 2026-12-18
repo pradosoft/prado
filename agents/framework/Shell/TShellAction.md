@@ -8,73 +8,63 @@
 **Namespace:** `Prado\Shell`
 
 ## Overview
-Abstract base class for CLI shell commands. Subclass to create new commands.
+Abstract base class ([TComponent](../TComponent.md) subclass) for CLI shell commands. A subclass declares its command name, its subcommands (`methods`), their parameters, and one `actionXxx($args)` method per subcommand. [TShellApplication](./TShellApplication.md) registers actions with `addShellActionClass()`, matches the command line with `isValidAction()`, strips the action's options, and calls the method.
 
 ## Creating a Command
 
 ```php
 class MyAction extends TShellAction
 {
-    protected $action = 'mycmd';      // Command name
-    protected $methods = ['run'];     // Subcommands
-    protected $parameters = ['arg1']; // Required params per method
-    protected $optional = [null];      // Optional params
+    protected $action = 'mycmd';                // command name
+    protected $methods = ['run'];               // subcommands; defaultMethod (0) runs for plain `mycmd`
+    protected $parameters = ['arg1'];           // required parameters per method (null, string, or string[])
+    protected $optional = [null];               // optional parameters per method (help text only)
     protected $description = [
-        'Does something useful.',     // Command description
-        'Runs the main operation.'     // Method description
+        'Does something useful.',               // [0] the command
+        'Runs the main operation.'              // [1+] one per method
     ];
 
-    public function actionRun($args)
+    public function actionRun($args)           // 'run' -> actionRun; 'generate-all' -> actionGenerateAll
     {
-        $arg = $args[1];  // First argument
+        $arg = $args[1];                        // $args[0] is the command, e.g. 'mycmd/run'
         $this->getWriter()->writeLine("Running with: $arg");
-        return true;
+        return true;                            // true = handled; false prints the general help
     }
 }
 ```
 
-## Properties
+`parameters`, `optional`, and `description[1..]` are indexed in the order of `methods`. An action method name is `'action' . ucfirst(str_replace('-', '', $method))`.
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `action` | string | Command name (derived from class name) |
-| `methods` | array | Subcommand names |
-| `parameters` | array | Required parameters per method |
-| `optional` | array | Optional parameters per method |
-| `description` | array | [0]=command, [1+]=method descriptions |
+## Properties (protected)
+
+| Property | Description |
+|----------|-------------|
+| `$action` | Command name, the first word on the command line (`getAction()` / `setAction()`) |
+| `$defaultMethod` | Index into `$methods` used when the command has no `/<method>` suffix, default `0` |
+| `$methods` | Subcommand names |
+| `$parameters` | Required parameters per method: `null`, one name, or a list of names |
+| `$optional` | Optional parameters per method, shown in help |
+| `$description` | `[0]` command description, `[$i + 1]` description of method `$i` |
 
 ## Methods
 
-### `getWriter(): TShellWriter`
+| Method | Description |
+|--------|-------------|
+| `getApplication()` | The current [TShellApplication](./TShellApplication.md) (`Prado::getApplication()`) |
+| `getWriter(): TShellWriter` / `setWriter(TShellWriter)` | Output writer, set by the application before dispatch ([TShellWriter](./TShellWriter.md)) |
+| `options($actionID): array` | Names of the properties settable as `--name=value` for the subcommand; default `[]` |
+| `optionAliases(): array` | `alias => property` map for `-alias=value`; default `[]` |
+| `isValidAction($args): ?string` | Returns the method name when `$args[0]` is the action name (matched literally, `preg_quote`d), optionally followed by `/<method>`, and enough parameters follow; otherwise `null` |
+| `renderHelpCommand($cmd)` | Writes usage for each subcommand with its parameters and description |
+| `renderHelp(): string` | General help block: the command and its subcommands, for `help` |
+| `createDirectory($dir, $mask)` / `createFile($filename, $content)` | Protected helpers; create when absent and report to the writer |
 
-Get the output writer.
+An option property named by `options()` is assigned `$action->$name = $value` (`''` when the flag has no `=value`), so it needs a setter such as `setAll($value)`; see [TDbParameterAction](./Actions/TDbParameterAction.md).
 
-### `options($actionID): array`
+## Built-in Actions
 
-Override to define CLI options for the action.
+[THelpAction](./Actions/THelpAction.md), [TPhpShellAction](./Actions/TPhpShellAction.md), [TFlushCachesAction](./Actions/TFlushCachesAction.md), [TActiveRecordAction](./Actions/TActiveRecordAction.md), [TWebServerAction](./Actions/TWebServerAction.md), [TDbParameterAction](./Actions/TDbParameterAction.md), and module-provided actions such as [TPermissionsAction](../Security/Permissions/TPermissionsAction.md).
 
-### `optionAliases(): array`
+## Change Log
 
-Override to define option aliases (e.g., `['u' => 'user']`).
-
-### `isValidAction($args): ?string`
-
-Validate arguments and return matched subcommand or null.
-
-### `renderHelpCommand($cmd)`
-
-Render help for a specific command.
-
-### `renderHelp(): string`
-
-Render general help for the action.
-
-### Helper Methods
-
-- `createDirectory($dir, $mask)` - Create directory with permissions
-- `createFile($filename, $content)` - Create file with content
-
-## See Also
-
-- [TShellApplication](./TShellApplication.md) - Application that hosts actions
-- [THelpAction](./Actions/THelpAction.md) - Built-in help command
+- 4.3.3 — `isValidAction()` quotes the action name in its regular expression.

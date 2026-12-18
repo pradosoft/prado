@@ -7,25 +7,26 @@
 **Location:** `framework/Util/TDbPluginModule.php`
 **Namespace:** `Prado\Util`
 **Extends:** [`TPluginModule`](./TPluginModule.md)
-**Implements:** `IDbModule`
+**Implements:** [`IDbModule`](./IDbModule.md)
+**Uses trait:** [`TDbPropertiesTrait`](../Data/TDbPropertiesTrait.md)
 **Since:** 4.2.0
 
 ## Overview
-`TDbPluginModule` extends `TPluginModule` with standardised database connectivity by composing `TDbPropertiesTrait`. It enforces that `ConnectionID` cannot be changed after the module has been initialised, enabling `TParameterizeBehavior` to uniformly configure all `TDbPluginModule` instances from a single application-level parameter.
+`TDbPluginModule` extends [`TPluginModule`](./TPluginModule.md) with standardized database connectivity from `TDbPropertiesTrait`; it is the plugin counterpart of [`TDbModule`](./TDbModule.md), which cannot be a parent here because a plugin must extend `TPluginModule`. `setConnectionID()` calls `assertUninitialized('ConnectionID')` when the class has that method (for example from [`TInitializedTrait`](./Traits/TInitializedTrait.md)), so the property cannot change after `init()`. Every `TDbPluginModule` therefore has the same `ConnectionID` property, and one [`TParameterizeBehavior`](./Behaviors/TParameterizeBehavior.md) can set it for all of them from a single application parameter. A subclass without `ConnectionID` has no database unless it overrides `getSqliteDatabaseName()` or `getCustomDbConnection()`.
 
 ## Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
 | `ConnectionID` | `string` | ID of the `TDataSourceConfig` module that supplies the DB connection. Cannot be changed after `init()`. |
-| `DbConnection` | [`TDbConnection`](../Data/TDbConnection.md) | The active PDO-wrapper connection instance (provided by trait). |
+| `DbConnection` | `IDataConnection` | The connection, opened on first use (from the trait). |
 
 ## Configuration
 
 **application.xml:**
 ```xml
 <modules>
-  <module id="myplugin" class="MyVendor\MyPlugin\Module" ConnectionID="db" />
+  <module id="myplugin" class="MyVendor\MyPlugin\MyPluginModule" ConnectionID="db" />
 </modules>
 ```
 
@@ -34,7 +35,7 @@
 return [
     'modules' => [
         'myplugin' => [
-            'class' => 'MyVendor\MyPlugin\Module',
+            'class' => 'MyVendor\MyPlugin\MyPluginModule',
             'properties' => ['ConnectionID' => 'db'],
         ],
     ],
@@ -45,4 +46,4 @@ return [
 
 - [`TPluginModule`](./TPluginModule.md) — parent class
 - [`TDbModule`](./TDbModule.md) — alternative base for non-plugin DB modules
-- `IDbModule` — interface defining `getDbConnection()` and `ConnectionID`
+- [`IDbModule`](./IDbModule.md) — interface defining `getDbConnection()` and `ConnectionID`

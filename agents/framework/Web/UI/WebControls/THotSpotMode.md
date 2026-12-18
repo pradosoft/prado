@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THotSpotMode defines behaviors when a hotspot is clicked.
+THotSpotMode extends `\Prado\TEnumerable` (since 3.0.4) and defines behaviors when a hotspot is clicked (`THotSpot::HotSpotMode`, default `NotSet`).
 
 ## Constants
 

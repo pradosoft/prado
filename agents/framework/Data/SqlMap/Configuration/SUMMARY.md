@@ -4,7 +4,7 @@ XML configuration parsing and in-memory object model for SqlMap mapped statement
 
 ## Classes
 
-- **`TSqlMapXmlConfiguration`** — Parses top-level SqlMap XML config file (`sqlmap.xml`).
+- **`TSqlMapXmlConfiguration`** — Parses top-level SqlMap XML config file (`sqlmap.xml`); insert/update statements with a cache model flush that cache on execution.
 
 - **`TSqlMapXmlConfigBuilder`** — Builder processing parsed XML DOM into live `TSqlMapManager` state.
 
@@ -22,13 +22,13 @@ XML configuration parsing and in-memory object model for SqlMap mapped statement
 
 - **`TResultMap`** — Named result map defining how result row is mapped back to PHP object or array; supports inheritance, discriminators, nested result maps.
 
-- **`TResultProperty`** — One column-to-property mapping: column name/index, property name, type handler, lazy-load setting, nested select statement.
+- **`TResultProperty`** — One column-to-property mapping: column name/index, property name, type handler, lazy-load setting, nested select statement; case-insensitive column-name fallback in `getPropertyValue()`.
 
 - **`TDiscriminator`** — Maps column value to sub-result-map for polymorphic result mapping.
 
 - **`TSubMap`** — Discriminator sub-map entry: value → result map name.
 
-- **`TSqlMapCacheModel`** — Cache configuration for statement; properties: `Type` (`LRU`, `FIFO`, `OSCache`, `MemoryCache`), `FlushInterval`, `Size`.
+- **`TSqlMapCacheModel`** — Cache configuration for statement; properties: `Implementation` (`Basic`, `LRU`, `FIFO`), `FlushInterval`; `registerTriggerStatement()` flushes on statement execution.
 
 - **`TSqlMapCacheTypes`** — Enum-like class listing valid cache type strings.
 

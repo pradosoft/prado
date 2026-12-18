@@ -45,8 +45,10 @@ Because the class extends `TEnumerable`, `TDbDriver::getValues()` returns every 
 
 | Constant | Value | Note |
 |----------|-------|------|
-| `EXTENSION_MYSQLI` | `'mysqli'` | Legacy `mysqli` PHP extension; mapped to MySQL handlers |
-| `EXTENSION_MSSQL` | `'mssql'` | Legacy `mssql` PHP extension; mapped to MSSQL handlers |
+| `EXTENSION_MYSQLI` | `'mysqli'` | Procedural `mysqli` extension; `TDbDriverCapabilities::normalizeDriver()` maps it to `mysql` |
+| `EXTENSION_MSSQL` | `'mssql'` | Removed `php_mssql` extension; `normalizeDriver()` maps it to `sqlsrv`. Neither string is ever a `PDO::ATTR_DRIVER_NAME` value; they exist as historical guards only. |
+
+The `Mssql` driver classes have been removed; SQL Server (`sqlsrv`, `dblib`) is served by the `SqlSrv` classes.
 
 ## Usage
 
@@ -69,6 +71,7 @@ foreach (TDbDriver::getValues() as $driver) {
 
 ## See Also
 
-- [`TDbConnection`](./TDbConnection.md) — uses these constants for driver-specific behaviour
-- [`TDbMetaData`](../Data/Common/TDbMetaData.md) — factory switch uses these constants
+- [`TDbConnection`](./TDbConnection.md) — uses these constants for driver-specific behavior
+- [`TDbDriverCapabilities`](./TDbDriverCapabilities.md) — per-driver capability lookups keyed by these constants
+- [`TDbMetaData`](./Common/TDbMetaData.md) — metadata factory resolves its class by these constants
 - [`TDataCharset`](./TDataCharset.md) — companion enumeration for IANA charset names

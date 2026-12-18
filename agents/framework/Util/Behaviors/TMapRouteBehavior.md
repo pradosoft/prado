@@ -12,10 +12,14 @@ TMapRouteBehavior routes changes to Application Parameters to actual functions t
 
 ## Key Properties/Methods
 
-- `__construct($parameter, $handler)` - Constructor takes optional parameter key and a callable handler
-- `dyAddItem($key, $value, $callchain)` - Dynamic event for `dyAddItem`; calls handler when parameter matches
-- `dyRemoveItem($key, $value, $callchain)` - Dynamic event for `dyRemoveItem`; calls handler with null when parameter is removed
-- `getParameter()` / `setParameter($param)` - Gets/sets the parameter key to route
+Extends [`TBehavior`](../TBehavior.md). Attach it to a [TMap](../../Collections/TMap.md) (typically the application parameters).
+
+- `__construct($parameter, $handler)` - takes the parameter key (null for every key) and a callable handler; a non-callable handler throws `TInvalidDataTypeException` (`maproutebehavior_handler_not_callable`)
+- `dyAddItem(?string $key, $value, $callchain)` - with a parameter, calls `handler($value)` when the key equals it; with a null parameter, calls `handler($key, $value)`
+- `dyRemoveItem(?string $key, $value, $callchain)` - with a parameter, calls `handler(null)` when the key equals it; with a null parameter, calls `handler($key, null)`
+- `getParameter()` / `setParameter($param)` - Gets/sets the parameter key to route (re-keys a live route)
+
+Both dynamic events pass the call on through the chain and return its result.
 
 ## See Also
 

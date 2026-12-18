@@ -16,6 +16,6 @@ Static assets (CSS, fonts, images) and server-side CAPTCHA image generator publi
 
 - **`TSlider/TSliderHandleVertical.png`** — Vertical slider handle graphic.
 
-- **`captcha.php`** — CAPTCHA image generator with themes: `opaque_bubble`, `noisy`, `grid`, `scribble`, `morph`, `shadowed`; requires `verase.ttf`.
+- **`captcha.php`** — CAPTCHA image generator for `TCaptcha`; validates an md5-signed, serialized options payload against the private key in `captcha_key.php`; the theme is a bit mask (opaque background, noise, grid, scribble, morph, shadowed text); requires GD/FreeType and `verase.ttf`.
 
 - **`verase.ttf`** — TrueType font for CAPTCHA text rendering.

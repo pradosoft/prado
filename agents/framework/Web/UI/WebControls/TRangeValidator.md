@@ -12,12 +12,14 @@ TRangeValidator tests whether an input value is within a specified range. It use
 
 ## Key Properties/Methods
 
-- `getMinValue()` / `setMinValue($value)` - Minimum value of validation range
-- `getMaxValue()` / `setMaxValue($value)` - Maximum value of validation range
-- `getDataType()` / `setDataType($value)` - Data type for comparison (Integer, Float, Date, String, StringLength)
-- `getStrictComparison()` / `setStrictComparison($value)` - Whether to use strict comparison (< or <=)
-- `getDateFormat()` / `setDateFormat($value)` - Date format for date validation
-- `getCharset()` / `setCharset($value)` - Charset for string length comparison
+- `getMinValue()` / `setMinValue($value)` - Minimum of the range (string, default `''`; an empty bound is not checked)
+- `getMaxValue()` / `setMaxValue($value)` - Maximum of the range (string, default `''`; an empty bound is not checked)
+- `getDataType()` / `setDataType($value)` - A `TRangeValidationDataType` value (`Integer`, `Float`, `Date`, `String`, `StringLength`); defaults to `String`. Any value other than the listed ones falls back to the `String` comparison
+- `getStrictComparison()` / `setStrictComparison($value)` - Boolean, default `false`. When `true`, the bounds are exclusive (`>` and `<`); otherwise inclusive (`>=` and `<=`)
+- `getDateFormat()` / `setDateFormat($value)` - Format for `Date` data, parsed with `TSimpleDateFormatter`; when empty, `strtotime()` (GNU date syntax) is used
+- `getCharset()` / `setCharset($value)` - Charset for `StringLength` (`iconv_strlen`); when empty, the globalization charset is used, falling back to `UTF-8`
+
+Empty input is always valid. `String` compares with `strcmp()`. The client class is `Prado.WebUI.TRangeValidator`; the client options carry `MinValue`, `MaxValue`, `DataType`, `StrictComparison`, and `DateFormat` (only when set).
 
 ## See Also
 

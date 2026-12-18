@@ -22,7 +22,7 @@ Statement execution classes for SqlMap: mapped statements, SQL preparation, cach
 
 ### Core Execution
 
-- **`TMappedStatement`** — Primary implementation of `IMappedStatement`. Coordinates parameter binding (via `TPreparedCommand`), SQL execution, and result mapping. Handles nested selects and `N+1` post-select bindings.
+- **`TMappedStatement`** — Primary implementation of `IMappedStatement`. Coordinates parameter binding (via `TPreparedCommand`), SQL execution, and result mapping. Handles nested selects and `N+1` post-select bindings, `groupBy` collection trees with nested result maps, case-insensitive column-name fallbacks for drivers that fold column case, and strips the `PRADO_ROWNUM` paging helper column. New protected helpers (4.3.3): `getResultObjectPropertyMap()`, `hasResultMapRowData()`.
 
 - **`TSelectMappedStatement`** — Extends `TMappedStatement` for `<select>` — adds result cache lookup/store around execution.
 
@@ -44,7 +44,7 @@ Statement execution classes for SqlMap: mapped statements, SQL preparation, cach
 
 - **`TPreparedStatementFactory`** — Builds a `TPreparedStatement` from a `TSqlMapStatement` + parameter object. Resolves inline `#param#` maps and applies type handlers.
 
-- **`TPreparedCommand`** — Binds a `TPreparedStatement` to a `TDbCommand`: iterates parameter properties, applies type handlers, and calls `bindValue()`.
+- **`TPreparedCommand`** — Binds a `TPreparedStatement` to a `TDbCommand`: iterates parameter properties, applies type handlers, and calls `bindValue()`. Applies `LIMIT/OFFSET` via `IDbCommandBuilder` (throws `TDbException` for an incompatible builder) and handles driver quirks: bool→int on `firebird`, `PDO::PARAM_NULL`→`PDO::PARAM_STR` on `ibm`.
 
 ### Result Processing Helpers
 
@@ -54,7 +54,7 @@ Statement execution classes for SqlMap: mapped statements, SQL preparation, cach
 
 - **`TResultSetMapItemParameter`** — Parameter object for loading a map/scalar via a post-select binding.
 
-- **`TSqlMapObjectCollectionTree`** — Builds a tree of objects from a flat result set when using nested result maps with a `groupBy` key — avoids duplicate parent objects.
+- **`TSqlMapObjectCollectionTree`** — Builds a tree of objects from a flat result set when using nested result maps with a `groupBy` key — avoids duplicate parent objects. `collect()` includes root objects in the order they were added; a root without child nodes keeps its collection property unchanged.
 
 ## Execution Flow
 

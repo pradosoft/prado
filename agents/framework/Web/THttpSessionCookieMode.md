@@ -12,9 +12,11 @@ THttpSessionCookieMode defines the enumerable type for session cookie storage me
 
 ## Key Properties/Methods
 
-- `None` - Not using cookies for session ID (deprecated in PHP 8.4)
-- `Allow` - Using cookies for session ID (deprecated in PHP 8.4)
-- `Only` - Using cookies only for session ID (current recommended default)
+- `None` - Not using cookies for the session ID (`@deprecated 4.3.1`; disabling `session.use_only_cookies` is deprecated since PHP 8.4)
+- `Allow` - Using cookies for the session ID, with other transports still allowed (`@deprecated 4.3.1`, same reason)
+- `Only` - Using cookies only for the session ID; the supported value on PHP 8.4+
+
+The class extends `\Prado\TEnumerable` and has existed since 3.0.4. `THttpSession::getCookieMode()` derives the value from the `session.use_cookies` and `session.use_only_cookies` INI settings (`None` if `use_cookies` is `0`, else `Allow` if `use_only_cookies` is `0`, else `Only`); its doc block says "Defaults to Allow", but the effective default follows the PHP INI (see [THttpSession](./THttpSession.md)).
 
 ## See Also
 

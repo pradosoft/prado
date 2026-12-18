@@ -16,7 +16,7 @@ Inherits from [`TMappedStatement`](./TMappedStatement.md).
 
 ## Description
 
-`TInsertMappedStatement` handles `<insert>` statements.
+`TInsertMappedStatement` handles `<insert>` statements. It inherits `executeInsert()` from `TMappedStatement` and overrides `executeUpdate()`, `executeQueryForMap()`, `executeQueryForList()` and `executeQueryForObject()` to throw `TSqlMapExecutionException` (`sqlmap_cannot_execute_update`, `sqlmap_cannot_execute_query_for_map`, `sqlmap_cannot_execute_query_for_list`, `sqlmap_cannot_execute_query_for_object`).
 
 ## See Also
 

@@ -102,7 +102,7 @@ Declared via `@method` PHPDoc — these fire on attached behaviors:
 
 ## Patterns & Gotchas
 
-- **`null` key handling** — Passing `null` as the key to `add()` triggers PHP's array-append behavior. The returned value is the auto-assigned integer key.
+- **`null` key handling** — Passing `null` as the key to `add()` triggers PHP's array-append behavior. The returned value is the auto-assigned integer key. For `itemAt()`, `remove()`, and `contains()` a `null` key is the empty-string key `''`, as PHP array keys treat it (so a null lookup no longer raises a deprecation). `TPriorityMap` does the same for `itemAt()`, `priorityAt()`, `remove()`, and `contains()`.
 - **`contains()` vs. `isset()`** — `contains()` uses both `isset()` and `array_key_exists()` to correctly detect keys with `null` values. Use `contains()`, not `isset($map[$key])`, when null values are possible.
 - **`toArray()` returns by value** — The internal array is copied on return; modifying the result does not affect the map.
 - **`removeItem()` is a full scan** — It iterates `toArray()` and removes every matching key; O(n).
@@ -111,3 +111,7 @@ Declared via `@method` PHPDoc — these fire on attached behaviors:
 - **Subclassing** — Override `add()` and `remove()` for custom behavior, but always call `parent::add()`/`parent::remove()` to fire the `dy` hooks. For priority-aware behavior, extend [TPriorityMap](./TPriorityMap.md) instead.
 - **`clear()` fires hooks** — Because `clear()` calls `remove()` for each key, `dyRemoveItem` fires once per item. This may matter for attached behaviors.
 - **Behavior on read-only `remove()`** — Unlike `add()`, `remove()` does not call `collapseReadOnly()` first. It checks `$this->_r` directly. A map with `_r === null` will not throw on `remove()` — this is intentional for the uninitialized state.
+
+## Change Log
+
+- 4.3.3 — `itemAt(null)`, `remove(null)` and `contains(null)` address the `''` key instead of raising a null-offset deprecation (#1627).

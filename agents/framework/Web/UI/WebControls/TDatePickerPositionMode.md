@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDatePickerPositionMode defines the positions available for the calendar popup relative to the corresponding input field in a TDatePicker control.
+TDatePickerPositionMode extends `\Prado\TEnumerable` (since 3.1.4; `PositionMode` default `Bottom`). It defines the positions available for the calendar popup relative to the corresponding input field in a TDatePicker control.
 
 ## Key Properties/Methods
 

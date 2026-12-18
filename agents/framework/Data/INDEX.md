@@ -8,100 +8,56 @@ This file provides guidance to Agents when working with code in this repository.
 | Directory | Purpose |
 |---|---|
 | [ActiveRecord/](ActiveRecord/INDEX.md) | Stateful ORM |
-| [Common/](Common/INDEX.md) | Driver-Specific Implementations |
-| [DataGateway/](DataGateway/INDEX.md) | Stateless Table Gateway |
-| [SqlMap/](SqlMap/INDEX.md) | XML-based SQL Mapping (iBATIS-style) |
+| [Common/](Common/INDEX.md) | Metadata, command builders, per-driver implementations |
+| [DataGateway/](DataGateway/INDEX.md) | Stateless table gateway and criteria |
+| [SqlMap/](SqlMap/INDEX.md) | XML-based SQL mapping (iBATIS-style) |
 
 ## Purpose
 
-Database access layer for the Prado framework. Provides a PDO wrapper plus three complementary data-access patterns: raw commands, stateless table gateway, stateful active record, and XML-based SQL mapping.
+The database access layer. A driver-agnostic interface layer (`IData*`) sits over a PDO implementation (`TDb*`), with per-driver knowledge centralized in [`TDbDriverCapabilities`](TDbDriverCapabilities.md). Three data-access patterns are built on it: raw commands, the stateless [table gateway](DataGateway/INDEX.md), the stateful [Active Record](ActiveRecord/INDEX.md) ORM, and [SqlMap](SqlMap/INDEX.md) XML mapping. Design rationale: [ADR-001](ADR-001-data-subsystem-abstraction.md).
 
-## Top-Level Classes
+## Interface Layer (@since 4.3.3)
 
-- **[`TDbConnection`](TDbConnection.md)** — PDO wrapper. Key properties: `ConnectionString` (DSN), `Username`, `Password`, `Charset`, `Attributes`. Methods: `open()`, `close()`, `createCommand($sql)`, `beginTransaction()`, `quoteTableName()`, `quoteColumnName()`. Handles driver-specific charset setup (MySQL, PostgreSQL, SQLite). Raises `OnAfterOpen` event.
+Code that must work with any store depends on these. A third-party driver (for example prado-mongodb) implements the required set; the `IDb*` markers are for SQL/PDO drivers only. The full roadmap is on [`IDataConnection`](IDataConnection.md).
 
-- **[`TDbCommand`](TDbCommand.md)** — Wraps a prepared PDO statement. Methods: `execute()`, `query()`, `queryRow()`, `queryColumn()`, `queryScalar()`, `queryAll()`. Parameter binding: `bindParameter()`, `bindValue()`. Lazily prepares statements.
+| Interface | Role | SQL/PDO implementation |
+|---|---|---|
+| [`IDataConnection`](IDataConnection.md) | Connection: `createCommand()`, `beginTransaction()`, `commit()`/`rollback()`, `getLastInsertID()`, `getDbMetaData()`, DSN, quoting, attributes | [`TDbConnection`](TDbConnection.md) |
+| [`IDbConnection`](IDbConnection.md) | Marker: adds `getPdoInstance()` | `TDbConnection` |
+| [`IDataCommand`](IDataCommand.md) | `execute()`, `query()`, `queryRow()`/`queryScalar()`/`queryColumn()`/`queryAll()`, `bindValue()`/`bindParameter()` | [`TDbCommand`](TDbCommand.md) |
+| [`IDbCommand`](IDbCommand.md) | Marker: `getText()`/`setText()`, `prepare()`/`cancel()` | `TDbCommand` |
+| [`IDataReader`](IDataReader.md) | Forward-only rows (`Iterator`) | [`TDbDataReader`](TDbDataReader.md) |
+| [`IDataTransaction`](IDataTransaction.md) | Transaction token: `commit()`, `rollback()`, `getActive()` | [`TDataTransaction`](TDataTransaction.md), subclass [`TDbTransaction`](TDbTransaction.md) |
+| [`IDataCriteria`](DataGateway/IDataCriteria.md) | Portable query criteria | [`TSqlCriteria`](DataGateway/TSqlCriteria.md) |
 
-- **[`TDbDataReader`](TDbDataReader.md)** — Iterator over a PDO result set. Methods: `read()`, `readAll()`, `nextResult()`. Implements `Iterator` and `Countable`.
+Metadata, table-info, column, and command-builder interfaces (`IDataMetaData`, `IDataTableInfo`, `IDataColumn`, `IDataCommandBuilder`, `IDataCriteriaBuilder`, ...) are listed in [Common/](Common/INDEX.md).
 
-- **[`TDbTransaction`](TDbTransaction.md)** — Transaction wrapper. Methods: `commit()`, `rollBack()`. Property: `Active`.
+## Connection, Command, Reader, Transaction
 
-- **[`TDataSourceConfig`](TDataSourceConfig.md)** — Configuration holder for connection pooling and datasource settings.
-
-- **[`TDbColumnCaseMode`](TDbColumnCaseMode.md)** — Enum: `Preserved`, `LowerCase`, `UpperCase`.
-
-- **[`TDbNullConversionMode`](TDbNullConversionMode.md)** — Enum: `Preserved`, `EmptyStringToNull`, `NullToEmptyString`.
-
-- **[`TDbPropertiesTrait`](TDbPropertiesTrait.md)** (@since 4.3.3) — Reusable trait for classes that own a database connection. Manages `ConnectionID`, `DbConnection`, SQLite auto-creation, `deactivateDbConnection()`, and cached `TTableGateway` instances. Used by `TDataSourceConfig`.
-
-- **[`IDataConnection`](IDataConnection.md)** (@since 4.3.3) — Interface for a data-store connection. Implemented by `TDbConnection`. Defines driver name, active state, command creation, transaction management, and common PDO helpers (`getLastInsertID`, `quoteString`, `getColumnCase`, `getAttribute`, etc.).
-
-- **[`IDbConnection`](IDbConnection.md)** (@since 4.3.3) — Extends `IDataConnection` with `getPdoInstance()` for direct PDO access. Implemented by `TDbConnection`. Use `IDataConnection` for driver-agnostic code; use `IDbConnection` only when raw PDO access is required.
-
-- **[`IDataCommand`](IDataCommand.md)** (@since 4.3.3) — Interface for a data-store command. Implemented by `TDbCommand`. Includes `bindValue()` and `bindParameter()` for parameter binding.
-
-- **[`IDataReader`](IDataReader.md)** (@since 4.3.3) — Interface for a forward-only data result reader. Implemented by `TDbDataReader`.
-
-- **[`IDataTransaction`](IDataTransaction.md)** (@since 4.3.3) — Interface for a data-store transaction. Implemented by `TDbTransaction`.
-
-- **[`TDbDriver`](TDbDriver.md)** (@since 4.3.3) — Static enumeration of all PDO driver name strings (`DRIVER_MYSQL`, `DRIVER_PGSQL`, `DRIVER_SQLITE`, etc.) and non-PDO PHP extension aliases (`EXTENSION_MYSQLI`, `EXTENSION_MSSQL`). Replaces all raw string literals throughout the framework; extends `TEnumerable`.
-
-- **[`TDataCharset`](TDataCharset.md)** (@since 4.3.3) — Static enumeration of IANA charset names (`UTF8`, `Latin1`, `Win1250`, etc.) for use with `TDbConnection::setCharset()`. Extends `TEnumerable`.
+- **[`TDbConnection`](TDbConnection.md)** — owns the `PDO`. Properties `ConnectionString`, `Username`, `Password`, `Charset`, `Socket`, `Active`, `Attributes`, `ColumnCase`, `NullConversion`, `TransactionClass`, `AutoCommit`. `createCommand()` selects the command class per driver; `beginTransaction()` / `commit()` / `rollback()`; charset, post-connect setup, and Unix socket handling come from the capabilities class.
+- **[`TDbCommand`](TDbCommand.md)** — one SQL statement, prepared lazily; `bindValue()`, `bindParameter()`, `execute()`, `query()`, `queryRow()`, `queryScalar()`, `queryColumn()`, `queryAll()`.
+- **[`TDbDataReader`](TDbDataReader.md)** — forward-only reader; `read()`, `readAll()`, `readColumn()`, `readObject()`, `nextResult()`; may be iterated once.
+- **[`TDataTransaction`](TDataTransaction.md)** / **[`TDbTransaction`](TDbTransaction.md)** — transaction token created per `beginTransaction()`; delegates to the connection; events `OnCommit`, `OnRollback`.
+- **[`TDbDriverCapabilities`](TDbDriverCapabilities.md)** — static per-driver lookups: charset resolution and SQL, socket DSN rewriting, post-connect attributes/SQL, firebird transaction flushes, command class, metadata class (with the `fxDataGetMetaDataClass` hook).
+- **[`TDbDriver`](TDbDriver.md)** — enumeration of PDO driver names (`DRIVER_MYSQL`, `DRIVER_PGSQL`, `DRIVER_SQLITE`, ...) and the legacy `EXTENSION_MYSQLI`/`EXTENSION_MSSQL` aliases.
+- **[`TDataCharset`](TDataCharset.md)** — enumeration of IANA charset names for `Charset`.
+- **[`TDbColumnCaseMode`](TDbColumnCaseMode.md)**, **[`TDbNullConversionMode`](TDbNullConversionMode.md)** — enumerations for `ColumnCase` and `NullConversion`.
+- **[`TDataSourceConfig`](TDataSourceConfig.md)** — application module that builds a shared connection from a `<database>` element.
+- **[`TDbPropertiesTrait`](TDbPropertiesTrait.md)** — for classes that own a connection: `ConnectionID`, lazy `DbConnection`, SQLite auto-creation, cached `getTableGateway()`.
 
 ## Subdirectories
 
-### `ActiveRecord/` — Stateful ORM
-
-Domain objects that represent database rows. Each class maps to one table.
-
-- **[`TActiveRecord`](TActiveRecord.md)** — Base class. Define `const TABLENAME` and optionally `const COLUMN_MAPPING`. Key methods:
-  - Finders: `findByPk()`, `findAll()`, `findBySql()`, `findAllBySql()`, `count()`
-  - Persistence: `save()`, `insert()`, `update()`, `delete()`
-  - Relations: `hasMany()`, `belongsTo()`, `hasOne()`, `manyMany()` — lazily loaded
-  - Lifecycle events: `onBeforeSave`, `onAfterSave`, `onBeforeDelete`, `onAfterDelete`
-- **[`TActiveRecordManager`](ActiveRecord/TActiveRecordManager.md)** — Singleton; configure via `TActiveRecordConfig` in `application.xml`.
-- **[`TActiveRecordGateway`](ActiveRecord/TActiveRecordGateway.md)** — Internal command builder for AR operations.
-- **`Relations/`** — Relationship implementations (HasMany, BelongsTo, HasManyBelongsToMany, etc.).
-- **`Scaffold/`** — Auto-generated CRUD UI: [`TScaffoldEditView`](ActiveRecord/Scaffold/TScaffoldEditView.md), [`TScaffoldListView`](ActiveRecord/Scaffold/TScaffoldListView.md), `InputBuilder`.
-- **`Exceptions/`** — AR-specific exception classes.
-
-### `DataGateway/` — Stateless Table Gateway
-
-Lightweight, stateless access to a single table. No object identity tracking.
-
-- **[`TTableGateway`](TTableGateway.md)** — Gateway to one table. Methods: `findByPk()`, `findAll()`, `findBySql()`, `findCount()`, `insert()`, `update()`, `updateByPk()`, `delete()`, `deleteByPk()`. Returns [`TDbDataReader`](TDbDataReader.md) for multi-row results. Raises `OnCreateCommand` and `OnExecuteCommand` events.
-- **[`TDataGatewayCommand`](DataGateway/TDataGatewayCommand.md)** — Internal command builder; raises `OnCreateCommand`/`OnExecuteCommand` on the parent gateway.
-- **[`TSqlCriteria`](DataGateway/TSqlCriteria.md)** — Helper for WHERE clauses and parameter binding. Properties: `Condition`, `Parameters`, `OrdersBy`, `Limit`, `Offset`, `Select`. Constructor shorthand: `new TSqlCriteria('col = :v', [':v' => $val])`.
-- **[`TDataGatewayEventParameter`](DataGateway/TDataGatewayEventParameter.md)** / **[`TDataGatewayResultEventParameter`](DataGateway/TDataGatewayResultEventParameter.md)** — Event parameters for `OnCreateCommand` / `OnExecuteCommand`.
-
-### `SqlMap/` — XML-based SQL Mapping (iBATIS-style)
-
-Separates SQL from code via external XML mapping files.
-
-- **[`TSqlMapManager`](SqlMap/TSqlMapManager.md)** — Registry and manager; load via `TSqlMapConfig`.
-- **[`TSqlMapGateway`](SqlMap/TSqlMapGateway.md)** — Facade: `queryForObject()`, `queryForList()`, `queryForMap()`, `insert()`, `update()`, `delete()`.
-- **`Configuration/`** — XML parsing: `TSqlMapStatement`, `TParameterMap`, `TResultMap`, `TResultProperty`, cache models, dynamic SQL.
-- **`DataMapper/`** — Runtime execution engine; paging support via `TSqlMapPagedList`.
-- **`Statements/`** — Statement type classes (Select, Insert, Update, Delete).
-
-### `Common/` — Driver-Specific Implementations
-
-Subdirs: `Firebird/`, `Ibm/`, `Mysql/`, `Oracle/`, `Pgsql/`, `Sqlite/`
-
-Each subdir contains four classes: `T{Driver}MetaData`, `T{Driver}CommandBuilder`, `T{Driver}TableInfo`, `T{Driver}TableColumn`.
-
-- **[`TDbMetaData`](Common/TDbMetaData.md)** — Abstract base; static factory `TDbMetaData::getInstance($conn)` selects the correct driver subclass automatically from the PDO driver name. Method: `getTableInfo($table)` (cached).
-- **[`TDbCommandBuilder`](Common/TDbCommandBuilder.md)** — Abstract base query builder. Methods: `createFindCommand()`, `createInsertCommand()`, `createUpdateCommand()`, `createDeleteCommand()`, `applyLimitOffset()`.
-- **[`TDbTableInfo`](Common/TDbTableInfo.md)** — Table schema: `TableName`, `Columns`, `PrimaryKeys`, `ForeignKeys`. Method: `createCommandBuilder($conn)`.
-- **[`TDbTableColumn`](Common/TDbTableColumn.md)** — Column schema: `ColumnName`, `DbType`, `PhpType`, `IsPrimaryKey`, `AllowNull`, `DefaultValue`, `getAutoIncrement()`.
+- **[`DataGateway/`](DataGateway/INDEX.md)** — [`TTableGateway`](DataGateway/TTableGateway.md) (stateless access to one table), [`TDataGatewayCommand`](DataGateway/TDataGatewayCommand.md), [`TSqlCriteria`](DataGateway/TSqlCriteria.md) / [`IDataCriteria`](DataGateway/IDataCriteria.md), event parameters.
+- **[`ActiveRecord/`](ActiveRecord/INDEX.md)** — stateful ORM. [`TActiveRecord`](ActiveRecord/TActiveRecord.md) is the base class (see its doc for the table-mapping constants and finders), with [`TActiveRecordManager`](ActiveRecord/TActiveRecordManager.md) and [`TActiveRecordGateway`](ActiveRecord/TActiveRecordGateway.md); relations, scaffolding, exceptions in subfolders.
+- **[`SqlMap/`](SqlMap/INDEX.md)** — [`TSqlMapManager`](SqlMap/TSqlMapManager.md), [`TSqlMapGateway`](SqlMap/TSqlMapGateway.md) facade (`queryForObject()`, `queryForList()`, `insert()`, ...), configuration, data mapper, statements.
+- **[`Common/`](Common/INDEX.md)** — [`TDbMetaData`](Common/TDbMetaData.md) (factory `getInstance($conn)`), [`TDbCommandBuilder`](Common/TDbCommandBuilder.md), [`TDbTableInfo`](Common/TDbTableInfo.md), [`TDbTableColumn`](Common/TDbTableColumn.md), and one subfolder per driver (Firebird, Ibm, Mysql, Oracle, Pgsql, SqlSrv, Sqlite).
 
 ## Patterns & Conventions
 
-- **Always use parameter binding** — never interpolate user input into SQL strings.
-- **Choose the right pattern:**
-  - [`TActiveRecord`](TActiveRecord.md) for stateful ORM with lazy relationships.
-  - [`TTableGateway`](TTableGateway.md) for lightweight stateless access.
-  - `TSqlMap` when you need full SQL control via external XML.
-- **DSN format:** `mysql:host=localhost;dbname=mydb` (standard PDO DSN).
-- **`COLUMN_MAPPING`** in AR classes maps logical property names to physical column names.
-- **`TSqlCriteria`** is the standard way to pass WHERE/ORDER/LIMIT to gateway methods.
+- **Always bind parameters**; never interpolate user input into SQL.
+- **Type-hint `IDataConnection`** (and the other `IData*` interfaces) in reusable code; use `instanceof IDbConnection` / `IDbCommand` before PDO-specific calls.
+- **Choose the pattern**: [`TActiveRecord`](ActiveRecord/TActiveRecord.md) for stateful ORM, [`TTableGateway`](DataGateway/TTableGateway.md) for stateless access, SqlMap when SQL lives in external XML, raw `TDbCommand` otherwise.
+- **Driver branching belongs in `TDbDriverCapabilities`**, not in callers.
+- **DSN format**: standard PDO DSN, e.g. `mysql:host=localhost;dbname=mydb`.
+- **One transaction per connection**; nesting is not supported.
+- [`TSqlCriteria`](DataGateway/TSqlCriteria.md) is the standard way to pass condition, ordering, and paging to gateway methods.

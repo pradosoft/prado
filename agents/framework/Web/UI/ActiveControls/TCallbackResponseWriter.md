@@ -12,8 +12,11 @@ Wraps content within HTML comment boundaries for multiple chunk delivery in call
 
 ## Key Properties/Methods
 
+- `__construct()` - Generates the default boundary as `sprintf('%x', crc32(uniqid('', true)))`
 - `getBoundary()` / `setBoundary($value)` - Boundary identifier
-- `flush()` - Returns content wrapped in boundary comments
+- `flush()` - Returns the buffered content wrapped as `<!--ID-->content<!--//ID-->`, or an empty string when the content is empty
+
+Declaration: `class TCallbackResponseWriter extends \Prado\IO\TTextWriter`, since 3.1.
 
 ## See Also
 

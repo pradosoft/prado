@@ -7,6 +7,7 @@
 **Location:** `framework/Web/UI/WebControls/TArticle.php`
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `THtmlElement`
+**Since:** 4.3.3
 
 ## Overview
 TArticle represents the HTML5 `<article>` element — a self-contained composition in a document, page, application, or site (e.g., a blog post, news article, or forum post).
@@ -36,5 +37,3 @@ Inherits all properties from [TWebControl](./TWebControl.md) and [THtmlElement](
 - [THtmlElement](./THtmlElement.md)
 - [TSection](./TSection.md)
 - [TWebControlDecorator](./TWebControlDecorator.md)
-
-**@since 4.3.3**

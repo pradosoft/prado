@@ -8,17 +8,17 @@ jQuery UI widget wrappers for the Prado framework; each JuiControl configures an
 
 - **`TJuiControlAdapter`** — Extends `TActiveControlAdapter`; publishes jQuery UI CSS/JS assets; sets up `TJuiCallbackPageStateTracker`.
 
-- **`TJuiControlOptions`** — Stores jQuery widget options in viewstate; `setOption($name, $value)` / `getOption($name)`.
+- **`TJuiControlOptions`** — Holds validated jQuery widget options (`__set`/`__get`); `toArray()` adds callback handlers; `raiseCallbackEvent()` raises only valid events.
 
 - **`TJuiCallbackPageStateTracker`** — Tracks changes to `JuiOptions` during callbacks.
 
-- **`TJuiDatePicker`** — Extends `TActiveTextBox`; culture-aware date format; `OnDateChanged` callback.
+- **`TJuiDatePicker`** — Extends `TActiveTextBox`; culture-aware date format; no callback events.
 
-- **`TJuiDialog`** — Modal/non-modal popup; `OnClose` callback; content set via child controls.
+- **`TJuiDialog`** — Modal/non-modal popup; `OnOpen`, `OnClose`, `OnBeforeClose`, and other dialog events; content set via child controls.
 
 - **`TJuiSlider`** — Range or single-value slider; `OnSlide`, `OnStop` callbacks.
 
-- **`TJuiAutoComplete`** — Text input with server-provided suggestions; `OnSuggest` callback returns items.
+- **`TJuiAutoComplete`** — Text input with server-provided suggestions; `OnSuggest` sets the suggestion data source.
 
 - **`TJuiDraggable`** — Makes child controls draggable; `OnStop` callback with position.
 
@@ -31,3 +31,5 @@ jQuery UI widget wrappers for the Prado framework; each JuiControl configures an
 - **`TJuiResizable`** — Resizable container; `OnStop` callback with new dimensions.
 
 - **`TJuiProgressbar`** — Progress display; `Value` and `Max` properties; `OnComplete` callback.
+
+- **`TJuiEventParameter`**, **`TJuiDialogButton`**, **`TJuiAutoCompleteEventParameter`**, **`TJuiAutoCompleteTemplate`**, **`TJuiSortableTemplate`**, **`TJuiSelectableTemplate`** — Event parameter, dialog button, and repeater item templates.

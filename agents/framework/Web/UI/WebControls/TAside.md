@@ -7,6 +7,7 @@
 **Location:** `framework/Web/UI/WebControls/TAside.php`
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `THtmlElement`
+**Since:** 4.3.3
 
 ## Overview
 TAside represents the HTML5 `<aside>` element — a section of a page consisting of content that is tangentially related to the surrounding content, such as a sidebar, pull quote, or advertisement.
@@ -36,5 +37,3 @@ Inherits all properties from [TWebControl](./TWebControl.md) and [THtmlElement](
 - [THtmlElement](./THtmlElement.md)
 - [TNav](./TNav.md)
 - [TWebControlDecorator](./TWebControlDecorator.md)
-
-**@since 4.3.3**

@@ -34,11 +34,11 @@ echo $formatter->format('Hello');
 
 ### `save($catalogue = 'messages'): bool`
 
-Adds untranslated strings to the `.po` file and recompiles to `.mo`.
+Adds untranslated strings to the `.po` file and recompiles to `.mo`; existing message ids (including numeric ones) are kept as is, and the untranslated list is cleared after a successful write.
 
 ### `update($text, $target, $comments, $catalogue = 'messages'): bool`
 
-Updates the `.po` file and recompiles.
+Updates the `.po` file and recompiles; the message id must match exactly (string comparison).
 
 ### `delete($message, $catalogue = 'messages'): bool`
 
