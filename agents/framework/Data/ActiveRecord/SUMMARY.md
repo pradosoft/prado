@@ -4,16 +4,16 @@ Active Record ORM where each AR class maps to one database table; instances repr
 
 ## Classes
 
-- **`TActiveRecord`** — Base class for all AR domain objects; declare `const TABLENAME` and optionally `const COLUMN_MAPPING` and `const RELATIONS`; static finders: `findByPk()`, `findAll()`, `findBySql()`, `count()`; persistence: `save()`, `insert()`, `update()`, `delete()`; lifecycle events: `onBeforeSave`, `onAfterSave`, `onBeforeDelete`, `onAfterDelete`.
+- **[`TActiveRecord`](TActiveRecord.md)** — Abstract base class for AR domain objects; optional `const TABLE` / `table()`, `$COLUMN_MAPPING`, `$RELATIONS`; static `finder()` with `find*()`, `count()`, dynamic finders and `withRelation()`; `save()` (insert or update by record state) and `delete()`; events `OnInsert`, `OnUpdate`, `OnDelete`.
 
 - **`TActiveRecordManager`** — Singleton registry providing shared `TDbConnection` and `TDbMetaData` cache.
 
-- **`TActiveRecordConfig`** — `TModule` subclass registered in `application.xml`; properties: `ConnectionID`, `EnableCache`.
+- **`TActiveRecordConfig`** — `TDataSourceConfig` module registered in `application.xml`; properties: `ConnectionID`, `EnableCache`, `ManagerClass`, `GatewayClass`, `InvalidFinderResult`.
 
 - **`TActiveRecordGateway`** — Internal bridge between `TActiveRecord` and `TDbCommandBuilder`; generates INSERT/UPDATE/DELETE/SELECT commands.
 
-- **`TActiveRecordCriteria`** — Extends `TSqlCriteria` with AR-specific options; supports `with()` for eager-loading relations.
+- **`TActiveRecordCriteria`** — Extends `TSqlCriteria` with AR-specific options.
 
-- **`TActiveRecordChangeEventParameter`** — Event parameter passed to `onBeforeSave`, `onAfterSave`, etc.; contains record and change type.
+- **`TActiveRecordChangeEventParameter`** — Parameter of `OnInsert`/`OnUpdate`/`OnDelete`; `IsValid` cancels the operation.
 
-- **`TActiveRecordInvalidFinderResult`** — Enum-like; controls what `findByPk()` returns for missing records.
+- **`TActiveRecordInvalidFinderResult`** — Enum-like; what an unknown dynamic finder does (`Null` or `Exception`).

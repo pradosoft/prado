@@ -8,9 +8,20 @@
 **Namespace:** `Prado\Util\Helpers`
 
 ## Overview
-Maps Windows process priority enum values to their name strings.
+Enumerable ([`TEnumerable`](../../TEnumerable.md), @since 4.3.0) of the names Windows uses for process priority classes.
+
+## Constants
+
+| Constant | Value |
+|----------|-------|
+| `Idle` | `'idle'` |
+| `BelowNormal` | `'below normal'` |
+| `Normal` | `'normal'` |
+| `AboveNormal` | `'above normal'` |
+| `HighPriority` | `'high priority'` |
+| `Realtime` | `'realtime'` |
 
 ## See Also
 
-- `[TProcessWindowsPriority](TProcessWindowsPriority.md)` - Priority enum
-- `[TProcessHelper](TProcessHelper.md)` - Process utilities
+- [`TProcessWindowsPriority`](TProcessWindowsPriority.md) - Priority numbers
+- [`TProcessHelper`](TProcessHelper.md) - Process utilities

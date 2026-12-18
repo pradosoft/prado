@@ -16,10 +16,14 @@ Modal/non-modal dialog widget based on jQuery UI Dialog. Extends [TActivePanel](
 - `close()` - Closes the dialog client-side
 - `getOptions()` - Dialog options (modal, title, buttons, etc.)
 - `getValidOptions()` - Valid options: appendTo, autoOpen, buttons, closeOnEscape, dialogClass, draggable, height, hide, minHeight, minWidth, maxHeight, maxWidth, modal, position, resizable, show, title, width
-- `getValidEvents()` - Events: beforeClose, close, create, drag, dragStart, dragStop, focus, open, resize, resizeStart, resizeStop
+- `getValidEvents()` - Events: beforeClose, close, create, drag, dragStart, dragStop, focus, open, resize, resizeStart, resizeStop. Each has a matching `on<Event>($params)` method that raises `On<Event>` (`onBeforeClose`, `onClose`, `onCreate`, `onDrag`, `onDragStart`, `onDragStop`, `onFocus`, `onOpen`, `onResize`, `onResizeStart`, `onResizeStop`); a callback raises the event, and only when it has a handler is the client callback registered (@since 4.3.3 for all but `onOpen`)
 - `setGroupingText($value)` - Not supported (throws TNotSupportedException)
 - `render($writer)` - Handles client-side updates without destroying dialog
 
 ## See Also
 
 - [TJuiDialogButton](TJuiDialogButton.md)
+
+## Change Log
+
+- 4.3.3 — `TJuiDialog` defines `onBeforeClose`, `onClose`, `onCreate`, `onDrag`, `onDragStart`, `onDragStop`, `onFocus`, `onResize`, `onResizeStart`, and `onResizeStop`; `getValidEvents()` listed them but attaching a handler threw "event not defined" (#1669).

@@ -31,11 +31,11 @@ Auto-generated CRUD UI controls for Active Record classes. Scaffold views intros
 
 ## Subdirectory: `InputBuilder/`
 
-Driver-specific classes that map database column types to Prado form controls. See `InputBuilder/CLAUDE.md`.
+Driver-specific classes that map database column types to Prado form controls. See [`InputBuilder/INDEX.md`](InputBuilder/INDEX.md).
 
 ## Patterns & Gotchas
 
 - Scaffold controls are intended for **admin/prototype UI** — they generate functional but unstyled interfaces. Override the default CSS or use `IScaffoldEditRenderer` for production UIs.
-- The target `RecordClass` must be a fully qualified class name of a `TActiveRecord` subclass with `const TABLENAME` defined.
+- The target `RecordClass` must be a fully qualified class name of a [`TActiveRecord`](../TActiveRecord.md) subclass (its table is resolved as for any record: `const TABLE`, `table()`, or the lower-cased class name).
 - Column metadata is fetched via `TDbMetaData` — the correct driver subclass is selected automatically from the connection.
 - **Do not use scaffold controls with tables lacking a primary key** — PK is required for `findByPk()` and `delete()`.

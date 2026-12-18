@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDataGridPagerButtonType defines button types for datagrid pager.
+TDataGridPagerButtonType extends `\Prado\TEnumerable` (since 3.0.4) and defines the button types of the datagrid pager (`TDataGridPagerStyle::ButtonType`, default `LinkButton`).
 
 ## Constants
 

@@ -12,20 +12,21 @@ This file provides guidance to Agents when working with code in this repository.
 
 ## Purpose
 
-SQL Server (MSSQL) driver-specific implementations of the database metadata and query-builder abstractions.
+Microsoft SQL Server driver-specific implementations of the database metadata and query-builder abstractions (PDO drivers `sqlsrv`, `dblib`). These classes replace the removed `Prado\Data\Common\Mssql` classes and `TMssqlScaffoldInput` is now `TSqlSrvScaffoldInput`.
 
 ## Classes
 
-- **`TSqlSrvMetaData`** — Extends `TDbMetaData`. Queries SQL Server system catalog (`INFORMATION_SCHEMA`, `sys.*`) to build table/column metadata. Handles schema-qualified table names (`schema.table`).
+- **[`TSqlSrvMetaData`](./TSqlSrvMetaData.md)** — Extends `TDbMetaData`. `INFORMATION_SCHEMA` queries for columns, keys, and views; `catalog.schema.table` names; bracket quoting; `DEFAULT_SCHEMA` is `dbo`.
 
-- **`TSqlSrvTableInfo`** — Extends `TDbTableInfo`. SQL Server-specific table metadata; stores schema name separately from table name.
+- **[`TSqlSrvTableInfo`](./TSqlSrvTableInfo.md)** — Extends `TDbTableInfo`; implements `IDataHasSchema`. Adds `getCatalogName()`; full name is `[catalog].[schema].[table]`.
 
-- **`TSqlSrvTableColumn`** — Extends `TDbTableColumn`. Adds SQL Server column attributes: `identity` (auto-increment), `computed`, `xml` columns, `uniqueidentifier`.
+- **[`TSqlSrvTableColumn`](./TSqlSrvTableColumn.md)** — Extends `TDbTableColumn`. Always `string` PHP type; identity columns report `hasSequence()`; `timestamp` columns are excluded from writes.
 
-- **`TSqlSrvCommandBuilder`** — Extends `TDbCommandBuilder`. Generates SQL Server dialect queries: uses `TOP` for limiting rows (no `LIMIT`/`OFFSET` syntax pre-2012), brackets `[identifier]` quoting, `SCOPE_IDENTITY()` for last insert ID.
+- **[`TSqlSrvCommandBuilder`](./TSqlSrvCommandBuilder.md)** — Extends `TDbCommandBuilder`. `TOP` or `OFFSET`/`FETCH` paging, `MERGE` upsert family, `@@Identity` last insert id.
 
 ## Conventions
 
-- SQL Server uses `[brackets]` for identifier quoting — never backticks or double-quotes.
-- `LIMIT`/`OFFSET` is not supported in older SQL Server; the command builder uses `TOP` or `ROW_NUMBER()` windowing instead.
-- `identity` columns map to `getAutoIncrement() === true` on `TSqlSrvTableColumn`.
+- SQL Server quotes identifiers with `[brackets]`, but column aliases with double quotes.
+- Paging uses `TOP` for a limit and `OFFSET ... FETCH NEXT` (SQL Server 2012+) with an offset.
+- Upsert and insert-or-ignore require an active transaction.
+- `getLastInsertID()` uses `SELECT @@Identity`.

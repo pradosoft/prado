@@ -44,6 +44,14 @@ Dispatches method calls to the source record finder. When results are returned, 
 
 Fetches results for the current relationship.
 
+### `findForeignKeys($from, $matchesRecord, $loose = false, $exclude = [])` (protected)
+
+Finds the foreign key mapping between a table and a record from the table metadata. A metadata entry that holds several constraints to the same table (SQLite groups them) is split into one constraint per repeated foreign column (`splitForeignKeys()`). Columns in `$exclude` (parameter @since 4.3.3) are removed from each candidate and an emptied candidate is skipped, which lets the association table of a self-referencing MANY_TO_MANY relation resolve its second key. When no metadata foreign key matches and the relation names its foreign-key field(s), `synthesizeForeignKeys()` (@since 4.3.3) pairs the named fields positionally with the referenced record's primary keys; this makes relations work on stores without foreign-key metadata, and a count mismatch returns no mapping.
+
+### `findForeignObjects($fields, $indexValues)` (protected)
+
+Runs `findAllByIndex()` on the foreign finder with a clone of the relation criteria. `getNonNullIndexValues()` (@since 4.3.3) first drops key tuples that contain `null`; with none left the result is empty and no query runs.
+
 ## Properties
 
 ### Protected Properties
@@ -52,7 +60,7 @@ Fetches results for the current relationship.
 |----------|------|-------------|
 | `Context` | [`TActiveRecordRelationContext`](./TActiveRecordRelationContext.md) | The relation context |
 | `Criteria` | [`TActiveRecordCriteria`](../TActiveRecordCriteria.md) | Search criteria for the relation |
-| `SourceRecord` | [`TActiveRecord`](../../TActiveRecord.md) | The source record being queried |
+| `SourceRecord` | [`TActiveRecord`](../TActiveRecord.md) | The source record being queried |
 
 ## See Also
 
@@ -65,3 +73,6 @@ Fetches results for the current relationship.
 ## Category
 
 ActiveRecord Relations
+
+## Change Log
+- 4.3.3 — Foreign key lookup handles several constraints to one table and relations without foreign-key metadata; null keys no longer query; each lookup clones the criteria.

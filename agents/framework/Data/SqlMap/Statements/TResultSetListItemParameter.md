@@ -14,7 +14,7 @@ Result set list item parameter.
 
 ## Description
 
-`TResultSetListItemParameter` holds parameters for result set list items.
+`TResultSetListItemParameter` (extends `TComponent`) is the argument passed to a row delegate in `TMappedStatement::runQueryForList()`. The constructor is `__construct($result, $parameter, &$list)`. Read-only properties: `Result` (the mapped result object of the row), `Parameter` (the statement's parameter object) and `List` (the result list, returned by reference so the delegate can add to it).
 
 ## Category
 

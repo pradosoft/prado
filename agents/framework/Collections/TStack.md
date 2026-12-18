@@ -8,20 +8,19 @@
 **Namespace:** `Prado\Collections`
 
 ## Overview
-
-
 TStack implements a LIFO (Last-In-First-Out) stack data structure. Items are added to and removed from the top.
 
 ## Inheritance
 
-Extends [TComponent](../TComponent.md) and implements `IteratorAggregate`, `Countable`.
+Extends [TComponent](../TComponent.md) and implements `IteratorAggregate`, `Countable`. The constructor is `__construct($data = null)`; a non-null `$data` (array or `Traversable`) is loaded with `copyFrom()`. Methods declare no return types.
 
 ## Key Features
 
 - LIFO stack operations
 - `push()` / `pop()` / `peek()`
 - `contains()` to check for item existence
-- Iterable via foreach
+- Iterable via foreach; `getIterator()` returns an `\ArrayIterator` over the items in push order (bottom to top, not pop order)
+- `getCount()` / `count()` return the number of items
 
 ## Usage
 
@@ -49,7 +48,7 @@ $stack->contains('first');  // true
 ### push
 
 ```php
-public function push(mixed $item): void
+public function push($item)
 ```
 
 Pushes an item onto the stack.
@@ -57,31 +56,31 @@ Pushes an item onto the stack.
 ### pop
 
 ```php
-public function pop(): mixed
+public function pop()
 ```
 
-Pops and returns the top item. Throws exception if empty.
+Pops and returns the top item. Throws [TInvalidOperationException](../Exceptions/TInvalidOperationException.md) (`stack_empty`) if empty.
 
 ### peek
 
 ```php
-public function peek(): mixed
+public function peek()
 ```
 
-Returns the top item without removing it. Throws exception if empty.
+Returns the top item without removing it. Throws [TInvalidOperationException](../Exceptions/TInvalidOperationException.md) (`stack_empty`) if empty.
 
 ### contains
 
 ```php
-public function contains(mixed $item): bool
+public function contains($item)
 ```
 
-Checks if an item exists in the stack.
+Checks if an item exists in the stack, using strict (`===`) comparison.
 
 ### clear
 
 ```php
-public function clear(): void
+public function clear()
 ```
 
 Removes all items.
@@ -89,10 +88,18 @@ Removes all items.
 ### toArray
 
 ```php
-public function toArray(): array
+public function toArray()
 ```
 
-Returns all items as an array.
+Returns all items as an array, bottom of the stack first.
+
+### copyFrom
+
+```php
+public function copyFrom($data)
+```
+
+Clears the stack and pushes every item of an array or `Traversable` in order. Any other non-null value throws [TInvalidDataTypeException](../Exceptions/TInvalidDataTypeException.md) (`stack_data_not_iterable`).
 
 ## See Also
 

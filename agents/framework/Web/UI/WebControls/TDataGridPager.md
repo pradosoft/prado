@@ -8,13 +8,15 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDataGridPager represents a datagrid pager control. Acts as a naming container and bubbles OnCommand events.
 
-## Key Properties/Methods
+TDataGridPager extends `TPanel` and implements `INamingContainer` (since 3.0). The TDataGrid creates it for paging and raises `onPagerCreated` with a [`TDataGridPagerEventParameter`](./TDataGridPagerEventParameter.md).
 
-- `DataGrid` - Reference to the owning datagrid
-- `ItemType` - Always returns TListItemType::Pager
-- `bubbleEvent()` - Bubbles command events with item information
+## Methods
+
+- `__construct($dataGrid)` - Stores the owning grid.
+- `getDataGrid()` - The owning `TDataGrid`.
+- `getItemType()` - Always `TListItemType::Pager`.
+- `bubbleEvent($sender, $param)` - Wraps a `TCommandEventParameter` in a `TDataGridCommandEventParameter` (with the pager as item), re-bubbles it and returns `true`; any other parameter returns `false`.
 
 ## See Also
 

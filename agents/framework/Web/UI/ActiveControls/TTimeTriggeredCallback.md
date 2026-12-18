@@ -12,7 +12,7 @@ Triggers callback requests at fixed time intervals. Useful for polling scenarios
 
 ## Key Properties/Methods
 
-- `getInterval()` / `setInterval($value)` - Seconds between callbacks (must be positive)
+- `getInterval()` / `setInterval($value)` - Seconds between callbacks (must be positive, else `callback_interval_be_positive`); setting the same interval sends nothing to the client
 - `startTimer()` - Starts the timer
 - `stopTimer()` - Stops the timer
 - `getStartTimerOnLoad()` / `setStartTimerOnLoad($value)` - Auto-start on page load
@@ -21,3 +21,7 @@ Triggers callback requests at fixed time intervals. Useful for polling scenarios
 ## See Also
 
 - [TTriggeredCallback](./TTriggeredCallback.md), [TValueTriggeredCallback](./TValueTriggeredCallback.md), [TEventTriggeredCallback](./TEventTriggeredCallback.md)
+
+## Change Log
+
+- 4.3.3 — `setInterval()` sends nothing for an unchanged interval; a string or integer value always sent an update (#1660).

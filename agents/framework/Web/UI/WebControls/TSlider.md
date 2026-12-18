@@ -29,3 +29,7 @@ TSlider displays a slider for numeric input. It consists of a track defining the
 - [TSliderClientScript](./TSliderClientScript.md)
 - [TSliderDirection](./TSliderDirection.md)
 - [IDataRenderer](../../../IDataRenderer.md)
+
+## Change Log
+
+- 4.3.3 — `StepSize` is cast to a float, `loadPostData()` ignores a missing or non-scalar posted value, the client `disabled` option follows the inherited enabled state, and the `values` option is a re-indexed list of the values within `MinValue`..`MaxValue`.

@@ -19,3 +19,7 @@ TWizardStepCollection represents the collection of wizard steps owned by a TWiza
 
 - [TWizard](./TWizard.md)
 - [TWizardStep](./TWizardStep.md)
+
+## Change Log
+
+- 4.3.3 — `removeAt()` removes the step from the `MultiView` only when the view is still present.

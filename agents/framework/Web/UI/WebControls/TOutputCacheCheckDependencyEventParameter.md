@@ -12,8 +12,8 @@ TOutputCacheCheckDependencyEventParameter encapsulates the parameter data for th
 
 ## Key Properties/Methods
 
-- `getIsValid()` / `setIsValid($value)` - Whether the dependency remains valid (defaults to true)
-- `getCacheTime()` / `setCacheTime($value)` - Timestamp of the cached result
+- `getIsValid()` / `setIsValid($value)` - Whether the dependency remains valid (bool, defaults to `true`)
+- `getCacheTime()` / `setCacheTime($value)` - Timestamp of the cached result (integer, default `0`; `@since 3.1.1`)
 
 ## See Also
 

@@ -16,15 +16,36 @@ Supports polymorphic result mapping based on column values.
 
 `TDiscriminator` maps a column value to a sub-result-map for polymorphic result mapping (similar to Hibernate's discriminators).
 
+Extends `Prado\TComponent`.
+
+## Key Properties
+
+| Property | Description |
+|---|---|
+| `Column` | Name of the discriminator column |
+| `ColumnIndex` | Integer index of the discriminator column |
+| `Type` | Type of the column value |
+| `TypeHandler` | Type handler class for the column value |
+| `NullValue` | Value to treat as NULL |
+| `Mapping` (read-only) | The [`TResultProperty`](./TResultProperty.md) built by `initMapping()` |
+
 ## Key Methods
 
-### `getMapping()`
+### `addSubMap($subMap)`
 
-Returns the [`TResultProperty`](./TResultProperty.md) for the discriminator column.
+Registers a [`TSubMap`](./TSubMap.md) (the `<subMap>` element).
+
+### `initMapping($resultMap)`
+
+Creates the `Mapping` `TResultProperty` for the owning result map, copying `Column`, `ColumnIndex`, `Type`, `TypeHandler` and `NullValue`.
+
+### `initialize($manager)`
+
+Resolves each registered `TSubMap` to the `TResultMap` named by its `ResultMapping`, keyed by the sub map's `Value`. Called after the result maps have been loaded.
 
 ### `getSubMap($value)`
 
-Returns the [`TSubMap`](./TSubMap.md) for a specific discriminator value.
+Returns the [`TResultMap`](./TResultMap.md) for a discriminator value, or `null` when no sub map matches. (It returns the resolved result map, not the `TSubMap`.)
 
 ## See Also
 

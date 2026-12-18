@@ -16,7 +16,7 @@ Inherits from [`TMappedStatement`](./TMappedStatement.md).
 
 ## Description
 
-`TSelectMappedStatement` handles `<select>` statements.
+`TSelectMappedStatement` handles `<select>` statements. It overrides `executeInsert()` and `executeUpdate()` to throw `TSqlMapExecutionException` (`sqlmap_cannot_execute_insert`, `sqlmap_cannot_execute_update`). Note that `TSqlMapXmlMappingConfiguration` currently creates plain `TMappedStatement` objects for `<select>` and `<statement>` elements, so this class is not used by the XML loader.
 
 ## See Also
 

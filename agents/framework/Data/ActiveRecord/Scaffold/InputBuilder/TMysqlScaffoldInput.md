@@ -60,3 +60,6 @@ Creates a boolean checkbox for `tinyint(1)`, otherwise a standard integer contro
 ## Category
 
 ActiveRecord Scaffold InputBuilder
+
+## Change Log
+- 4.3.3 — `createIntegerControl()` returns the control for non-boolean integer columns (it returned nothing).

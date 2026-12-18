@@ -8,12 +8,13 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-Client-side options for TValidationSummary including hide/show event handlers.
 
-## Key Properties/Methods
+TClientSideValidationSummaryOptions extends `\Prado\Web\UI\TClientSideOptions` (since 3.0). It holds the client-side options of `TValidationSummary` (`ClientSide` property). Setters wrap the given JavaScript body in `function(summary, validators){ ... }`.
 
-- `OnHideSummary` - JavaScript code for when summary is hidden
-- `OnShowSummary` - JavaScript code for when summary is shown
+## Properties
+
+- `OnHideSummary` - JavaScript run when the summary is hidden.
+- `OnShowSummary` - JavaScript run when the summary is shown.
 
 ## See Also
 

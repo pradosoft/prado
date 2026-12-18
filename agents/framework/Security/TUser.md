@@ -21,7 +21,7 @@
 |---|---|---|---|
 | `Name` | `string` | guest name from manager | Username; stored in state |
 | `IsGuest` | `bool` | `true` | Setting to `true` resets name to guest name and clears roles |
-| `Roles` | `array` | `[]` | Merged with `dyDefaultRoles([])` dynamic event result on read |
+| `Roles` | `array` | `[]` | Merged with the `dyDefaultRoles` filter result (`callBehaviorsFilter('dyDefaultRoles', [])`) on read |
 | `StateChanged` | `bool` | `false` | Tracks whether any state mutation occurred (used by auth layer to re-save session) |
 
 ## Key Methods
@@ -68,7 +68,7 @@ State bag accessors for subclasses. `setState` sets `_stateChanged = true`; if `
 
 - **`getAutoGlobalListen()` returns `true`**, meaning `TUser` instances participate in global `fx*` event dispatch. Keep this in mind when attaching class behaviors to `IUser`.
 - **Setting `IsGuest = true`** resets the username to the manager's guest name and clears all roles — do not set it directly after populating a user; use only for logout-style flows.
-- **`getRoles()` always merges `dyDefaultRoles`** — the stored `Roles` state does _not_ include default roles. Conversely, `setRoles()` strips any roles that match `dyDefaultRoles` before storing, preventing duplication.
+- **`getRoles()` always merges the `dyDefaultRoles` filter result** — the stored `Roles` state does _not_ include default roles. Conversely, `setRoles()` strips any roles that match `dyDefaultRoles` before storing, preventing duplication.
 - **`StateChanged` flag** must be reset to `false` externally (by `TAuthManager`) after re-saving session; otherwise it will remain dirty indefinitely.
 - **Subclasses** should use `getState()`/`setState()` to add extra persisted user data (e.g., email, display name). Do not add public fields.
 - All state is serialized as a flat PHP array — avoid storing objects in state unless they are serializable.

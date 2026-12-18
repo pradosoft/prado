@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TWizardStartNavigationTemplate is the default navigation template for the first wizard step. It creates Next and Cancel buttons using the wizard's start navigation style settings.
+TWizardStartNavigationTemplate is the default navigation template for the first wizard step. It extends `TWizardNavigationTemplate` and creates Next and Cancel buttons using the wizard's `StartNextButtonStyle` and `CancelButtonStyle`, and registers them on the navigation container.
 
 ## Key Properties/Methods
 

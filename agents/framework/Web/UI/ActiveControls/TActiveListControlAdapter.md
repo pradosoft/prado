@@ -12,8 +12,8 @@ Adapts list controls ([TActiveDropDownList](./TActiveDropDownList.md), [TActiveL
 
 ## Key Properties/Methods
 
-- `setSelectedIndex($index)` - Select item by zero-based index
-- `setSelectedIndices($indices)` - Select multiple items by index
+- `setSelectedIndex($index)` - Select item by zero-based index (the prompt item, when present, shifts the offset by one; only indices below the item count, counting the prompt, update the client)
+- `setSelectedIndices($indices)` - Select multiple items by index (same prompt offset and range check)
 - `setSelectedValue($value)` - Select item by value
 - `setSelectedValues($values)` - Select multiple items by value
 - `clearSelection()` - Clear all selections
@@ -22,3 +22,7 @@ Adapts list controls ([TActiveDropDownList](./TActiveDropDownList.md), [TActiveL
 ## See Also
 
 - [TActiveControlAdapter](./TActiveControlAdapter.md), `IListControlAdapter`
+
+## Change Log
+
+- 4.3.3 — `setSelectedIndex()` and `setSelectedIndices()` skip an index equal to the item count.

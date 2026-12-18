@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDatePickerMode defines the enumerable type for the possible UI modes that a TDatePicker control can take. It specifies how the date picker is displayed and triggered.
+TDatePickerMode extends `\Prado\TEnumerable` (since 3.0.4; `Mode` default `Basic`). It defines the enumerable type for the possible UI modes that a TDatePicker control can take. It specifies how the date picker is displayed and triggered.
 
 ## Key Properties/Methods
 

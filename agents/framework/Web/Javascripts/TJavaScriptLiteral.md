@@ -12,9 +12,11 @@ TJavaScriptLiteral encloses string literals that should not be escaped by `TJava
 
 ## Key Properties/Methods
 
-- `__construct($s)` - Creates a literal wrapper around the given string
-- `__toString()` - Returns the raw string value
-- `toJavaScriptLiteral()` - Returns the string for JavaScript context
+- `__construct($s)` - Creates a literal wrapper around the given string (stored in the protected `$_s`)
+- `__toString()` - Returns the raw string value cast to `string`
+- `toJavaScriptLiteral()` - Returns `__toString()`; `TJavaScript::encode()` calls this to emit the value unescaped
+
+The class has no parent class and no interfaces. It has existed since 3.2.0.
 
 ## Usage
 

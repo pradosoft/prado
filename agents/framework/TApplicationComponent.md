@@ -21,7 +21,7 @@ TApplicationComponent is the base class for all application-related components i
 
 ### Application Integration
 - `getApplication()`: Returns the current application instance
-- `getService()`: Returns the current running service
+- `getService()`: Returns the current running service (`?IService`)
 - `getRequest()`: Returns the current user request module
 - `getResponse()`: Returns the response module
 - `getSession()`: Returns the user session module
@@ -33,7 +33,7 @@ TApplicationComponent is the base class for all application-related components i
 
 ### Global Event Support
 - `getAutoGlobalListen()`: Returns whether the component should automatically listen to global events (always returns true)
-- `getClassFxEvents()`: Caches 'fx' events for PRADO classes in application cache
+- `getClassFxEvents()`: Caches 'fx' events for classes in the `fxevent.cache` runtime file in Performance mode (see Caching Features)
 
 ## Framework Integration
 - Works as base class for TModule, TService, and UI controls
@@ -42,10 +42,10 @@ TApplicationComponent is the base class for all application-related components i
 - Connects to TApplication's module, service, and state management
 
 ## Caching Features
-- Implements caching for global event handling in Normal and Performance modes
-- Uses runtime cache file (fxevent.cache) for performance optimization
-- Caches event data based on application mode and class mappings
-- The process-wide lists live in `private static ?array $_classFx`, seeded from the first file read. A unit test resets it with `PradoUnit::setStaticProp()`; otherwise a stale test-app runtime file (e.g. `tests/unit/Security/app/runtime/`) that already lists the class suppresses the write.
+- `getClassFxEvents($class)` keeps the per-class `fx*` event lists across requests only in `TApplicationMode::Performance`, in the runtime file `fxevent.cache` (`FX_CACHE_FILE`). In every other mode (or with no application) it defers to `TComponent::getClassFxEvents()`, which computes the lists per process.
+- The lists live in `private static ?array $_classFx`, read once per process by `readFxCache()` (protected static, @since 4.3.3). The file is read with `unserialize(..., ['allowed_classes' => false])`; a missing or unreadable file, or one older than `TComposerReflection::getInstalledManifestsTime()` (a Composer package was installed, updated, or removed), yields an empty list.
+- A newly seen class is appended and the whole file rewritten (`LOCK_EX`). A deployment that changes an application class's `fx*` handlers must clear the file (`prado-cli cache/flush-all`).
+- A unit test resets `$_classFx` with `PradoUnit::setStaticProp()`; otherwise a stale test-app runtime file (e.g. `tests/unit/Security/app/runtime/`) that already lists the class suppresses the write.
 
 ## Standards Followed
 - PSR-4 autoloading compatibility
@@ -79,3 +79,7 @@ class MyControl extends TApplicationComponent
 
 ## Inheritance
 TApplicationComponent extends TComponent, providing application-level functionality to all PRADO components while maintaining full compatibility with the component architecture and behavior system.
+
+## Change Log
+
+- 4.3.3 — The fx-event cache is read and written only in Performance mode, is read once per process without object instantiation, and is discarded when a Composer package changes.

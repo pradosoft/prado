@@ -8,20 +8,20 @@
 **Namespace:** `Prado\I18N\core`
 
 ## Overview
-Exception thrown when unable to read or write message source data (file system errors, permission issues).
+Exception class for failures to read or write message source data. It extends `TException` (not `TIOException`) and declares no members of its own; the error message is supplied by the thrower. No framework class throws it currently; it is available to custom [IMessageSource](./IMessageSource.md) implementations.
 
 ## Example
 
 ```php
 try {
-    $source->save('messages');
+    // custom message source that cannot write its translation file
+    throw new TMessageSourceIOException('Unable to write translation file.');
 } catch (TMessageSourceIOException $e) {
-    // Unable to write to translation file
     echo "Error: " . $e->getMessage();
 }
 ```
 
 ## See Also
 
-- `TIOException` - Base I/O exception
-- [MessageSource](./MessageSource.md) - Sources that may throw this
+- [TException](../../Exceptions/TException.md) - Base exception
+- [MessageSource](./MessageSource.md) - Message source base class

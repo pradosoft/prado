@@ -1,13 +1,24 @@
 # Data/Common/SUMMARY.md
 
-Driver-agnostic base classes for database schema introspection and SQL query building; each database driver has a subdirectory extending these abstractions.
+Driver-agnostic interfaces and SQL base classes for database schema introspection and command building; each database driver has a subdirectory extending the SQL base classes.
+
+## Interfaces
+
+- **`IDataMetaData`** / **`IDbMetaData`** — schema handler contract; the `IDb` marker adds identifier quoting.
+- **`IDataCriteriaBuilder`** / **`IDataCommandBuilder`** / **`IDbCommandBuilder`** — criteria factories, SQL-shaped CRUD and upsert factories, SQL-text helpers.
+- **`IDataTableInfo`** / **`IDataColumn`** / **`IDbColumn`** — table and column metadata contracts.
+- **`IDataHasSchema`** / **`IDataSchemalessTableInfo`** — capability markers (schema namespace; no authoritative columns).
 
 ## Classes
 
-- **`TDbMetaData`** — Abstract base for schema introspection; method: `getTableInfo($tableName)` returns `TDbTableInfo` (cached); static factory: `createMetaData($connection)` selects driver subclass from PDO driver name.
+- **`TDbMetaData`** — abstract base for schema introspection; static factory `getInstance($connection)`; `getTableInfo()` caches, `clearTableInfo()` evicts.
 
-- **`TDbCommandBuilder`** — Base query builder; methods: `createFindCommand()`, `createInsertCommand()`, `createUpdateCommand()`, `createDeleteCommand()`, `createCountCommand()`, `applyLimitOffset()`.
+- **`TDbCommandBuilder`** — base query builder for one table; CRUD, count, insert-or-ignore and upsert (MERGE helper), criteria factories, search with `ESCAPE`.
 
-- **`TDbTableInfo`** — Schema data for one table; properties: `TableName`, `Columns`, `PrimaryKeys`, `ForeignKeys`; method: `createCommandBuilder($connection)`.
+- **`TDbTableInfo`** — schema data for one table; `TMap` of columns, primary and foreign keys, schema-gated `getSchemaName()`.
 
-- **`TDbTableColumn`** — Schema data for one column; properties: `ColumnName`, `ColumnId`, `DbType`, `PhpType`, `IsPrimaryKey`, `IsExcluded`, `AllowNull`, `DefaultValue`, `SequenceName`; method: `getAutoIncrement()`.
+- **`TDbTableColumn`** — schema data for one column; `getPHPType()`, `getParamType()`, `hasSequence()`, `getIsExcluded()`.
+
+## Drivers
+
+`Firebird/`, `Ibm/`, `Mysql/`, `Oracle/` (adds `TOracleDbCommand`), `Pgsql/`, `Sqlite/`, and `SqlSrv/` (replaces the removed `Mssql/`) each provide `T{Driver}MetaData`, `T{Driver}CommandBuilder`, `T{Driver}TableInfo`, and `T{Driver}TableColumn`.

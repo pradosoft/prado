@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDataListItemCollection represents a collection of data list items. Only TControl descendants can be added.
+TDataListItemCollection extends `\Prado\Collections\TList` (since 3.0) and represents the data list items. `insertAt()` accepts only `TControl` descendants and otherwise throws `TInvalidDataTypeException` (`datalistitemcollection_datalistitem_required`).
 
 ## Key Properties/Methods
 

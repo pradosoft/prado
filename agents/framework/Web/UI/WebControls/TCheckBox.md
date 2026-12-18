@@ -8,121 +8,38 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TCheckBox displays a check box on the page. It supports both single and tri-state check boxes with various configuration options for display, validation, and user experience.
+TCheckBox displays a check box (`<input type="checkbox">`) with an optional label. It extends [`TWebControl`](./TWebControl.md) and implements `IPostBackDataHandler`, `IValidatable`, `IDataRenderer` (`Data` aliases `Checked`), and `ISurroundable`. [`TRadioButton`](./TRadioButton.md) extends it.
 
-## Key Features
-- **Check Box States**: Supports checked, unchecked, and indeterminate (tri-state) modes
-- **Validation Integration**: Works with PRADO validation framework
-- **Postback Handling**: Supports AutoPostBack with validation
-- **Event Handling**: Raises OnCheckedChanged event for state changes
-- **Display Customization**: Caption positioning and appearance control
-- **Accessibility**: Support for labels and screen readers
+## Properties
+| Property | Default | Notes |
+|---|---|---|
+| `Checked` | `false` | Whether the box is checked |
+| `Text` | `''` | Label text; a non-empty text renders a `<label>` |
+| `TextAlign` | `Right` | `TTextAlign`: label `Left` or `Right` of the box |
+| `Value` | `''` | The `value` attribute posted when checked; falls back to the `value` entry of `InputAttributes` or `Attributes` |
+| `AutoPostBack` | `false` | Posts back on click |
+| `CausesValidation` | `true` | Validates `ValidationGroup` on an auto-postback change |
+| `ValidationGroup` | `''` | |
+| `EnableClientScript` | `true` | Registers the `Prado.WebUI.TCheckBox` postback script |
+| `LabelAttributes` / `InputAttributes` | empty | `TAttributeCollection`s rendered on the `<label>` / `<input>` |
+| `IsValid` | `true` | Written by validators |
 
-## Core Properties
-- `Checked` (bool): Whether check box is checked (true/false or tri-state)
-- `Text` (string): Text caption displayed beside check box
-- `TextAlign` (string): Text alignment (Left or Right) relative to check box
-- `AutoPostBack` (bool): Whether postback occurs on check box change
-- `CausesValidation` (bool): Whether validation occurs on check box change
-- `ValidationGroup` (string): Validation group for restriction
-- `Value` (string): Value associated with check box state
-- `CheckedValue` (string): Value when check box is checked
-- `UncheckedValue` (string): Value when check box is unchecked
-- `EnableClientScript` (bool): Whether JavaScript is rendered
-- `TriState` (bool): Whether check box supports tri-state (checked/unchecked/indeterminate)
+## Events
+- `OnCheckedChanged` (`onCheckedChanged($param)`): raised from `raisePostDataChangedEvent()` when `Checked` differs from the previous postback. With `AutoPostBack` and `CausesValidation`, the page validates `ValidationGroup` first.
 
-## Core Events
-- `OnCheckedChanged`: Raised when check box state changes between posts
-- `OnLoadPostData`: Raised when postback data is loaded
-
-## Check Box States
-- **False**: Unchecked state (default)
-- **True**: Checked state
-- **Null**: Indeterminate state (tri-state mode)
-
-## Core Methods
-
-### State Management
-- `getChecked()`: Gets check box state (true, false, or null)
-- `setChecked($value)`: Sets check box state
-- `isChecked()`: Checks if check box is checked
-- `isUnchecked()`: Checks if check box is unchecked
-- `isIndeterminate()`: Checks if check box is in indeterminate state
-- `getTriState()`: Gets tri-state support status
-- `setTriState($value)`: Sets tri-state support status
-
-### Text and Display
-- `getText()`: Gets text caption
-- `setText($value)`: Sets text caption
-- `getTextAlign()`: Gets text alignment (Left or Right)
-- `setTextAlign($value)`: Sets text alignment
-- `getValue()`: Gets associated value
-- `setValue($value)`: Sets associated value
-- `getCheckedValue()`: Gets value when checked
-- `setCheckedValue($value)`: Sets value when checked
-- `getUncheckedValue()`: Gets value when unchecked
-- `setUncheckedValue($value)`: Sets value when unchecked
-
-### Validation
-- `validate()`: Validates check box state
-- `getIsValid()`: Gets validation status
-- `setIsValid($value)`: Sets validation status
-- `getCausesValidation()`: Gets validation trigger status
-- `setCausesValidation($value)`: Sets validation trigger status
-- `getValidationGroup()`: Gets validation group
-- `setValidationGroup($value)`: Sets validation group
-
-### Postback Handling
-- `loadPostData($key, $values)`: Loads postback data for check box
-- `raisePostDataChangedEvent()`: Raises post data changed event
-- `getAutoPostBack()`: Gets auto-postback status
-- `setAutoPostBack($value)`: Sets auto-postback status
-- `getHasChanged()`: Checks if check box state has changed
-- `raisePostBackEvent()`: Raises postback event
-
-### Client Script
-- `getEnableClientScript()`: Gets JavaScript rendering status
-- `setEnableClientScript($value)`: Sets JavaScript rendering status
-
-### Rendering
-- `getTagName()`: Gets HTML tag name ('input')
-- `addAttributesToRender($writer)`: Adds input attributes to HTML writer
-- `renderBeginTag($writer)`: Renders opening input tag
-- `renderEndTag($writer)`: Renders closing input tag (not applicable for input tags)
-- `renderContents($writer)`: Renders text content (if applicable)
-- `render($writer)`: Renders complete HTML input tag
-
-### HTML Generation
-- Renders as `<input type="checkbox">` with appropriate attributes
-- Supports both checked and unchecked states
-- Includes value attributes for form submission
-- Supports label association for accessibility
+## Postback and Rendering
+- `loadPostData($key, $values)` sets `Checked` and `Value` from the posted key and reports a change; a non-scalar posted value (an array from `name[]`) changes nothing.
+- `getValidationPropertyValue()` returns `Checked`.
+- The control wraps itself in a `<span id="<ClientID>_parent">` (`getSurroundingTag()`, `getSurroundingTagID()`) when `getSpanNeeded()` is true, that is when `Text` is non-empty. The control's `Attributes` render on the span, except `value` and `onclick`, which render on the `<input>`.
+- `renderLabel()` and `renderInputTag()` are the protected rendering hooks.
 
 ## Usage Example
-```php
-// Create check box
-$checkBox = new TCheckBox();
-$checkBox->ID = "agreeCheckBox";
-$checkBox->Text = "I agree to the terms and conditions";
-$checkBox->setChecked(true);
-
-// Set validation
-$checkBox->setCausesValidation(true);
-$checkBox->setValidationGroup("Terms");
-
-// Set auto-postback
-$checkBox->setAutoPostBack(true);
-
-// Handle events
-$checkBox->onCheckedChanged = function($sender, $param) {
-    if ($sender->getChecked()) {
-        // User agreed
-    } else {
-        // User disagreed
-    }
-};
-
-// Render
-$writer = new [THtmlWriter](../THtmlWriter.md)();
-$checkBox->render($writer);
+```xml
+<com:TCheckBox ID="agree" Text="I agree to the terms" AutoPostBack="true"
+    OnCheckedChanged="agreeChanged" ValidationGroup="Terms" />
 ```
+
+## Change Log
+
+- 4.3.3 — `loadPostData()` ignores non-scalar posted values.
+- 4.3.3 — A custom `onclick` attribute stays in `Attributes` after rendering (it was removed), so it renders again on re-render.

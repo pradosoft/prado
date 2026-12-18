@@ -14,20 +14,24 @@ Database-backed message source. Stores translations in two tables: `catalogue` (
 ```sql
 CREATE TABLE catalogue (
     cat_id INTEGER PRIMARY KEY,
-    name VARCHAR(255),      -- e.g., 'messages.en_US'
-    date_modified INTEGER
+    name VARCHAR NOT NULL,   -- catalogue + variant, e.g. 'messages.en_US'
+    source_lang VARCHAR, target_lang VARCHAR,
+    date_created INT, date_modified INT, author VARCHAR
 );
 
 CREATE TABLE trans_unit (
-    id INTEGER,
-    cat_id INTEGER,
-    source VARCHAR(255),     -- original text
-    target VARCHAR(255),    -- translated text
+    msg_id INTEGER PRIMARY KEY,
+    cat_id INTEGER NOT NULL DEFAULT 1,
+    id VARCHAR,              -- per-catalogue running number
+    source TEXT,             -- original text
+    target TEXT,             -- translated text
     comments TEXT,
-    date_added INTEGER,
-    date_modified INTEGER
+    date_added INT, date_modified INT, author VARCHAR,
+    translated INT NOT NULL DEFAULT 0
 );
 ```
+
+The complete scripts for MySQL, PostgreSQL, and SQLite are in `framework/I18N/schema/` (`mysql.sql`, `postgresql.sql`, `sqlite.sql`).
 
 ## Usage
 
@@ -48,7 +52,7 @@ echo $formatter->format('Hello');
 
 ### `getDbConnection(): TDbConnection`
 
-Get the database connection.
+Get the database connection (from `TDbPropertiesTrait`). Parameters are bound with the connection class's `PARAM_STR`/`PARAM_INT` constants, so a non-PDO `TDbConnection` subclass works.
 
 ### `loadData($variant): array`
 
@@ -56,7 +60,7 @@ Load translations for a catalogue+variant.
 
 ### `save($catalogue = 'messages'): bool`
 
-Save untranslated messages to database.
+Save untranslated messages to database; a missing catalogue reports `false`.
 
 ### `update($text, $target, $comments, $catalogue = 'messages'): bool`
 
@@ -72,6 +76,9 @@ Delete a translation.
 |--------|-----|
 | `getConnectionInvalidExceptionKey()` | `'messagesource_connectionid_invalid'` |
 | `getConnectionRequiredExceptionKey()` | `'messagesource_connectionid_required'` |
+
+## Change Log
+- 4.3.3 — `catalogues()` reads the `name` column; a missing catalogue (`false` from the id query) is detected; `updateCatalogueTime()` reports success by affected rows.
 
 ## See Also
 

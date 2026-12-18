@@ -12,12 +12,12 @@ Iterator for traversing items in a paged TMap. Used by [TPagedDataSource](./TPag
 
 ## Implementation
 
-Implements PHP's Iterator interface.
+Implements `\Iterator`. The `$count` is clamped to the items remaining in the map. The constructor obtains `$map->getIterator()`; `rewind()` advances it `$startIndex` steps, so seeking is linear.
 
 ## Constructor
 
 ```php
-public function __construct(TMap $map, int $startIndex, int $count)
+public function __construct(TMap $map, $startIndex, $count)
 ```
 
 - `$map` - The TMap to iterate
@@ -27,7 +27,7 @@ public function __construct(TMap $map, int $startIndex, int $count)
 ## Iterator Methods
 
 - `rewind()` - Reset to start of page
-- `key()` - Return key of current item
+- `key()` - Return the map key of the current item
 - `current()` - Return item at current position
 - `next()` - Advance to next item
 - `valid()` - Check if still within page bounds

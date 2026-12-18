@@ -10,9 +10,11 @@
 **Since:** 4.3.3
 
 ## Overview
-`TFirebirdTableColumn` describes the column metadata of a Firebird database table. Maps Firebird SQL types to PHP primitive types and exposes IDENTITY (auto-increment) column information for Firebird 3+.
+`TFirebirdTableColumn` is the column metadata created by [`TFirebirdMetaData`](./TFirebirdMetaData.md). It maps Firebird SQL types to PHP primitive types and reports IDENTITY (auto-increment) columns of Firebird 3+ as sequences.
 
-## PHP Type Mapping
+## Type Mapping
+
+`getPHPType()` compares the upper-cased `DbType`:
 
 | PHP Type | Firebird Types |
 |----------|----------------|
@@ -21,13 +23,15 @@
 | `float` | `FLOAT`, `DOUBLE PRECISION`, `DECIMAL`, `NUMERIC`, `DECFLOAT(16)`, `DECFLOAT(34)` |
 | `string` | All other types (`CHAR`, `VARCHAR`, `DATE`, `TIME`, `TIMESTAMP`, `BLOB`, `TEXT`, etc.) |
 
-## Key Methods
+## Members
 
 | Method | Return | Description |
 |--------|--------|-------------|
 | `getPHPType()` | `string` | Returns the PHP primitive type for this column. |
 | `getAutoIncrement()` | `bool` | `true` if this is a Firebird 3+ IDENTITY column. |
-| `hasSequence()` | `bool` | Alias for `getAutoIncrement()`. Used by [`TFirebirdCommandBuilder`](./TFirebirdCommandBuilder.md) to detect last-insert-ID support. |
+| `hasSequence()` | `bool` | Alias for `getAutoIncrement()`. [`TFirebirdCommandBuilder`](./TFirebirdCommandBuilder.md) uses it to find the identity column for `RETURNING`. |
+
+`getParamType()` is inherited and follows `getPHPType()` (`float` columns bind as `PARAM_STR`). `getSequenceName()` stays null.
 
 ## See Also
 

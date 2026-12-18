@@ -7,6 +7,7 @@
 **Location:** `framework/Web/UI/WebControls/TSection.php`
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `THtmlElement`
+**Since:** 4.3.3
 
 ## Overview
 TSection represents the HTML5 `<section>` element — a generic section of a document such as a chapter or a topic. Use `<section>` when the content is a thematic grouping; use `<div>` (or `TPanel`) for purely presentational grouping.
@@ -37,5 +38,3 @@ Inherits all properties from [TWebControl](./TWebControl.md) and [THtmlElement](
 - [THtmlElement](./THtmlElement.md)
 - [TArticle](./TArticle.md)
 - [TMain](./TMain.md)
-
-**@since 4.3.3**

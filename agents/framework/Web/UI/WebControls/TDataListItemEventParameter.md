@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-Event parameter for TDataList onItemCreated and onItemDataBound events.
+Event parameter for TDataList onItemCreated and onItemDataBound events. Extends `\Prado\TEventParameter` (since 3.0).
 
 ## Key Properties/Methods
 

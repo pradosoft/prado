@@ -7,6 +7,7 @@
 **Location:** `framework/Collections/TList.php`
 **Namespace:** `Prado\Collections`
 **Extends:** [TComponent](../TComponent.md)
+**Implements:** `IteratorAggregate`, `ArrayAccess`, `Countable`
 
 ## Overview
 Integer-indexed ordered collection. The primary extension point is `insertAt()` and `removeAt()` — subclasses override these rather than `add()`/`remove()`. All collection classes in Prado extend `TComponent` and support the standard property/event system.
@@ -82,3 +83,7 @@ class TypedList extends TList
 | [TPagedList](./TPagedList.md) | Lazily-paged list with `OnFetchData` |
 | [TQueue](./TQueue.md) | FIFO using `enqueue()`/`dequeue()` |
 | [TStack](./TStack.md) | LIFO using `push()`/`pop()` |
+
+## Change Log
+
+- 4.3.3 — `_getZappableSleepProps()` excludes the protected `_r` read-only flag when it is `null` (it named the private slot of `TList`, which no longer matched the property).

@@ -16,9 +16,10 @@ Extends [TList](./TList.md) with specific handling for `TListItem` objects.
 
 ## Key Features
 
-- Only accepts `TListItem` objects or strings
-- Creates `TListItem` objects automatically when strings are added
-- Provides `createListItem()` extension point for customization
+- Only accepts `TListItem` objects or strings; any other item throws [TInvalidDataTypeException](../Exceptions/TInvalidDataTypeException.md) (`listitemcollection_item_invalid`)
+- Creates a `TListItem` with that text when a string is added
+- Provides `createListItem($index = -1)` (public; creates, adds or inserts, and returns a new item) and the protected `createNewListItem($text = null)` factory, which subclasses override to create their own item type
+- Implements `loadState($state)` / `saveState()` for control state (`saveState()` returns the items array, or null when empty)
 
 ## Usage
 
@@ -28,8 +29,8 @@ $items->add('Option 1');  // Creates TListItem automatically
 $items->add('Option 2');
 $items->insertAt(0, 'New Option');
 
-// Find by value
-$index = $items->findIndexByValue('Option 1');
+// Find by text
+$index = $items->findIndexByText('Option 1');  // 0
 ```
 
 ## Key Methods
@@ -37,18 +38,21 @@ $index = $items->findIndexByValue('Option 1');
 ### insertAt
 
 ```php
-public function insertAt($index, $item): void
+public function insertAt($index, $item)
 ```
 
-Inserts a TListItem or string at the specified index.
+Inserts a `TListItem`, or a string that is converted to a `TListItem` with that text, at the specified index.
 
-### findIndexByValue
+### Find methods
 
 ```php
-public function findIndexByValue(string $value, bool $includeDisabled = false): int
+public function findIndexByValue($value, $includeDisabled = true)
+public function findIndexByText($text, $includeDisabled = true)
+public function findItemByValue($value, $includeDisabled = true)
+public function findItemByText($text, $includeDisabled = true)
 ```
 
-Finds the index of an item by its value.
+The value or text is converted to a string and compared strictly (`===`) with each item's `getValue()` / `getText()`. The index methods return `-1` when nothing matches; the item methods return `null`. Disabled items are skipped when `$includeDisabled` is false.
 
 ## See Also
 

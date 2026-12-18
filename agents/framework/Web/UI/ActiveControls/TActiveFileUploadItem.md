@@ -12,8 +12,10 @@ Represents a single uploaded file from TActiveFileUpload. Needed especially when
 
 ## Key Properties/Methods
 
-- `saveAs($fileName, $deleteTempFile)` - Saves uploaded file to specified location
+- `saveAs($fileName, $deleteTempFile = true): bool` - Saves the uploaded file; returns false unless the error code is `UPLOAD_ERR_OK` and the local file exists. With `$deleteTempFile` true the file is moved with `rename()` (so it cannot be saved again), otherwise copied with `copy()`
+
+Declaration: `class TActiveFileUploadItem extends TFileUploadItem`, since 4.0.
 
 ## See Also
 
-- `TFileUploadItem`, `TActiveFileUpload`
+- `TFileUploadItem`, [TActiveFileUpload](./TActiveFileUpload.md)

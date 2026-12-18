@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDisplayStyle defines styles for web control display.
+TDisplayStyle extends `\Prado\TEnumerable` (since 3.1) and defines styles for web control display (`TWebControl::DisplayStyle`, default `Fixed`).
 
 ## Constants
 

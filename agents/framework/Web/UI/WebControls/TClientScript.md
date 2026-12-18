@@ -8,14 +8,18 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TClientScript allows importing PRADO client scripts and custom JavaScript from templates. Multiple scripts can be specified via the PradoScripts property.
 
-## Key Properties/Methods
+TClientScript extends `TControl` (since 3.0). It registers PRADO client scripts and renders custom JavaScript from a template. The control body is rendered as a `<script>` block wrapped in CDATA.
 
-- `PradoScripts` - Comma-delimited list of JS libraries (prado, effects, ajax, validator, etc.)
-- `ScriptUrl` - Custom JavaScript file URL
-- `FlushScriptFiles` - Whether to flush script files before rendering script block
-- `onPreRender()` - Registers requested client scripts
+## Properties
+
+- `PradoScripts` (string, default `''`) - Comma- or whitespace-delimited list of PRADO script libraries; each is registered with `registerPradoScript()` in `onPreRender()`.
+- `ScriptUrl` (string, default `''`) - URL of a custom script file rendered as `<script src>`.
+- `FlushScriptFiles` (bool, default `true`) - Whether pending script files are flushed (via `flushScriptFiles()`) before the custom script is rendered.
+
+## Rendering
+
+`render()` flushes script files if `FlushScriptFiles` is set, then renders the `ScriptUrl` tag, then the body block (only when the control has child controls).
 
 ## See Also
 

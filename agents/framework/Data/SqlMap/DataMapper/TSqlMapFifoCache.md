@@ -14,21 +14,19 @@ First In, First Out (FIFO) cache implementation.
 
 ## Description
 
-`TSqlMapFifoCache` implements a FIFO eviction cache using a fixed-size circular buffer.
+`TSqlMapFifoCache` implements a FIFO eviction cache on top of [`TSqlMapCache`](./TSqlMapCache.md): `set()` appends the key to the key list and, when the list exceeds `CacheSize` (default 100), removes the oldest key and its value. Reading does not change the eviction order.
 
 ## Key Methods
 
 ### `get($key)`
 
-Retrieves a cached value.
+Returns the cached value, or `null` when absent.
 
-### `put($key, $value)`
+### `set($key, $value, $expire = 0, $dependency = null)`
 
-Stores a value in the cache.
+Stores a value and evicts as described above; returns `true`. `$expire` and `$dependency` are ignored.
 
-### `flush()`
-
-Clears all cached entries.
+`flush()` and `delete($key)` are inherited from `TSqlMapCache`.
 
 ## See Also
 

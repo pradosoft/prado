@@ -22,3 +22,7 @@ Active counterpart to TDatePicker. Triggers callback when date selection changes
 ## See Also
 
 - `TDatePicker`, [ICallbackEventHandler](./ICallbackEventHandler.md), [TActiveDatePickerClientScript](./TActiveDatePickerClientScript.md)
+
+## Change Log
+
+- 4.3.3 — `setText()` reads the `DateInputMode` (the 4.4 name; `InputMode` is deprecated).

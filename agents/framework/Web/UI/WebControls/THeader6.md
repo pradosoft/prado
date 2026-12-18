@@ -8,11 +8,11 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THeader6 is a simple control for rendering h6 elements with theme support. It extends THtmlElement and allows themes to redefine the TagName via TWebControlDecorator.
+THeader6 is a simple control for rendering h6 elements with theme support. It extends THtmlElement (since 3.2a) and allows themes to redefine the TagName via TWebControlDecorator.
 
 ## Key Properties/Methods
 
-- `getDefaultTagName()` - Returns 'h6'
+- `getDefaultTagName()` - Returns 'h6' (`TagName` can still be set, for example by a skin)
 
 ## See Also
 

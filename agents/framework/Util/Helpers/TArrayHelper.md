@@ -8,14 +8,14 @@
 **Namespace:** `Prado\Util\Helpers`
 
 ## Overview
-Static utility class for array operations.
+Static utility class for array operations (`@since 4.3.0`).
 
 ## Key Methods
 
 | Method | Description |
 |--------|-------------|
-| `array_is_list(array\|Traversable $array): bool` | Determines if array is a list (consecutive integer keys from 0) |
+| `static array_is_list(array\|Traversable $array): bool` | Determines if the array or `Traversable` is a list (keys are consecutive integers from 0). Delegates to the native `array_is_list()` for plain arrays; iterates and compares keys for a `Traversable`. |
 
 ## See Also
 
-- PHP's built-in `array_is_list()` (PHP 8.1+)
+- PHP's built-in `array_is_list()` (PHP 8.1+), which accepts arrays only

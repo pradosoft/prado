@@ -6,134 +6,104 @@
 ## Class Info
 **Location:** `framework/Util/TSignalsDispatcher.php`
 **Namespace:** `Prado\Util`
+**Extends:** [`TComponent`](../TComponent.md)
+**Implements:** [`ISingleton`](../ISingleton.md)
+**Uses trait:** [`TPriorityPropertyTrait`](../Collections/TPriorityPropertyTrait.md)
+**Since:** 4.3.0
 
 ## Overview
-Singleton POSIX signal dispatcher. Translates OS signals into PRADO global (`fx*`) events so application code can react to `SIGTERM`, `SIGINT`, `SIGCHLD`, `SIGALRM`, and others without using `pcntl_signal()` directly.
+`TSignalsDispatcher` turns POSIX process signals into PRADO global (`fx`) events, so application code and behaviors react to `SIGTERM`, `SIGINT`, `SIGCHLD`, `SIGALRM`, and the others without calling `pcntl_signal()`. It also manages a time queue of alarm callbacks on `SIGALRM`, and per-PID handlers for `SIGCHLD`. Signal functions need the `pcntl` extension; without it, `hasSignals()` is false, the class still loads (the `SIG*` constants are defined as POSIX stubs), and the signal methods return null. [`TApplicationSignals`](./Behaviors/TApplicationSignals.md) is the usual way to use it in an application; [`TProcessHelper`](./Helpers/TProcessHelper.md) supplies the process checks.
 
-Implements `ISingleton`. Requires the PHP `pcntl` extension.
-
-## Singleton
+## Singleton and Attachment
 
 ```php
-$dispatcher = TSignalsDispatcher::singleton();           // create if not exists
-$dispatcher = TSignalsDispatcher::singleton(false);      // return existing or null
-TSignalsDispatcher::singleton()->attach();               // install signal handlers
-TSignalsDispatcher::singleton()->detach();               // restore prior handlers
+$dispatcher = TSignalsDispatcher::singleton();       // creates and attaches, null without pcntl
+$dispatcher = TSignalsDispatcher::singleton(false);  // existing instance or null
 ```
 
-## Signal → Event Mapping
+`new TSignalsDispatcher()` calls `attach()`. The first instance becomes the singleton even without `pcntl` (it can then track child PIDs); a later `attach()` returns false.
+
+| Method | Description |
+|--------|-------------|
+| `attach(): bool` | Sets the singleton, turns async signals on (once), and, for each signal of `SIGNAL_MAP`, saves the prior handler and installs the dispatcher as `pcntl_signal` handler. A prior callable handler is wrapped and attached to the signal's event at `PriorHandlerPriority`, so the application handlers run first or last as the priority says. `SIGALRM` is routed to `ring()` and a pending alarm is adopted into the time queue; `SIGCHLD` is routed to `delegateChild()`. |
+| `detach(): bool` | For the singleton only: restores the prior handlers and the prior async mode, and clears the alarms and PID handlers. |
+| `__invoke(int $signal, $signalInfo = null)` | The installed handler. Raises the signal's event with a [`TSignalParameter`](./TSignalParameter.md) (`IsExiting` true for `EXIT_SIGNALS`, exit code `128 + signal`) and throws `TExitException` with that code when the parameter is exiting afterward. |
+
+## Signals and Events
+
+`SIGNAL_MAP` maps each signal to its event constant:
+
+| Signal | Constant (value) | Exits by default |
+|--------|------------------|------------------|
+| `SIGALRM` | `FX_SIGNAL_ALARM` (`fxSignalAlarm`) | no; handled by `ring()` |
+| `SIGHUP` | `FX_SIGNAL_HANG_UP` (`fxSignalHangUp`) | yes |
+| `SIGINT` | `FX_SIGNAL_INTERRUPT` (`fxSignalInterrupt`) | yes |
+| `SIGQUIT` | `FX_SIGNAL_QUIT` (`fxSignalQuit`) | yes |
+| `SIGTRAP` | `FX_SIGNAL_TRAP` (`fxSignalTrap`) | no |
+| `SIGABRT` | `FX_SIGNAL_ABORT` (`fxSignalAbort`) | yes |
+| `SIGUSR1`, `SIGUSR2` | `FX_SIGNAL_USER1`, `FX_SIGNAL_USER2` | no |
+| `SIGTERM` | `FX_SIGNAL_TERMINATE` (`fxSignalTerminate`) | yes |
+| `SIGCHLD` | `FX_SIGNAL_CHILD` (`fxSignalChild`) | no; handled by `delegateChild()` |
+| `SIGCONT` | `FX_SIGNAL_CONTINUE` | no |
+| `SIGTSTP` | `FX_SIGNAL_TERMINAL_STOP` | no |
+| `SIGTTIN`, `SIGTTOU` | `FX_SIGNAL_BACKGROUND_READ`, `FX_SIGNAL_BACKGROUND_WRITE` | no |
+| `SIGURG` | `FX_SIGNAL_URGENT` | no |
+
+`EXIT_SIGNALS` (`[signal => true]`) also lists `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGPIPE`, `SIGSEGV`, and `SIGSYS`, which the dispatcher does not map. A handler cancels the exit with `$param->setIsExiting(false)`.
+
+`hasEvent()`, `hasEventHandler()`, `getEventHandlers()`, and `raiseEvent()` accept the integer signal as the event name, and the name `pid:<n>` for the handlers of a child PID (`signalsdispatcher_bad_pid` for a non-numeric PID). `getSignalFromEvent(string $event): ?int` maps back.
+
+## Alarms (`SIGALRM`)
 
 ```php
-TSignalsDispatcher::SIGNAL_MAP = [
-    SIGALRM  => 'fxSignalAlarm',
-    SIGHUP   => 'fxSignalHangUp',
-    SIGINT   => 'fxSignalInterrupt',
-    SIGQUIT  => 'fxSignalQuit',
-    SIGTRAP  => 'fxSignalTrap',
-    SIGABRT  => 'fxSignalAbort',
-    SIGUSR1  => 'fxSignalUser1',
-    SIGUSR2  => 'fxSignalUser2',
-    SIGTERM  => 'fxSignalTerminate',
-    SIGCHLD  => 'fxSignalChild',
-    SIGCONT  => 'fxSignalContinue',
-    SIGTSTP  => 'fxSignalTerminalStop',
-    SIGTTIN  => 'fxSignalBackgroundRead',
-    SIGTTOU  => 'fxSignalBackgroundWrite',
-    SIGURG   => 'fxSignalUrgent',
-]
+TSignalsDispatcher::alarm(int $seconds = 0, mixed $callback = null): ?int
+TSignalsDispatcher::disarm(mixed $alarmTime = null, mixed $callback = null): ?int
 ```
 
-## Named Constants
+- `alarm($seconds > 0, $callback)` queues the callback (default `NULL_ALARM`, which only raises `fxSignalAlarm`) for `time() + $seconds`, creates the singleton, moves `pcntl_alarm()` to the earliest time, and returns that absolute time. `alarm()` without arguments returns the next alarm time. It returns null without `pcntl`.
+- `disarm()` removes one callback (the argument order of time and callback can be swapped) from the given or any time and returns the time it was found at, or null. The empty time slot is removed, and `pcntl_alarm()` is re-armed for the next time, at least one second ahead (`pcntl_alarm(0)` would cancel it), or cancelled when none remain.
+- `ring($sender, $signalParam)` runs on `fxSignalAlarm`: it calls every callback due at or before now with `AlarmTime` set on the parameter, repeats while time advances, then arms the next alarm.
+
+## Child Processes (`SIGCHLD`)
 
 ```php
-TSignalsDispatcher::FX_SIGNAL_ALARM         = 'fxSignalAlarm'
-TSignalsDispatcher::FX_SIGNAL_INTERRUPT     = 'fxSignalInterrupt'
-TSignalsDispatcher::FX_SIGNAL_TERMINATE     = 'fxSignalTerminate'
-TSignalsDispatcher::FX_SIGNAL_CHILD         = 'fxSignalChild'
-// ...etc for all signals
-TSignalsDispatcher::EXIT_SIGNALS            // [SIGTERM, SIGINT, SIGQUIT, ...]
-TSignalsDispatcher::NULL_ALARM              = [self::class, 'nullAlarm']
-```
-
-## attach() / detach()
-
-```php
-$dispatcher->attach(): bool   // installs handlers; saves prior handlers; returns false if no pcntl
-$dispatcher->detach(): bool   // restores prior handlers; unregisters
-```
-
-Prior handlers are saved and restored on `detach()` so third-party signal handling is not disrupted.
-
-## SIGCHLD — Per-PID Handlers
-
-SIGCHLD dispatches to the global `fxSignalChild` event AND to any registered per-PID handler:
-
-```php
-$dispatcher->attachPidHandler(int $pid, callable $handler, mixed $priority = null): void
-$dispatcher->detachPidHandler(int $pid, callable $handler, mixed $priority = false): void
+$dispatcher->attachPidHandler(int $pid, $handler, $priority = null, bool $validate = false): bool
+$dispatcher->detachPidHandler(int $pid, $handler, $priority = false): bool   // false when absent
 $dispatcher->hasPidHandler(int $pid): bool
-$dispatcher->getPidHandlers(int $pid, bool $validate = false): array
+$dispatcher->getPidHandlers(int $pid, bool $validate = false): ?TWeakCallableCollection
 $dispatcher->clearPidHandlers(int $pid): bool
-$dispatcher->delegateChild($sender, $param): void  // internal SIGCHLD router
 ```
 
-PID handlers are tracked via `WeakMap`. Handlers are called when the child PID signals.
+`delegateChild()` runs on `fxSignalChild`. When the parameter has no PID, it reaps one child with `pcntl_waitpid(-1, WNOHANG)` and fills the parameter: `pid`, `code` (1 when the child exited, else 2 for killed) and `status` (the exit status, or the terminating signal). It then calls the handlers registered for that PID and, when `code` is 1, 2, or 3 (3: killed with a core dump), removes them. Handlers are held in a [`TWeakCallableCollection`](../Collections/TWeakCallableCollection.md), so register them before `fork()` to avoid missing a fast exit. `detachPidHandler()` drops the PID's collection when it becomes empty.
 
-## SIGALRM — Alarm / Timer
+## Async Mode and Prior Handlers
 
-```php
-TSignalsDispatcher::alarm(int $seconds, ?callable $callback = null): ?int
-// Sets a one-shot alarm. Returns previous alarm time.
-// If $callback is provided, it is registered as a one-time fxSignalAlarm handler.
-
-TSignalsDispatcher::disarm(?int $alarmTime = null, ?callable $callback = null): ?int
-// Cancels alarm or removes a specific callback.
-
-TSignalsDispatcher::nullAlarm($sender, $param): void
-// No-op alarm handler — cancels the alarm without side effects.
-```
-
-## Async vs Synchronous Dispatch
-
-```php
-TSignalsDispatcher::getAsyncSignals(): ?bool       // null if pcntl unavailable
-TSignalsDispatcher::setAsyncSignals(bool $v): ?bool // pcntl_async_signals(true/false)
-TSignalsDispatcher::syncDispatch(): ?bool           // pcntl_signal_dispatch()
-```
-
-## Static Helpers
-
-```php
-TSignalsDispatcher::hasSignals(): bool              // checks for pcntl_signal() availability
-TSignalsDispatcher::getSignalFromEvent(string $evt): ?int  // reverse-map event name to signal
-TSignalsDispatcher::getPriorHandlerPriority(): ?float      // priority for saved prior handlers
-TSignalsDispatcher::setPriorHandlerPriority(?float $v): bool
-TSignalsDispatcher::getPriorHandler(int $signal, bool $original = false): mixed
-```
+| Method | Description |
+|--------|-------------|
+| `static getAsyncSignals(): ?bool` / `setAsyncSignals(bool): ?bool` | Reads and sets `pcntl_async_signals()`; the setter returns the prior value, and dispatches pending signals when it turns async on. `attach()` sets async on. |
+| `static syncDispatch(): ?bool` | `pcntl_signal_dispatch()`, needed in synchronous mode. |
+| `static getPriorHandlerPriority(): ?float` / `setPriorHandlerPriority(?float)` | Event priority of the wrapped prior handlers; the setter throws `TInvalidOperationException` `signalsdispatcher_no_change` once attached. |
+| `static getPriorHandler(int $signal, bool $original = false)` | The wrapped (default) or original prior handler of a signal. |
+| `static hasSignals(): bool` | `function_exists('pcntl_signal')`. |
 
 ## Usage
 
 ```php
-// Graceful shutdown on SIGTERM:
-$dispatcher = TSignalsDispatcher::singleton();
-$dispatcher->attach();
-
-[Prado](../Prado.md)::getApplication()->attachEventHandler(
-    TSignalsDispatcher::FX_SIGNAL_TERMINATE,
-    function($sender, $param) {
-        // flush queues, close DB connections, etc.
-        exit(0);
-    }
-);
-
-// Or via TApplicationSignals behavior (preferred — see TBehaviorsModule):
-// <behavior class="Prado\Util\Behaviors\TApplicationSignals" ... />
+TSignalsDispatcher::singleton();
+Prado::getApplication()->attachEventHandler(TSignalsDispatcher::FX_SIGNAL_TERMINATE, function ($sender, TSignalParameter $param) {
+    // flush queues, close connections; the dispatcher then throws TExitException
+});
+TSignalsDispatcher::alarm(30, fn ($sender, $param) => Prado::log('timer'));
 ```
 
-## Patterns & Gotchas
+## Gotchas
 
-- **Singleton** — only one instance per process. `attach()` on an already-attached dispatcher is a no-op; check return value.
-- **`[TApplicationSignals](Behaviors/TApplicationSignals.md)` behavior** — the recommended way to use signals in a PRADO app. It attaches `TSignalsDispatcher` and maps `SIGTERM`/`SIGINT` to graceful shutdown.
-- **SIGCHLD race** — when forking with `[TProcessHelper](Helpers/TProcessHelper.md)::fork()`, register PID handlers before `fork()` to avoid race conditions.
-- **`pcntl` required** — `hasSignals()` returns `false` if the extension is not loaded. All signal methods return `null` gracefully in that case.
-- **Prior handlers** — if a signal had a prior PHP handler before `attach()`, it is preserved in the `fxSignal*` event at `getPriorHandlerPriority()` (default: very low priority, so app handlers run first).
+- Alarms are whole seconds and use the one process timer (`pcntl_alarm`); an alarm set outside the dispatcher is adopted at `attach()`, and `detach()` cancels the timer.
+- The PID handlers, alarms, and prior handlers are static, so they are shared by all instances.
+
+## Change Log
+
+- 4.3.3 — `disarm()` without an attached dispatcher returns null, and it keeps the other callbacks of an alarm time (#1587).
+- 4.3.3 — `disarm()` re-arms the next alarm for at least one second; `min()` instead of `max()` armed an overdue alarm for zero (cancelled).
+- 4.3.3 — `delegateChild()` fills `code` and the decoded `status` of a reaped child, and clears the PID handlers on a core dump; the raw `waitpid` status was stored with no code, so an ended child's handlers were never cleared (#1587).
+- 4.3.3 — `detachPidHandler()` returns false for a missing handler instead of swallowing every exception.

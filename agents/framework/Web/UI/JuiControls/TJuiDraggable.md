@@ -10,6 +10,8 @@
 ## Overview
 Draggable panel based on jQuery UI Draggable interaction. Extends [TActivePanel](../ActiveControls/TActivePanel.md). Can be moved using the mouse and dropped over a [TJuiDroppable](TJuiDroppable.md).
 
+`class TJuiDraggable extends TActivePanel implements IJuiOptions, ICallbackEventHandler`, since 3.3. The constructor sets a [TJuiControlAdapter](TJuiControlAdapter.md); options are a [TJuiControlOptions](TJuiControlOptions.md) object kept in view state (`Options.<Name>="..."` in templates). `getWidget()` returns `'draggable'`, `getWidgetID()` the client ID; `addAttributesToRender()` emits the `id` and registers an end script `jQuery('#<ID>').draggable(<options>)`. `raiseCallbackEvent($param)` delegates to the options object, which raises the matching `on*` event.
+
 ## Key Properties/Methods
 
 - `getOptions()` - Draggable options (axis, containment, cursor, helper, etc.)

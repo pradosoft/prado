@@ -6,6 +6,8 @@
 ## Class Info
 **Location:** `framework/Caching/TEtcdCache.php`
 **Namespace:** `Prado\Caching`
+**Extends:** [`TCache`](./TCache.md)
+**Since:** 4.0
 
 ## Overview
 [TEtcdCache](./TEtcdCache.md) provides caching using the etcd distributed key-value store via HTTP API v2.
@@ -25,7 +27,7 @@ return [
     'modules' => [
         'cache' => [
             'class' => 'Prado\Caching\TEtcdCache',
-            'properties' => ['Endpoints' => 'http://localhost:2379'],
+            'properties' => ['Host' => 'localhost', 'Port' => '2379', 'Dir' => 'pradocache'],
         ],
     ],
 ];
@@ -39,7 +41,7 @@ return [
 
 ## Requirements
 
-- PHP cURL extension
+- PHP cURL extension (`init()` throws `TConfigurationException` `curl_extension_required` without it)
 - etcd v2 server running
 
 ## See Also

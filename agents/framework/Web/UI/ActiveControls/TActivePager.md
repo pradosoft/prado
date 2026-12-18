@@ -13,7 +13,7 @@ Active counterpart to TPager that uses callbacks instead of postbacks for page n
 ## Key Properties/Methods
 
 - `buildListPager()` - Creates active dropdown list for page selection
-- `createPagerButton(...)` - Creates appropriate active button type
+- `createPagerButton(...)` - Creates appropriate active button type; default pager text (e.g. `«`) is HTML-encoded for link buttons, and an image button keeps the page image URL as its `ImageUrl` (the text does not replace it)
 - `handleCallback($sender, $param)` - Event handler for callback buttons
 - `raiseCallbackEvent($param)` - Raises callback event
 - `onCallback($param)` - Event raised when callback is requested
@@ -21,3 +21,7 @@ Active counterpart to TPager that uses callbacks instead of postbacks for page n
 ## See Also
 
 - `TPager`, [TActiveDataGrid](./TActiveDataGrid.md), [TActiveRepeater](./TActiveRepeater.md)
+
+## Change Log
+
+- 4.3.3 — Image pager buttons keep the page image URL; the button text replaced it (#1662). Default pager text of a link button is HTML-encoded.

@@ -12,8 +12,10 @@ Active counterpart to TClientScript. Can render itself during AJAX callbacks, ma
 
 ## Key Properties/Methods
 
-- `renderCustomScriptFile($writer)` - Renders script file (different behavior for callback vs postback)
-- `renderCustomScript($writer)` - Renders inline script with callback support
+- `renderCustomScriptFile($writer)` (protected) - When `ScriptUrl` is set: during a callback registers the file once through the page `TClientScriptManager` (id `<ClientID>_custom`); otherwise writes a `<script src>` tag
+- `renderCustomScript($writer)` (protected) - When the control has children: during a callback renders them wrapped in CDATA comments and passes them to `getCallbackClient()->appendScriptBlock()`; otherwise writes an inline `<script>` block
+
+Declaration: `class TActiveClientScript extends TClientScript`, since 3.2.
 
 ## See Also
 

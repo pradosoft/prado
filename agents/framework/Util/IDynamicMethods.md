@@ -6,18 +6,19 @@
 ## Class Info
 **Location:** `framework/Util/IDynamicMethods.php`
 **Namespace:** `Prado\Util`
+**Since:** 3.2.3
 
 ## Overview
-`IDynamicMethods` marks an object as capable of receiving undefined `dy*` dynamic events and `fx*` global events via the catch-all `__dycall($method, $args)` method.
+`IDynamicMethods` marks an object as capable of receiving undefined `dy*` dynamic events and `fx*` global events via the catch-all `__dycall($method, $args)` method. A [`TComponent`](../TComponent.md) that implements it also listens to all global events (it attaches `__dycall` to `TComponent::GLOBAL_RAISE_EVENT_LISTENER` when it listens).
 
-[`TComponent`](../TComponent.md) checks for this interface when dispatching `dy*` calls. If an attached behavior implements `IDynamicMethods`, any `dy*` method call that is not explicitly declared on the behavior is routed to `__dycall()` instead of being silently ignored.
+[`TComponent`](../TComponent.md) checks for this interface when dispatching `dy*` calls. An enabled attached behavior that implements `IDynamicMethods` receives every `dy*` call through `__dycall()`, including those it does not declare; the component itself, when it implements the interface, receives undefined methods and events through `__dycall()` before `TComponent::__call()` raises the missing-method error.
 
 [`TCallChain`](TCallChain.md) implements this interface so that `$chain->dyFoo(...)` syntax works — `__dycall` catches the call and routes it to `TCallChain::call()`.
 
 ## Interface Method
 
 ```php
-public function __dycall(string $method, array $args): mixed;
+public function __dycall($method, $args);
 ```
 
 `$method` is the name of the dynamic method called (e.g., `'dyValidate'`). `$args` is the full argument list.

@@ -37,13 +37,13 @@ None specific to TLabel.
 
 | Method | Description |
 |---|---|
-| `getText()` / `setText($value)` | Get/set label text (stored in viewstate). |
-| `getData()` / `setData($value)` | Aliases for `getText()`/`setText()`. Required by `IDataRenderer`. |
+| `getText()` / `setText($value)` | Get/set label text (stored in viewstate; the value is coerced to string). |
+| `getData()` / `setData($value)` | Aliases for `getText()`/`setText()`. Required by `IDataRenderer` (`@since 3.1.0`). |
 | `getForControl()` / `setForControl($value)` | Get/set the associated control ID. |
-| `getTagName()` | Returns `'label'` when `ForControl` is set, `'span'` otherwise. |
-| `render($writer)` | Overrides parent to implement the visibility check: resolves `ForControl` → checks target visibility → only renders if visible. Throws `TInvalidDataValueException` if `ForControl` is set but the control cannot be found. |
+| `getTagName()` | Protected. Returns `'label'` when `ForControl` is set, `'span'` otherwise. |
+| `render($writer)` | Overrides parent to implement the visibility check: resolves `ForControl` with `findControl()` → checks `getVisible(true)` of the target → only renders if visible. Throws `TInvalidDataValueException` (`label_associatedcontrol_invalid`) if `ForControl` is set but the control cannot be found. |
 | `renderContents($writer)` | Writes `Text` directly if non-empty; otherwise falls back to rendering child controls. |
-| `addAttributesToRender($writer)` | Adds the `for` attribute (using the resolved client ID) when `ForControl` is non-empty. |
+| `addAttributesToRender($writer)` | Protected. Adds the `for` attribute (using the resolved client ID) before the parent's attributes when `ForControl` is non-empty. |
 
 ## Events
 
@@ -56,5 +56,5 @@ None beyond those inherited from `TWebControl`.
 - **`for` attribute uses client ID** — The `for` attribute is set to `$control->getClientID()`, not the template `ID`. This is the namespaced form used in the DOM.
 - **Text is not encoded** — TLabel writes `Text` directly into the HTML stream. For user-supplied content, HTML-encode before assigning to `Text`.
 - **Body content fallback** — If `Text` is empty, child controls in the label's template are rendered as its content. Use this for labels containing mixed content (e.g., text + a `<span>`).
-- **Used as base by validators** — `TBaseValidator` extends TLabel. It overrides `setForControl()` to throw an exception, inherits `Text`/`ErrorMessage` rendering logic, and reuses label's `addAttributesToRender` plumbing.
+- **Used as base by validators** — `TBaseValidator` extends TLabel. It overrides `setForControl()` to throw `TNotSupportedException` (`basevalidator_forcontrol_unsupported`) and inherits the `Text` rendering and `<span>` tag selection (`ForControl` is always empty for validators).
 - **`IDataRenderer`** — Useful in `TRepeater`/`TDataList` scenarios where a renderer class is expected to expose a `Data` property.

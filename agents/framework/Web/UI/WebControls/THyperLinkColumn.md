@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THyperLinkColumn contains hyperlinks for each item in a DataGrid column. Text and URL can be static or bound to data fields.
+THyperLinkColumn extends `TDataGridColumn` (since 3.0) and contains hyperlinks for each item in a DataGrid column. Text and URL can be static or bound to data fields.
 
 ## Key Properties/Methods
 
@@ -18,7 +18,8 @@ THyperLinkColumn contains hyperlinks for each item in a DataGrid column. Text an
 - `DataTextFormatString` / `DataNavigateUrlFormatString` - Format strings
 - `ImageUrl` / `ImageWidth` / `ImageHeight` - Image properties
 - `Target` - Target window for links
-- `initializeCell()` - Creates hyperlink in cell
+- All properties are viewstate-backed and default to `''`
+- `initializeCell()` - Creates a `THyperLink` in Item, AlternatingItem, SelectedItem and EditItem cells (registered as `HyperLink`); `OnDataBinding` is attached only when a data text or data URL field is set
 - `dataBindColumn()` - Binds data to link properties
 
 ## See Also

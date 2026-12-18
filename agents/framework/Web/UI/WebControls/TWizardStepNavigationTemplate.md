@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TWizardStepNavigationTemplate is the default template for wizard step navigation. It creates Previous, Next, and Cancel buttons.
+TWizardStepNavigationTemplate is the default template for wizard step navigation. It extends `TWizardNavigationTemplate` and creates Previous, Next, and Cancel buttons using the wizard's `StepPreviousButtonStyle`, `StepNextButtonStyle`, and `CancelButtonStyle`, and registers them on the navigation container.
 
 ## Key Properties/Methods
 

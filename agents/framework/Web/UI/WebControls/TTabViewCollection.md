@@ -12,8 +12,8 @@ TTabViewCollection maintains a list of TTabView controls belonging to a TTabPane
 
 ## Key Properties/Methods
 
-- `insertAt($index, $item)` - Inserts a TTabView at specified position
-- `findIndexByID($id)` - Finds tab view index by its ID
+- `insertAt($index, $item)` - Inserts a TTabView at specified position; throws `TInvalidDataTypeException` (`tabviewcollection_tabview_required`) for any other item type
+- `findIndexByID($id)` - Returns the index of the tab view whose explicit ID (`getID(false)`) matches, or `-1` if not found
 
 ## See Also
 

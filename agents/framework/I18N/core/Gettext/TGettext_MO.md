@@ -7,20 +7,20 @@
 **Namespace:** `Prado\I18N\core\Gettext`
 
 ## Overview
-Reads and writes GNU gettext compiled binary `.mo` files. Used at runtime for fast parsing of translation data.
+Reads and writes GNU gettext compiled binary `.mo` files. Used at runtime for fast parsing of translation data. `load()` returns `false` for a missing, unlockable, truncated, or malformed file (bad magic number, unsupported revision, negative counts, or a string table entry outside the file) and leaves `strings` untouched.
 
 ## Usage
 
+`$strings`, `$meta`, and `$file` are protected; read and write through `toArray()`/`fromArray()`.
+
 ```php
 $mo = new TGettext_MO('/path/to/messages.mo');
-$mo->load();
-
-// Access translations
-echo $mo->strings['Hello'];  // "Hallo"
-
-// Modify
-$mo->strings['Hello'] = 'Guten Tag';
-$mo->save();
+if ($mo->load()) {
+    $data = $mo->toArray();            // ['meta' => [...], 'strings' => ['Hello' => 'Hallo']]
+    $data['strings']['Hello'] = 'Guten Tag';
+    $mo->fromArray($data);
+    $mo->save();
+}
 ```
 
 ## MO File Format
@@ -55,18 +55,18 @@ Read raw bytes.
 
 ### `_readInt($bigendian = false): int`
 
-Read 32-bit integer.
+Read a 32-bit unsigned integer; `-1` when fewer than 4 bytes remain.
 
 ### `_readStr($params): string`
 
-Read null-terminated string at offset.
+Read the string described by `['length' =>, 'offset' =>]`; `''` for a zero length.
 
 ## Endianness Control
 
-```php
-$mo->writeBigEndian = true;  // Force big-endian output
-$mo->save();
-```
+`writeBigEndian` is a protected property (default `false`, little-endian output); a subclass sets it to write big-endian files.
+
+## Change Log
+- 4.3.3 — `load()` validates the header and string tables against the file size and closes the handle on every failure path, instead of reading past the end or leaking the handle.
 
 ## See Also
 

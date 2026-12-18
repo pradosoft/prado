@@ -7,6 +7,7 @@
 **Location:** `framework/Web/UI/WebControls/THeader.php`
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `THtmlElement`
+**Since:** 4.3.3
 
 ## Overview
 THeader represents the HTML5 `<header>` element — a container for introductory content or a set of navigational links. Typically used for a page masthead, section heading, or banner.
@@ -36,5 +37,3 @@ Inherits all properties from [TWebControl](./TWebControl.md) and [THtmlElement](
 - [THtmlElement](./THtmlElement.md)
 - [TFooter](./TFooter.md)
 - [TNav](./TNav.md)
-
-**@since 4.3.3**

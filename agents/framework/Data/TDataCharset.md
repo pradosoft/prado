@@ -11,7 +11,7 @@
 
 ## Overview
 
-`TDataCharset` defines IANA-registered charset identifiers for use with [`TDbConnection::setCharset()`](./TDbConnection.md). Each constant holds the canonical IANA name; the connection layer translates these to the driver-specific names when the charset is applied.
+`TDataCharset` defines IANA-registered charset identifiers for use with [`TDbConnection::setCharset()`](./TDbConnection.md). Each constant holds the canonical IANA name; [`TDbDriverCapabilities::resolveCharset()`](./TDbDriverCapabilities.md#charset) translates it to the driver-specific name when the charset is applied, and `unresolveCharset()` translates a charset reported by the database back to these values. Raw strings work too: resolution also accepts the canonical key (`utf8`, `latin1`, `cp1252`).
 
 Using these constants instead of raw strings avoids typos and provides IDE completion for the most common database charsets.
 
@@ -19,10 +19,10 @@ Using these constants instead of raw strings avoids typos and provides IDE compl
 
 | Constant | Value | Description |
 |----------|-------|-------------|
-| `UTF8` | `'UTF-8'` | UTF-8 — supported by all drivers |
+| `UTF8` | `'UTF-8'` | UTF-8 — supported by all drivers except IBM DB2, which has no charset support |
 | `UTF16` | `'UTF-16'` | UTF-16 — driver resolves byte order |
-| `UTF16LE` | `'UTF-16LE'` | UTF-16 little-endian |
-| `UTF16BE` | `'UTF-16BE'` | UTF-16 big-endian |
+| `UTF16LE` | `'UTF-16LE'` | UTF-16 little-endian (MySQL, SQLite only) |
+| `UTF16BE` | `'UTF-16BE'` | UTF-16 big-endian (MySQL, SQLite, Firebird, Oracle) |
 | `Latin1` | `'ISO-8859-1'` | ISO-8859-1 (Latin-1) — Western European |
 | `Latin2` | `'ISO-8859-2'` | ISO-8859-2 (Latin-2) — Central European |
 | `ASCII` | `'US-ASCII'` | 7-bit ASCII |
@@ -45,4 +45,5 @@ $conn->Active = true;
 ## See Also
 
 - [`TDbConnection`](./TDbConnection.md) — `Charset` property accepts these values
+- [`TDbDriverCapabilities`](./TDbDriverCapabilities.md) — `resolveCharset()` / `unresolveCharset()` mapping tables
 - [`TDbDriver`](./TDbDriver.md) — companion enumeration for driver name strings

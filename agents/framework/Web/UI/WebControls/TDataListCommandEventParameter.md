@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-Event parameter for TDataList onItemCommand events.
+Event parameter for TDataList onItemCommand events. Extends `TCommandEventParameter` (since 3.0).
 
 ## Key Properties/Methods
 

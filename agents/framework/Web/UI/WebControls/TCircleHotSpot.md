@@ -8,14 +8,15 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TCircleHotSpot defines a circular hot spot region in a TImageMap control.
 
-## Key Properties/Methods
+TCircleHotSpot extends `THotSpot` (since 3.0). It defines a circular hot spot region in a TImageMap control.
 
-- `X` / `Y` - Center coordinates of the circle
-- `Radius` - Radius of the circular region
-- `getShape()` - Returns 'circle'
-- `getCoordinates()` - Returns 'x,y,radius' format
+## Properties
+
+- `X` / `Y` (int, default `0`) - Center coordinates of the circle.
+- `Radius` (int, default `0`) - Radius of the circular region.
+- `getShape()` - Returns `'circle'`.
+- `getCoordinates()` - Returns `"x,y,radius"`.
 
 ## See Also
 

@@ -8,20 +8,23 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDropDownListColumn represents a column bound to a field in a data source for use in data grid controls. It displays cells with dropdown lists for editing data.
 
-## Key Properties/Methods
+TDropDownListColumn extends `TDataGridColumn` (since 3.0.4). In edit mode it shows a clone of an internal `TDropDownList`; in display mode it shows static text. List items may be declared as `TListItem` objects in the template (`addParsedObject()` ignores other objects and ignores items once state is loaded) or bound from `ListDataSource`. The items are saved to and loaded from viewstate.
 
-- `getDataTextField()` / `setDataTextField()` - Field for cell text content
-- `getDataTextFormatString()` / `setDataTextFormatString()` - Formatting for displayed text
-- `getDataValueField()` / `setDataValueField()` - Field for dropdown selection
-- `getReadOnly()` / `setReadOnly()` - Whether items can be edited
-- `getListDataSource()` / `setListDataSource()` - Data source for dropdown lists
-- `getListValueField()` / `setListValueField()` - Data field for dropdown item values
-- `getListTextField()` / `setListTextField()` - Data field for dropdown item texts
-- `getListTextFormatString()` / `setListTextFormatString()` - Format for list item texts
-- `initializeCell()` - Initializes cell with dropdown or static text
-- `dataBindColumn()` - Databinds a cell in the column
+## Properties
+
+All string properties default to `''` and are viewstate-backed.
+
+- `DataTextField` / `DataTextFormatString` - Field and format for the cell text in display mode.
+- `DataValueField` - Field that selects the dropdown value in edit mode.
+- `ReadOnly` (bool, default `false`) - When `true`, EditItem cells show static text.
+- `ListDataSource` (mixed) - Delegates to the internal `TDropDownList` data source.
+- `ListValueField` / `ListTextField` / `ListTextFormatString` - Value, text and text format of the dropdown items.
+
+## Methods
+
+- `initializeCell()` - Binds the internal list once (when `ListDataSource` is set). EditItem and not read-only: adds a cloned list registered as `DropDownList`. Item types attach `OnDataBinding` only when `DataTextField` or `DataValueField` is set.
+- `dataBindColumn($sender, $param)` - Sets the cell text (or the dropdown's selected value) from the data fields.
 
 ## See Also
 

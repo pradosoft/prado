@@ -135,3 +135,8 @@ The wizard maintains a history stack of visited step indices in viewstate. The P
 - **`ActiveStepIndex` vs `ActiveStep`** — use index for serializable state; use `ActiveStep` for the control reference.
 - **Sidebar requires `ShowSideBar=true`** — enabled by default. The sidebar renders a list of step titles with click-through navigation (subject to `AllowReturn`).
 - **`UseDefaultLayout=false`** — when using fully custom navigation templates, disable this to avoid double-rendering default layout containers.
+
+## Change Log
+
+- 4.3.3 — The first step becomes active only when no step is active, so an `ActiveStepIndex` set before the steps exist is kept.
+- 4.3.3 — Without an active step, only the Cancel command is handled; the Previous command checks that the history has at least one entry.

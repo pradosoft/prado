@@ -15,9 +15,10 @@ TCronMethodTask is a concrete cron task that evaluates and executes a specific m
 - `getModuleId()` / `setModuleId($moduleId)` - The module or module ID to call the method on
 - `getMethod()` / `setMethod($method)` - The method and parameters to call on the module
 - `getTask()` - Returns the task string (module ID + method separator + method)
-- `execute($cron)` - Retrieves the module and evaluates the method expression
-- `validateTask()` - Validates the method exists on the module
-- `getModule()` - Gets the module instance by module ID, throws if not found
+- `execute($cron)` - Evaluates `$this->getModule()->method(args)` (`()` is added when the method has no parentheses)
+- `validateTask()` - Returns whether the method (name before any `(`) exists on the module
+- `getModule()` - Gets the module instance by module ID; throws `TConfigurationException` (`cronmethodtask_no_module`) if not found
+- `__construct($moduleId = null, $method = null)` - Sets the module ID and method; `TCronModule::instanceTask()` builds one from a `module->method(args)` task string
 
 ## See Also
 

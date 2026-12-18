@@ -43,16 +43,18 @@ THttpRequest provides storage and access scheme for user requests sent via HTTP.
 
 ### Request Information
 - `getRequestType()`: Returns request type (GET, POST, HEAD, PUT)
-- `getContentType($mimetypeOnly = true)`: Returns content type of request
+- `getContentType($mimetypeOnly = true)`: Returns content type of request; when mimetype-only, the parameters after the first `;` are stripped and the result is right-trimmed (`text/html; charset=UTF-8` returns `text/html`).
 - `getIsSecureConnection()`: Returns whether request is sent via secure channel (HTTPS)
 - `getPathInfo()`: Returns path part of request URL
 - `getQueryString()`: Returns query string part of request URL  
-- `getHeaders($case = null)`: Returns HTTP request headers
+- `getHeaders($case = null)`: Returns HTTP request headers, read once per instance and cached in instance state; optionally re-keyed by `CASE_LOWER`/`CASE_UPPER`. The protected `parseHeaders()` (@since 4.3.3) reads the headers from the SAPI, or from the `HTTP_*` entries of `$_SERVER` when the SAPI does not provide them.
 - `getRequestUri()`: Returns full request URI
 - `getBaseUrl($forceSecureConnection = null)`: Returns base URL (schema + hostname)
 - `getApplicationUrl()`: Returns entry script URL (w/o host part)
 - `getAbsoluteApplicationUrl()`: Returns entry script URL (w/ host part)
 - `getApplicationFilePath()`: Returns application entry script file path
+- `getScriptUrl()` (protected, @since 4.3.3): Returns `SCRIPT_NAME` as the URL path of the entry script. A value starting with `/` is unchanged; any other value (command-line runs report a file path) has backslashes turned into `/` and gains one leading `/` (`D:\app\index.php` becomes `/D:/app/index.php`); empty or missing is returned as is. Used for the request URI fallback (no `REQUEST_URI`), the `Path`/`HiddenPath` path-info derivation, and `getApplicationUrl()`.
+- `stripSlashes(&$data)`: Recursively strips slashes from a string or array, preserving array keys
 - `getServerName()`: Returns server name
 - `getServerPort()`: Returns server port number
 - `getUrlReferrer()`: Returns URL referrer
@@ -63,7 +65,7 @@ THttpRequest provides storage and access scheme for user requests sent via HTTP.
 - `getUserLanguages()`: Returns list of user preferred languages
 
 ### Cookie Handling
-- `getCookies()`: Returns [THttpCookieCollection](./THttpCookieCollection.md) of cookies sent by user
+- `getCookies()`: Returns [THttpCookieCollection](./THttpCookieCollection.md) of cookies sent by user; with `EnableCookieValidation`, non-string (array) cookie values are skipped rather than validated
 - `getUploadedFiles()`: Returns list of uploaded files
 - `getServerVariables()`: Returns list of server variables
 - `getEnvironmentVariables()`: Returns list of environment variables
@@ -118,3 +120,9 @@ $cookies = $request->getCookies();
 // Construct URLs
 $url = $request->constructUrl('page', 'home', ['key' => 'value']);
 ```
+
+## Change Log
+- 4.3.3 — `getContentType()` strips the parameters after `;` (the search arguments were swapped, so it never did).
+- 4.3.3 — `getHeaders()` caches per instance instead of in a process-wide `static`.
+- 4.3.3 — Without `REQUEST_URI` (command line), the request URI and path info derive from the normalized script URL.
+- 4.3.3 — `stripSlashes()` preserves array keys; cookie validation skips array cookie values; the cached URL manager's file dependency uses the resolved `TUrlMapping` config path.

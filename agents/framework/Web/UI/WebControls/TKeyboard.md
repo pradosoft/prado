@@ -10,7 +10,7 @@
 ## Overview
 Renders a virtual on-screen keyboard attached to a text input control. When the user focuses the associated input, the keyboard widget appears. Clicking keys inserts characters into the input without requiring a physical keyboard.
 
-JavaScript: `controls/keyboard.js` (published via `TAssetManager`).
+JavaScript: `Web/Javascripts/source/prado/controls/keyboard.js`, registered with `registerPradoScript('keyboard')` (`Prado.WebUI.TKeyboard`). Default stylesheet: `assets/keyboard.css`, published via `TAssetManager`. `@since 3.1.1`.
 
 Extends `[TWebControl](./TWebControl.md)`.
 
@@ -18,10 +18,10 @@ Extends `[TWebControl](./TWebControl.md)`.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `ForControl` | string | '' | **Required.** ID of the `TTextBox` (or input control) this keyboard attaches to |
+| `ForControl` | string | '' | **Required.** ID path of the `TTextBox` (or input control) this keyboard attaches to; resolved with `findControl()` |
 | `AutoHide` | bool | true | Hide the keyboard when the input loses focus |
 | `KeyboardCssClass` | string | `Keyboard` | CSS class name for the keyboard `<div>` element |
-| `CssUrl` | string | '' | URL to a custom CSS stylesheet (overrides default) |
+| `CssUrl` | string | '' | URL to a custom CSS stylesheet; when empty, the published `keyboard.css` is used |
 
 ## Key Methods
 
@@ -53,17 +53,19 @@ $kb->setCssUrl(string $v): void
 
 ## Client Script Registration
 
-On `onPreRender`, the keyboard:
-1. Publishes keyboard assets (JS + default CSS) via `TAssetManager`.
-2. Registers a JavaScript instantiation:
+On `onPreRender`, when the page client supports JavaScript, the keyboard:
+1. Registers the stylesheet: `CssUrl` if set, else the default `keyboard.css` published via `TAssetManager`.
+2. Registers the `keyboard` Prado script and an end script:
    ```js
    new Prado.WebUI.TKeyboard(options);
    ```
-   where `options` includes the associated input's client ID, auto-hide setting, and CSS class.
+   where `options` holds `ID` (the keyboard's client ID), `ForControl` (the target's client ID), `AutoHide`, and `CssClass` (from `KeyboardCssClass`).
+
+The control also renders its client ID as the HTML `id` attribute when JavaScript is supported.
 
 ## Patterns & Gotchas
 
-- **`ForControl` is required** — without it, the keyboard cannot attach to any input. The referenced control must be a sibling or accessible within the same naming container.
-- **Custom CSS** — set `CssUrl` and `KeyboardCssClass` together when changing the appearance. The JS uses the CSS class name to identify and show/hide the keyboard element.
+- **`ForControl` is required** — an empty value throws `TConfigurationException` (`keyboard_forcontrol_required`) and an ID that `findControl()` cannot resolve throws `keyboard_forcontrol_invalid`. Both are raised while the client script is registered during `onPreRender`.
+- **Custom CSS** — set `CssUrl` and `KeyboardCssClass` together when changing the appearance. The JS receives the class name as `CssClass`.
 - **Mobile devices** — native virtual keyboards are generally more appropriate on mobile. Consider hiding `TKeyboard` for mobile users (CSS media query or JS detection).
 - **`AutoHide=false`** — keyboard stays visible until the user explicitly dismisses it. Useful for kiosk-style applications.

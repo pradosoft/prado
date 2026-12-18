@@ -53,16 +53,18 @@ return [
 
 ```php
 $module->setConnectionID(string $id): void   // must be set before init()
-$module->getDbConnection(): TDbConnection    // from TDbPropertiesTrait
+$module->getConnectionID(): string           // from TDbPropertiesTrait
+$module->getDbConnection(): IDataConnection  // from TDbPropertiesTrait; opened on first use
 ```
 
 ## Subclasses
 
 - [`TDbParameterModule`](TDbParameterModule.md) — DB-backed parameter store
 - [`TDbCronManager`](Cron/TDbCronManager.md) — DB-backed cron scheduler
+- [`TDbPluginModule`](./TDbPluginModule.md) — the equivalent for plugin modules (extends `TPluginModule`, not this class)
 
 ## Patterns & Gotchas
 
 - **Call `setConnectionID()` before `init()`** — the guard throws `TInvalidOperationException` if the module has already initialized.
-- **Default SQLite** — `TDbPropertiesTrait::getDbConnection()` falls back to a local SQLite file in the runtime path when no `ConnectionID` is set. Override `getSqliteDatabaseName()` in subclasses to customise the filename.
+- **No default database** — without a `ConnectionID`, `getDbConnection()` throws `TConfigurationException` (`dbproperties_property_required`) unless the subclass overrides `getSqliteDatabaseName()` (an SQLite file in the runtime path, as [`TDbParameterModule`](./TDbParameterModule.md) does with `app.params`) or `getCustomDbConnection()`; override `getConnectionInvalidExceptionKey()` for a class-specific error message.
 - **Post-init guard is automatic** — if a subclass implements `assertUninitialized()`, `setConnectionID()` calls it automatically, so the guard works without any extra wiring.

@@ -8,16 +8,22 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TEditCommandColumn contains Edit/Update/Cancel command buttons for editing data items in a DataGrid row.
 
-## Key Properties/Methods
+TEditCommandColumn extends `TDataGridColumn` (since 3.0). Item, AlternatingItem and SelectedItem cells get an Edit button (command `Edit`). EditItem cells get Update and Cancel buttons (commands `Update`, `Cancel`) separated by `&nbsp;`; they are registered as `EditButton`, `UpdateButton` and `CancelButton`.
 
-- `ButtonType` - Type of buttons (LinkButton, PushButton, ImageButton)
-- `EditText` / `UpdateText` / `CancelText` - Button captions
-- `EditImageUrl` / `UpdateImageUrl` / `CancelImageUrl` - Image URLs for image buttons
-- `CausesValidation` - Whether Update button triggers validation
-- `ValidationGroup` - Validation group for Update button
-- `initializeCell()` - Creates appropriate buttons based on row state
+## Properties
+
+All are viewstate-backed.
+
+- `ButtonType` ([`TButtonColumnType`](./TButtonColumnType.md), default `LinkButton`).
+- `EditText` (default `'Edit'`), `UpdateText` (default `'Update'`), `CancelText` (default `'Cancel'`).
+- `EditImageUrl` / `UpdateImageUrl` / `CancelImageUrl` (default `''`) - Used when `ButtonType` is `ImageButton`.
+- `CausesValidation` (bool, default `true`) and `ValidationGroup` (default `''`) - Apply to the Update button only; Edit and Cancel never cause validation.
+
+## Methods
+
+- `initializeCell()` - Creates the buttons for the row state.
+- `createButton($commandName, $text, $causesValidation, $validationGroup)` - Protected factory for the button.
 
 ## See Also
 

@@ -9,9 +9,9 @@ Static utility classes for common low-level operations.
 
 ## Classes
 
-- **`TArrayHelper`** — Array utility methods: deep merging, flattening, and manipulation helpers beyond PHP's built-in array functions.
+- **[`TArrayHelper`](./TArrayHelper.md)** — Array utility methods: deep merging, flattening, and manipulation helpers beyond PHP's built-in array functions.
 
-- **`TBitHelper`** — Bitwise and numeric conversion utilities:
+- **[`TBitHelper`](./TBitHelper.md)** — Bitwise and numeric conversion utilities:
   - Color bit shifting
   - Floating-point format conversions: FP16 (half-precision), BF16 (bfloat16), FP8
   - Bit mirroring and endian conversion
@@ -19,9 +19,9 @@ Static utility classes for common low-level operations.
   - Negative-zero detection
   - All methods are static.
 
-- **`TEscCharsetConverter`** — Character encoding conversion with escape/unescape sequence handling. Multi-byte character support.
+- **[`TEscCharsetConverter`](./TEscCharsetConverter.md)** — Character encoding conversion with escape/unescape sequence handling. Multi-byte character support.
 
-- **`TProcessHelper`** — All-static process utility class. Key capabilities:
+- **[`TProcessHelper`](./TProcessHelper.md)** — All-static process utility class. Key capabilities:
   - **Forking**: `fork(bool $captureForkLog = false): int` — wraps `pcntl_fork()`, fires global `fxPrepareForFork` / `fxRestoreAfterFork` events before/after forking.
   - **Signals**: `sendSignal(int $signal, ?int $pid)`, `kill(int $pid)`, `isRunning(int $pid)`.
   - **Priority**: `getProcessPriority(?int $pid)`, `setProcessPriority(int $priority, ?int $pid)`.
@@ -29,9 +29,9 @@ Static utility classes for common low-level operations.
   - **OS detection**: `isSystemWindows()`, `isSystemMacOS()`, `isSystemLinux()`, `isForkable()`.
   - Constants: `PHP_COMMAND = '@php'`, `FX_PREPARE_FOR_FORK`, `FX_RESTORE_AFTER_FORK`, `WINDOWS_*_PRIORITY`.
 
-- **`TProcessWindowsPriority`** — Enum for Windows process priority levels (Idle, BelowNormal, Normal, AboveNormal, High, Realtime).
+- **[`TProcessWindowsPriority`](./TProcessWindowsPriority.md)** — Enum for Windows process priority levels (Idle, BelowNormal, Normal, AboveNormal, High, Realtime).
 
-- **`TProcessWindowsPriorityName`** — Maps enum values to Windows priority name strings.
+- **[`TProcessWindowsPriorityName`](./TProcessWindowsPriorityName.md)** — Maps enum values to Windows priority name strings.
 
 ## Conventions
 

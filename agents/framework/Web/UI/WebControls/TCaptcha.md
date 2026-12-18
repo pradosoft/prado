@@ -23,7 +23,14 @@ TCaptcha displays a CAPTCHA (token displayed as an image) to determine if input 
 - `validate()` - Validates user input against token
 - `regenerateToken()` - Generates a new token
 
+`generateRandomKey()` returns 32 hexadecimal characters from `random_bytes()`; the weak `sha1(uniqid())` fallback has been removed, so a host without a system source of randomness throws.
+
+## Change Log
+
+- 4.3.3 — The private key no longer falls back to a predictable `sha1(uniqid(mt_rand()))` value.
+
 ## See Also
 
 - [TCaptchaValidator](./TCaptchaValidator.md)
 - [TReCaptcha](./TReCaptcha.md)
+- 4.3.3 — `captcha.php` compares the options signature with `hash_equals()` and unserializes the options without objects.

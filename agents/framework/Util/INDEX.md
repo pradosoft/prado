@@ -16,7 +16,7 @@ This file provides guidance to Agents when working with code in this repository.
 
 ## Purpose
 
-Cross-cutting utilities for the Prado framework: the behavior/mixin system, logging, scheduled tasks, POSIX signal handling, parameter modules, and general-purpose helpers. The RPC clients are in the `pradosoft/prado-rpc` package.
+Cross-cutting utilities for the Prado framework: the behavior/mixin system, logging, scheduled tasks, POSIX signal handling, parameter modules, Composer reflection, and general-purpose helpers. The RPC clients are in the `pradosoft/prado-rpc` package.
 
 ## Behavior System
 
@@ -37,11 +37,11 @@ When a behavior registers event handlers in `attach()`, it **must** unregister t
 
 ## Logging
 
-- **[`TLogger`](TLogger.md)** — Core logger. Access via `Prado::getLogger()`. Methods: `log($message, $level, $category)`. Levels: `TLogger::DEBUG`, `INFO`, `NOTICE`, `WARNING`, `ERROR`, `ALERT`, `FATAL`. Profiling: `TLogger::PROFILE_BEGIN`, `PROFILE_END` pairs matched by category. Auto-flushes when log count exceeds `AutoFlush` threshold (default: 10000). Fires `onFlushLogs` event on flush.
+- **[`TLogger`](TLogger.md)** — Core logger. Access via `Prado::getLogger()`. Methods: `log($message, $level, $category)`. Levels: `TLogger::DEBUG`, `INFO`, `NOTICE`, `WARNING`, `ERROR`, `ALERT`, `FATAL`. Profiling: `PROFILE_BEGIN`/`PROFILE_END` pairs matched by message and process. A null category resolves to the calling class (@since 4.3.3). Flushes at end of request, at shutdown, and when `FlushCount` entries are held; raises `onFlushLogs` on flush.
 
 - **[`TLogRouter`](TLogRouter.md)** — Module that routes log entries to multiple [`TLogRoute`](TLogRoute.md) targets. Configured in `application.xml`.
 
-- **[`TLogRoute`](TLogRoute.md)** — Abstract base for log outputs. Subclass and implement `processLogs()`. Built-in routes:
+- **[`TLogRoute`](TLogRoute.md)** — Abstract base for log outputs; filters by `Levels`/`Categories`, buffers entries, and calls the abstract `processLogs()`. Subclass and implement `processLogs()`. Built-in routes:
   - **[`TFileLogRoute`](TFileLogRoute.md)** — File output with rotation. Properties: `LogPath`, `LogFile`, `MaxFileSize` (512 KB default), `MaxLogFiles` (2 default).
   - **[`TDbLogRoute`](TDbLogRoute.md)** — Database logging via `TDbPropertiesTrait`. Properties: `LogTableName`, `AutoCreateLogTable`, `RetainPeriod`, `ConnectionID`.
   - **[`TEmailLogRoute`](TEmailLogRoute.md)** — Email alerts on error. Properties: `Emails`, `Subject`, `SentFrom`.
@@ -65,7 +65,7 @@ When a behavior registers event handlers in `attach()`, it **must** unregister t
 
 ## Plugin Modules
 
-- **[`TPluginModule`](TPluginModule.md)** — Base for Prado 4 composer-based extensions.
+- **[`IPluginModule`](IPluginModule.md)** / **[`TPluginModule`](TPluginModule.md)** — Interface and base for Prado 4 composer-based extensions.
 - **[`TDbPluginModule`](TDbPluginModule.md)** — Plugin module with a database connection.
 
 ## Other Utilities
@@ -75,6 +75,8 @@ When a behavior registers event handlers in `attach()`, it **must** unregister t
 - **[`TDataFieldAccessor`](TDataFieldAccessor.md)** — Dot-notation property path accessor (e.g., `"User.Profile.Name"`).
 - **[`TSignalsDispatcher`](TSignalsDispatcher.md)** — Singleton POSIX signal dispatcher. Translates OS signals into `fx*` global events. Special handling: `SIGCHLD` routes to per-PID handlers via `attachPidHandler()`; `SIGALRM` supports a time-based alarm queue (`alarm()` / `disarm()`). Prior handlers are saved and restored on `detach()`. Install via [`TApplicationSignals`](Behaviors/TApplicationSignals.md) behavior (preferred) or `TSignalsDispatcher::singleton()->attach()`.
 - **[`TSignalParameter`](TSignalParameter.md)** — Event parameter for signal events.
-- **[`TUtf8Converter`](TUtf8Converter.md)** — UTF-8 encoding conversions.
+- **[`TUtf8Converter`](TUtf8Converter.md)** — Static `iconv()` wrapper for UTF-8 conversions; never throws, returns the original string on failure.
+- **[`TComposerReflection`](TComposerReflection.md)** — Static reader of the installed Composer packages (`installed.json` of every registered vendor directory, cached): package manifests, `extra` / `extra.prado` data, install paths. @since 4.3.3
+- **[`IInstanceCheck`](IInstanceCheck.md)** — Lets an object control its own `TComponent::isa()` result (e.g. a proxy behavior).
 - **[`TSimpleDateFormatter`](TSimpleDateFormatter.md)** — Date formatting and parsing using Java `SimpleDateFormat` patterns. Supports `d`, `M`, `y`, `H`, `h`, `m`, `s`, `S` (fractional seconds to microsecond precision), `E` (day name), `D` (day-in-year), `w`/`W` (week numbers), and AM/PM. Uses `TIntlDateFormatterTrait` for locale-aware month/day names when `Culture` is set.
 - **[`TClassBehaviorEventParameter`](TClassBehaviorEventParameter.md)** — Event parameter used when a class behavior is attached/detached.

@@ -8,11 +8,11 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THeader3 is a simple control for rendering h3 elements with theme support. It extends THtmlElement and allows themes to redefine the TagName via TWebControlDecorator.
+THeader3 is a simple control for rendering h3 elements with theme support. It extends THtmlElement (since 3.2a) and allows themes to redefine the TagName via TWebControlDecorator.
 
 ## Key Properties/Methods
 
-- `getDefaultTagName()` - Returns 'h3'
+- `getDefaultTagName()` - Returns 'h3' (`TagName` can still be set, for example by a skin)
 
 ## See Also
 

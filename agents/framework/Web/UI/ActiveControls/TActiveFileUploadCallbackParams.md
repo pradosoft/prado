@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\ActiveControls`
 
 ## Overview
-Internal class used by [TActiveFileUpload](./TActiveFileUpload.md) to store file upload callback parameters. Contains an array of file information including fileName, fileSize, fileType, errorCode, and localName.
+Internal class used by [TActiveFileUpload](./TActiveFileUpload.md) to store file upload callback parameters. It has a single public property `$files` (default `[]`), which `TActiveFileUpload` fills with one `TFileUploadItem::toArray()` result per file (keys `fileName`, `fileSize`, `fileType`, `errorCode`, `localName`). The class has no parent and no `@since` tag.
 
 ## Key Properties/Methods
 

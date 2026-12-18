@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDataGridItemCollection represents a collection of data grid items. Only TDataGridItem objects can be added.
+TDataGridItemCollection extends `\Prado\Collections\TList` (since 3.0) and represents the data grid items. `insertAt()` accepts only `TDataGridItem` objects and otherwise throws `TInvalidDataTypeException` (`datagriditemcollection_datagriditem_required`).
 
 ## Key Properties/Methods
 

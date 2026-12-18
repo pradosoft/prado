@@ -8,11 +8,11 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THeader1 is a simple control for rendering h1 elements with theme support. It extends THtmlElement and allows themes to redefine the TagName via TWebControlDecorator.
+THeader1 is a simple control for rendering h1 elements with theme support. It extends THtmlElement (since 3.2a) and allows themes to redefine the TagName via TWebControlDecorator.
 
 ## Key Properties/Methods
 
-- `getDefaultTagName()` - Returns 'h1'
+- `getDefaultTagName()` - Returns 'h1' (`TagName` can still be set, for example by a skin)
 
 ## See Also
 

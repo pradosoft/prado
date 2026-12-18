@@ -7,6 +7,7 @@
 **Location:** `framework/Web/UI/WebControls/TMark.php`
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `THtmlElement`
+**Since:** 4.3.3
 
 ## Overview
 TMark represents the HTML5 `<mark>` element — a run of text marked or highlighted for reference purposes (e.g., search result highlighting).
@@ -33,5 +34,3 @@ Inherits all properties from [TWebControl](./TWebControl.md) and [THtmlElement](
 
 - [THtmlElement](./THtmlElement.md)
 - [TWebControl](./TWebControl.md)
-
-**@since 4.3.3**

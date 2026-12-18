@@ -16,9 +16,9 @@ Runtime execution engine for SqlMap: type handling, caching, lazy loading, objec
 
 - **`TSqlMapApplicationCache`** — Delegates to Prado application cache (`ICache`).
 
-- **`TLazyLoadList`** — Proxy list deferring loading of nested collection until first access; implements `ArrayAccess` and `Countable`.
+- **`TLazyLoadList`** — Proxy list deferring loading of nested collection until first access; returns a `TObjectProxy` around the statement's list class.
 
-- **`TObjectProxy`** — Generic proxy intercepting property access on result object to trigger lazy loads.
+- **`TObjectProxy`** — Generic proxy intercepting method calls on result object to trigger lazy loads.
 
 - **`TPropertyAccess`** — Static utility for reading/writing object and array properties by name; handles `getXxx()`/`setXxx()` accessors, public fields, array keys.
 
@@ -26,4 +26,4 @@ Runtime execution engine for SqlMap: type handling, caching, lazy loading, objec
 
 - **`TInvalidPropertyException`** — Property access failure via `TPropertyAccess`.
 
-- **`TSqlMapPagedList`** — Paged result list; properties: `PageSize`, `PageIndex`, `PageCount`.
+- **`TSqlMapPagedList`** — Paged result list extending `TPagedList`; wraps an `IMappedStatement` call and fetches pages on demand.

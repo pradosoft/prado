@@ -8,17 +8,17 @@
 **Namespace:** `Prado\Web\UI\Traits`
 
 ## Overview
-Provides the `onRenderFilter(string $renderedText): string` method required by [IFilterRenderable](../IFilterRenderable.md). Use this trait in any `TComponent` subclass that implements `IFilterRenderable`.
+Provides the `onRenderFilter($renderedText)` method (untyped; it returns the filtered string) required by [IFilterRenderable](../IFilterRenderable.md). Use this trait in any `TComponent` subclass that implements `IFilterRenderable`.
 
 The capture-and-restore lifecycle (`preRenderFilter`, `processRenderFilter`, `newRenderFilterWriter`) lives in `TControl` and calls `onRenderFilter` at the right moment during `TControl::renderControl`. The trait only supplies the event-raising method itself.
 
 ## Provided Method
 
 ```php
-public function onRenderFilter(string $renderedText): string
+public function onRenderFilter($renderedText)
 ```
 
-Creates a [TRenderFilterParameter](../TRenderFilterParameter.md) from `$renderedText`, raises the `onRenderFilter` event so handlers can modify the HTML or DOM, then returns the filtered string. After all handlers run, `TRenderFilterParameter::postRaiseEvent` automatically serialises any current DOM representation back to an HTML string — handlers that work exclusively through the DOM API need not call `getFilterText()` themselves.
+Creates a [TRenderFilterParameter](../TRenderFilterParameter.md) from `$renderedText`, raises the `onRenderFilter` event so handlers can modify the HTML or DOM, then returns the filtered string. After all handlers run, `TRenderFilterParameter::postRaiseEvent` automatically serializes any current DOM representation back to an HTML string — handlers that work exclusively through the DOM API need not call `getFilterText()` themselves.
 
 ## Usage
 

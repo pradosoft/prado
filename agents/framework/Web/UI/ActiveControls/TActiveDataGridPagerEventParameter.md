@@ -12,7 +12,10 @@ Event parameter for [TActiveDataGrid](./TActiveDataGrid.md) `onPagerCreated` eve
 
 ## Key Properties/Methods
 
-- `getPager()` - Returns the created [TActiveDataGridPager](./TActiveDataGridPager.md)
+- `__construct(TActiveDataGridPager $pager)` - Stores the pager and passes it to the parent
+- `getPager()` - Inherited from `TDataGridPagerEventParameter`; returns the created [TActiveDataGridPager](./TActiveDataGridPager.md)
+
+`class TActiveDataGridPagerEventParameter extends TDataGridPagerEventParameter`, since 3.2.1.
 
 ## See Also
 

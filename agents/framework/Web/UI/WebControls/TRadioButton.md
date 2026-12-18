@@ -13,7 +13,7 @@ TRadioButton displays a radio button on the page. It extends TCheckBox and uses 
 ## Key Properties/Methods
 
 - `getGroupName()` / `setGroupName($value)` - Name of the radio button group
-- `getUniqueGroupName()` - Unique group name across page hierarchy
+- `getUniqueGroupName()` - Unique group name across page hierarchy; the naming container prefix is joined with the control ID separator (default `$`)
 - `setUniqueGroupName($value)` - Sets unique group name
 - `getRadioButtonsInGroup()` - Returns array of TRadioButtons with same group
 - `getChecked()` / `setChecked($value)` - Whether the radio button is checked
@@ -25,3 +25,7 @@ TRadioButton displays a radio button on the page. It extends TCheckBox and uses 
 - [TCheckBox](./TCheckBox.md)
 - [TRadioButtonList](./TRadioButtonList.md)
 - [TRadioButtonItem](./TRadioButtonItem.md)
+
+## Change Log
+
+- 4.3.3 — The unique group name uses the configurable control ID separator.

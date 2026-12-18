@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Represents an exception caused by an invalid value for a valid data type. Extends `TSystemException`.
+Represents an exception caused by an invalid value for a valid data type. Extends [TSystemException](./TSystemException.md). The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception. `TPsrCacheInvalidArgumentException` extends it.
 
 ## Hierarchy
 
@@ -22,10 +22,10 @@ TInvalidDataValueException
 ## Usage
 
 ```php
-throw new TInvalidDataValueException('invalid_value', $value, 'positive integer');
+throw new TInvalidDataValueException('prado_alias_invalid', $alias, $path);
 ```
 
-## Common Error Codes
+## Typical Causes
 
 - Index out of range
 - Negative value when positive expected

@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Data\ActiveRecord`
 
 ## Overview
-`TActiveRecordInvalidFinderResult` defines what happens when a finder method returns no results.
+`TActiveRecordInvalidFinderResult` defines what an invalid dynamic (magic) finder call, such as an unknown method name on a record, does. It is not about empty results.
 
 ## Constants
 

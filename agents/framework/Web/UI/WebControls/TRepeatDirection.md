@@ -18,5 +18,6 @@ TRepeatDirection defines the enumerable type for specifying the direction that r
 ## See Also
 
 - [TRepeatLayout](./TRepeatLayout.md)
+- [TRepeatInfo](./TRepeatInfo.md)
 - [TRadioButtonList](./TRadioButtonList.md)
 - [TCheckBoxList](./TCheckBoxList.md)

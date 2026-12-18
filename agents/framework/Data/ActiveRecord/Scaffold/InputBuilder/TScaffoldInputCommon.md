@@ -62,7 +62,7 @@ Creates a `TRadioButtonList` for ENUM-type columns.
 
 ### `createYearControl($container, $column, $record)`
 
-Creates a `TDropDownList` with years (current-10 to current+10).
+Creates a `TDropDownList` with years (current-10 to current+10), widened to include a numeric stored value outside that range.
 
 ## Validator Methods
 
@@ -82,7 +82,7 @@ Creates a `TRangeValidator` for numeric range checking.
 
 ### `getDefaultControlValue($container, $column, $record)`
 
-Gets value from TTextBox or TCheckBox.
+Gets the value of the default input: a `TCheckBox` returns its checked state; a `TTextBox` returns its text, or `null` when the text is blank, the column allows null and its PHP type is not `string` (`getIsNullForBlankText()`, protected, @since 4.3.3), so a blank nullable numeric or boolean column stores `NULL` while a nullable string column keeps `''`; with no default input it returns `''`.
 
 ### `getDateTimeValue($container, $column, $record)`
 
@@ -90,7 +90,7 @@ Combines date and time controls into a datetime string.
 
 ### `getTimeValue($container, $column, $record)`
 
-Combines hour, minute, second dropdowns into a time string.
+Combines hour, minute, second dropdowns into a zero-padded `HH:MM:SS` string (`getDateTimeValue()` prefixes the date).
 
 ### `getSetValue($container, $column, $record)`
 
@@ -98,7 +98,7 @@ Gets comma-separated selected values from CheckBoxList.
 
 ### `getEnumValue($container, $column, $record)`
 
-Gets selected value from RadioButtonList.
+Gets the text of the selected item of the RadioButtonList, or `null` when nothing is selected.
 
 ## See Also
 
@@ -111,3 +111,8 @@ Gets selected value from RadioButtonList.
 ## Category
 
 ActiveRecord Scaffold InputBuilder
+
+## Change Log
+- 4.3.3 — Blank text for a nullable non-string column is stored as `NULL`.
+- 4.3.3 — Time values are zero padded; `getEnumValue()` returns `null` with no selection; the year list includes the stored year.
+- 4.3.3 — The date picker uses `setDateInputMode()` (the removed `setInputMode()` call failed); validator messages are spelled correctly; null set values no longer raise a deprecation.

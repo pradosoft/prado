@@ -77,6 +77,18 @@ $control->dataBind();              // evaluates <%# %> expressions
 $control->OnDataBinding->add([$this, 'handleBind']);  // event handler
 ```
 
+### Init Bindings (`<%! %>` tags, since 4.3.3)
+
+A template attribute containing a `<%! %>` tag registers a one-time init binding on a `TControl` through `initBindProperty($name, $expression)` (on other components the expression is evaluated at template instantiation). The expression is evaluated once at the start of `initRecursive()` (before `onInit()`, theme skins, viewstate, and posted data) and passed to the property setter, so the property holds its value before Init completes — for `ValidationGroup` or input defaults that posted data must override. The context of the expression is the template control (or the control itself if it is a page). Every control in the template is discoverable by ID when a `<%! %>` expression runs; a later sibling's own `<%! %>` values are not yet applied.
+
+```php
+// In template:
+// <com:TButton ID="Save" ValidationGroup="<%! $this->FormName %>" Text="Save"/>
+
+// Applied automatically; internally the binding is applied and discarded by:
+protected function initDataBindProperties()  // runs first in initRecursive()
+```
+
 ### Control Lifecycle States
 
 ```
@@ -131,17 +143,13 @@ See [TRenderFilterParameter](./TRenderFilterParameter.md) and [TFilterRenderable
 
 ## TPage
 
-Root control and page container. Accessed via `$this->getPage()` from any control.
-
-### Key Features
+Root control and page container; see [TPage](./TPage.md). Accessed via `$this->getPage()` from any control.
 
 - **Form postback processing** — coordinates `IPostBackDataHandler` and `IPostBackEventHandler` controls.
 - **Validators** — `$page->getValidators($group)` returns the validator collection.
-- **Theme/skin application** — `TThemeManager` applies skin files to controls on `onPreInit`.
-- **Page state** — serialized, HMAC-signed (via [TSecurityManager](../../Security/TSecurityManager.md)), optionally encrypted and compressed.
+- **Theme/skin application** — [TThemeManager](./TThemeManager.md) supplies the [TTheme](./TTheme.md) whose skins apply to controls during Init.
+- **Page state** — serialized, HMAC-signed (via [TSecurityManager](../../Security/TSecurityManager.md)), optionally encrypted and compressed; see [TPageStateFormatter](./TPageStateFormatter.md).
 - **`TClientScriptManager`** — accessed via `$page->getClientScript()`.
-
-### Key Properties
 
 | Property | Description |
 |----------|-------------|
@@ -150,16 +158,12 @@ Root control and page container. Accessed via `$this->getPage()` from any contro
 | `ClientScript` | [TClientScriptManager](./TClientScriptManager.md) instance |
 | `Theme` | Applied [TTheme](./TTheme.md) object |
 | `Title` | HTML `<title>` content |
-| `DefaultButton` | Control ID that submits on Enter |
-| `EnableViewState` | Enable/disable page viewstate |
-
-### Validation
 
 ```php
-if ($this->Page->Validate('myGroup')) {
-    // all validators in 'myGroup' passed
+$this->Page->validate('myGroup');  // validates the group; validate() with no argument validates all validators
+if ($this->Page->IsValid) {
+    // all validators passed
 }
-$this->Page->Validate();  // validates the default (empty-string) group
 ```
 
 ---
@@ -235,7 +239,12 @@ $cs->registerScriptFile('mykey', '/path/to/script.js');
 | `<prop:PropertyName>...</prop:PropertyName>` | Multi-line property value |
 | `<%@ Directive="value" %>` | Template directive (MasterClass, etc.) |
 | `<%= expression %>` | Output PHP expression (HTML-encoded) |
+| `<%! expression %>` | Init expression — applied once at the start of the control's initRecursive() via `initBindProperty()` (since 4.3.3) |
 | `<%# expression %>` | Databinding expression (evaluated on `dataBind()`) |
+| `<%~ path %>` | Asset URL relative to the template/theme context |
+| `<%$ Parameter %>` | Application parameter lookup |
+| `<%[ localize ]%>` | Localized message |
+| `<%/ path %>` | URL relative to the current application URL |
 | `<%-- comment --%>` | Template comment (stripped at parse time) |
 
 ---
@@ -248,4 +257,7 @@ $cs->registerScriptFile('mykey', '/path/to/script.js');
 - **Page state signing** — [TSecurityManager](../../Security/TSecurityManager.md) must be configured; set an explicit `ValidationKey` in production.
 - **Template caching** — `.tpl` files parsed once and cached. In `Performance` mode, changes won't be picked up without clearing the runtime cache.
 
-(End of file - total 209 lines)
+## Change Log
+
+- 4.3.3 — `ensureChildControls()` catches `\Throwable`, so an `Error` from `createChildControls()` no longer leaves the control "creating".
+- 4.3.3 — `getIsSkinApplied()` returns a `bool`.

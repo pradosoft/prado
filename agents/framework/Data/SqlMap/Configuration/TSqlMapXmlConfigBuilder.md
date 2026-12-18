@@ -14,21 +14,33 @@ Abstract base builder for parsing SqlMap XML configuration.
 
 ## Description
 
-`TSqlMapXmlConfigBuilder` is the abstract base class that processes the parsed XML DOM into live `TSqlMapManager` state.
+`TSqlMapXmlConfigBuilder` is the abstract base class (not a `TComponent`) of [`TSqlMapXmlConfiguration`](./TSqlMapXmlConfiguration.md) and [`TSqlMapXmlMappingConfiguration`](./TSqlMapXmlMappingConfiguration.md). It provides the shared XML helpers; all of them are `protected`. Errors are `TSqlMapConfigurationException`.
 
 ## Key Methods
 
 ### `createObjectFromNode($node)`
 
-Creates an object from a node's `class` attribute and sets its properties.
+Creates a component from the node's `class` attribute with `Prado::createComponent()` and sets the other attributes as properties. A missing attribute raises `sqlmap_node_class_undef`.
 
-### `setObjectPropFromNode($obj, $node, $except)`
+### `setObjectPropFromNode($obj, $node, $except = [])`
 
-Sets object properties from XML node attributes.
+Assigns each XML attribute (except those listed in `$except`) to the like-named property of `$obj`; an attribute that is not a settable property raises `sqlmap_invalid_property`.
 
 ### `getAbsoluteFilePath($basefile, $resource)`
 
-Resolves a relative file path.
+Resolves `$resource` relative to the directory of `$basefile`, then as given; raises `sqlmap_unable_to_find_resource` when no file exists.
+
+### `loadXmlDocument($filename, TSqlMapXmlConfiguration $config)`
+
+Reads the file, expands `${name}` properties through `$config->replaceProperties()` and returns the `SimpleXMLElement`; raises `sqlmap_unable_to_find_config` when the file is missing.
+
+### `getElementByIdValue($document, $tag, $value)`
+
+Finds the first `<tag>` whose `id` attribute (`id`, `ID`, `Id` or `iD`) equals `$value`, or `null`.
+
+### `getConfigFile()` (abstract)
+
+Returns the path of the configuration file being processed; subclasses provide it for error messages.
 
 ## See Also
 

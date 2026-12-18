@@ -8,7 +8,7 @@
 **Namespace:** `Prado\IO`
 
 ## Overview
-Memory-based text writer. Accumulates written content in memory until flushed.
+Memory-based text writer. Extends [TComponent](../TComponent.md) and implements [ITextWriter](./ITextWriter.md). Accumulates written content in memory until flushed.
 
 ## Usage
 
@@ -23,9 +23,11 @@ echo $writer->flush();  // "Hello, World!\n"
 
 | Method | Description |
 |--------|-------------|
-| `write($str)` | Appends string to buffer |
-| `writeLine($str)` | Appends string with newline |
-| `flush()` | Returns and clears buffer |
+| `write($str)` | Appends string to buffer (no return value) |
+| `writeLine($str = '')` | Appends string and `"\n"` (not part of `ITextWriter`) |
+| `flush()` | Returns the buffer and clears it |
+
+Subclasses [TOutputWriter](./TOutputWriter.md) and [TStdOutWriter](./TStdOutWriter.md) override `flush()` to also send the returned text to an output stream.
 
 ## See Also
 

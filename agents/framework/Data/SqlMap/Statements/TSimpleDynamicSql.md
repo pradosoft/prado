@@ -14,7 +14,7 @@ Dynamic SQL with simple property substitution.
 
 ## Description
 
-`TSimpleDynamicSql` handles dynamic SQL with `$property$` simple string substitution.
+`TSimpleDynamicSql` extends [`TStaticSql`](./TStaticSql.md) and handles dynamic SQL with `$property$` simple string substitution. The constructor takes the list of property names found by `TSimpleDynamicParser` (`__construct($mappings)`). `replaceDynamicParameter($sql, $parameter)` replaces each `` `!` `` token (`TSimpleDynamicParser::DYNAMIC_TOKEN`), in order, with `TPropertyAccess::get($parameter, $property)`; `TPreparedCommand::create()` calls it for every execution.
 
 ## Warning
 

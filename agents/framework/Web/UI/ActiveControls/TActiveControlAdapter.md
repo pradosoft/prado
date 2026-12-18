@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\ActiveControls`
 
 ## Overview
-Adapts any control to add active/callback support. Instantiates [TBaseActiveControl](./TBaseActiveControl.md) or [TBaseActiveCallbackControl](./TBaseActiveCallbackControl.md) depending on whether the control implements [ICallbackEventHandler](./ICallbackEventHandler.md). Tracks viewstate changes via [TCallbackPageStateTracker](./TCallbackPageStateTracker.md).
+Adapts any control to add active/callback support. Instantiates [TBaseActiveControl](./TBaseActiveControl.md) or [TBaseActiveCallbackControl](./TBaseActiveCallbackControl.md) depending on whether the control implements [ICallbackEventHandler](./ICallbackEventHandler.md). Tracks viewstate changes via [TCallbackPageStateTracker](./TCallbackPageStateTracker.md). The class is generic (`@template TActiveControl of TBaseActiveControl`): `getBaseActiveControl()` returns the type argument, which the `@method TActiveControlAdapter<TBaseActiveCallbackControl> getAdapter()` tags of the active controls declare for PHPStan.
 
 ## Key Properties/Methods
 

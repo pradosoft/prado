@@ -6,9 +6,10 @@
 ## Class Info
 **Location:** `framework/Caching/TChainedCacheDependency.php`
 **Namespace:** `Prado\Caching`
+**Extends:** [`TCacheDependency`](./TCacheDependency.md)
 
 ## Overview
-[TChainedCacheDependency](./TChainedCacheDependency.md) chains multiple dependency objects. The combined dependency reports "changed" if ANY child dependency has changed (OR logic).
+[TChainedCacheDependency](./TChainedCacheDependency.md) chains multiple dependency objects. The combined dependency reports "changed" if ANY child dependency has changed (OR logic). `getDependencies()` lazily creates and returns a [TCacheDependencyList](./TCacheDependencyList.md); with no children, `getHasChanged()` returns false.
 
 ## Usage
 

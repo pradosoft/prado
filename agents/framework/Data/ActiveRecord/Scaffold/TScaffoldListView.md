@@ -82,3 +82,6 @@ Responds to command events:
 ## Category
 
 ActiveRecord Scaffold
+
+## Change Log
+- 4.3.3 — The selected sort is applied as a `column => direction` order, and a null field value renders as an empty cell in `TScaffoldListView.tpl`.

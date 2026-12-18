@@ -25,3 +25,7 @@ THiddenField displays a hidden input field on a Web page. The value can be acces
 
 - [TControl](../TControl.md)
 - [IPostBackDataHandler](../IPostBackDataHandler.md)
+
+## Change Log
+
+- 4.3.3 — `loadPostData()` ignores non-scalar posted values (for example `name[]=x`) and reports no change.

@@ -8,12 +8,8 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TCheckBoxItem is a checkbox control used within TCheckBoxList. It extends TCheckBox but overrides client implementation to avoid emitting JavaScript.
 
-## Key Properties/Methods
-
-- Extends TCheckBox
-- `renderClientControlScript()` - Overridden to prevent JS emission
+TCheckBoxItem extends `TCheckBox` (`@since 3.3.0`). It is the item control that `TCheckBoxList` creates for each list item. It overrides the protected `renderClientControlScript()` as a no-op, so no per-item JavaScript is emitted.
 
 ## See Also
 

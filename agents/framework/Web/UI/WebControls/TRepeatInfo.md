@@ -23,3 +23,7 @@ TRepeatInfo represents repeat information for controls like TCheckBoxList. It sp
 
 - [IRepeatInfoUser](./IRepeatInfoUser.md)
 - [TCheckBoxList](./TCheckBoxList.md)
+
+## Change Log
+
+- 4.3.3 — Vertical rendering places a separator after every item except the last index, which fixes missing or extra separators with multiple columns.

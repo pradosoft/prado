@@ -21,7 +21,13 @@ THtmlArea5 wraps TinyMCE version 5 to provide a WYSIWYG HTML text editor. It is 
 - `getAvailablePlugins()` - Returns list of available plugins
 - `getAvailableThemes()` - Returns list of available themes
 
+The lists come from the `Vendor\pradosoft\tinymce-langs\langs` (`.js` files), `Vendor\bower-asset\tinymce\plugins`, and `Vendor\bower-asset\tinymce\themes` folders through the protected `scanAssetNames($namespace)` (@since 4.3.3), once per process.
+
 ## See Also
 
 - [TTextBox](./TTextBox.md)
 - [THtmlArea](./THtmlArea.md)
+
+## Change Log
+
+- 4.3.3 — The available languages, plugins, and themes lists tolerate a missing TinyMCE asset folder (they are empty) instead of failing in `scandir()`.

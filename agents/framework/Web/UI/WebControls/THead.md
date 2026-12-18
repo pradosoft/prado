@@ -24,3 +24,7 @@ THead displays a head element on a page, rendering the page title, base URL, sho
 - [TPage](../TPage.md)
 - [TMetaTag](./TMetaTag.md)
 - [TMetaTagCollection](./TMetaTagCollection.md)
+
+## Change Log
+
+- 4.3.3 — The `<base href>` and shortcut icon URLs are HTML-encoded.

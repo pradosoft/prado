@@ -32,11 +32,11 @@ Inherits from [`TScaffoldInputCommon`](./TScaffoldInputCommon.md).
 
 ## Key Methods
 
-### `createControl($container, $column, $record)`
+### `createControl($container, $column, $record)` (protected)
 
 Creates the appropriate control based on IBM DB2 column type.
 
-### `getControlValue($container, $column, $record)`
+### `getControlValue($container, $column, $record)` (protected)
 
 Gets the control value and converts it to the appropriate type.
 

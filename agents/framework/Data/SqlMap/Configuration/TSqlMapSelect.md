@@ -16,13 +16,13 @@ Inherits from [`TSqlMapStatement`](./TSqlMapStatement.md).
 
 ## Description
 
-`TSqlMapSelect` corresponds to the `<select>` element. It extends the base statement with result set type configuration.
+`TSqlMapSelect` corresponds to the `<select>` element. It extends the base statement with a `Generate` property that is only stored.
 
 ## Key Properties
 
-### `ResultSetType`
+### `Generate`
 
-The type of result set: list or map.
+The `generate` attribute value (default `null`). It is a plain getter/setter pair: the framework does not read it when it builds or runs statements.
 
 ## See Also
 

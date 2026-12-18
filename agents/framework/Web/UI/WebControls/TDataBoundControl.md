@@ -24,3 +24,7 @@ TDataBoundControl is the base class for controls that populate data from data so
 ## See Also
 
 - [TWebControl](./TWebControl.md)
+
+## Change Log
+
+- 4.3.3 — Detaching from the previous view uses the `OnDataSourceViewChanged` event name, so a replaced data source view no longer keeps a stale handler.

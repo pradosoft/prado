@@ -16,14 +16,7 @@ Inherits from `TActiveRecordException`.
 
 ## Description
 
-`TActiveRecordConfigurationException` is thrown when Active Record is improperly configured. This includes missing `TActiveRecordManager`, invalid `TABLENAME` in an Active Record class, misconfigured `COLUMN_MAPPING`, or other configuration-related errors.
-
-## Common Causes
-
-- Missing [`TActiveRecordManager`](../TActiveRecordManager.md) in application configuration
-- Invalid or missing `TABLENAME` constant in an Active Record class
-- Misconfigured `COLUMN_MAPPING` property
-- Invalid connection ID referenced in [`TActiveRecordConfig`](../TActiveRecordConfig.md)
+`TActiveRecordConfigurationException` is an empty subclass of `TActiveRecordException`, intended for Active Record configuration problems. The framework does not currently throw it: a missing or empty table name raises `TActiveRecordException` (`ar_invalid_tablename_property`, `ar_invalid_tablename_method`), and the scaffold input builder raises `TConfigurationException` (with a `@todo v4.4` to switch to this class). Application code may throw or catch it for its own configuration checks.
 
 ## See Also
 

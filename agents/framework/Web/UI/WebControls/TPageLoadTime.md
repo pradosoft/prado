@@ -8,12 +8,12 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TPageLoadTime writes the amount of time taken from the request start to rendering the contents of this control. It extends TLabel and displays the elapsed time in seconds with localizable suffix.
+TPageLoadTime (`@since 4.2.0`) writes the amount of time taken from the request start (`$_SERVER['REQUEST_TIME_FLOAT']`) to rendering the contents of this control. It extends TLabel and displays the elapsed time in seconds, rounded to 5 decimals, followed by a localizable suffix.
 
 ## Key Properties/Methods
 
-- `getSecondSuffix()` / `setSecondSuffix()` - Gets or sets string appended to time (default 's')
-- `renderContents()` - Writes the elapsed time with suffix
+- `getSecondSuffix()` / `setSecondSuffix()` - String appended to the time (default `'s'`); passed through `Prado::localize()` when rendered
+- `renderContents($writer)` - Writes the elapsed time with the suffix; `Text` and child content are ignored
 
 ## See Also
 

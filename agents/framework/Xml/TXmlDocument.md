@@ -6,12 +6,12 @@
 ## Class Info
 **Location:** `framework/Xml/TXmlDocument.php`
 **Namespace:** `Prado\Xml`
-**Extends:** `[TXmlElement](./TXmlElement.md)`
+**Extends:** [`TXmlElement`](./TXmlElement.md)
 
 ## Overview
-Represents an entire XML document. Extends `[TXmlElement](./TXmlElement.md)` so the root element *is* the document — `TagName` on the document is the root tag name. Internally backed by PHP's `DOMDocument`.
+Represents an entire XML document. Extends [`TXmlElement`](./TXmlElement.md) so the root element *is* the document — `TagName` on the document is the root tag name. Internally backed by PHP's `DOMDocument`.
 
-Related classes: `[TXmlElement](./TXmlElement.md)`, `[TXmlElementList](./TXmlElementList.md)`.
+Related classes: [`TXmlElement`](./TXmlElement.md), [`TXmlElementList`](./TXmlElementList.md).
 
 ## Creating Documents
 
@@ -19,7 +19,7 @@ Related classes: `[TXmlElement](./TXmlElement.md)`, `[TXmlElementList](./TXmlEle
 $doc = new TXmlDocument('1.0', 'utf-8');
 $doc->TagName = 'Config';
 
-$module = new [TXmlElement](./TXmlElement.md)('module');
+$module = new TXmlElement('module');
 $module->setAttribute('id', 'auth');
 $module->setAttribute('class', 'TAuthManager');
 $doc->Elements[] = $module;
@@ -38,21 +38,21 @@ $doc->loadFromFile('/path/to/config.xml');
 $doc->loadFromString($xmlString);
 ```
 
-Returns `true` on success. libxml errors are suppressed internally (`libxml_use_internal_errors(true)`) — check return value rather than expecting exceptions on malformed XML.
+Returns `true` on success. libxml errors are collected internally (`libxml_use_internal_errors(true)`) and cleared afterwards, restoring the caller's setting — check the return value rather than expecting exceptions on malformed XML. A recoverable libxml error, such as an undeclared namespace prefix, does not fail the parse. `loadFromFile()` throws `TIOException` (`xmldocument_file_read_failed`) when the file cannot be read; `saveToFile()` throws `TIOException` (`xmldocument_file_write_failed`) without a PHP warning when it cannot be written.
 
 ## Key Properties
 
 | Property | Description |
 |----------|-------------|
-| `Version` | XML version string (default `'1.0'`) |
-| `Encoding` | Encoding string (default `'utf-8'`) |
-| `TagName` | Root element tag name (inherited from `[TXmlElement](./TXmlElement.md)`) |
-| `Elements` | `[TXmlElementList](./TXmlElementList.md)` of root's direct children |
-| `Attributes` | `[TMap](../Collections/TMap.md)` of root element attributes |
+| `Version` | XML version string (constructor default `'1.0'`; updated from the parsed document) |
+| `Encoding` | Encoding string (constructor default `''`, no `encoding` attribute written; updated from the parsed document) |
+| `TagName` | Root element tag name (inherited from [`TXmlElement`](./TXmlElement.md)) |
+| `Elements` | [`TXmlElementList`](./TXmlElementList.md) of root's direct children |
+| `Attributes` | [`TMap`](../Collections/TMap.md) of root element attributes |
 
 ## Tag Name Validation
 
-`TXmlDocument` overrides `validateTagName()` to return `false` until the document is loaded. This allows an empty tag name initially.
+`TXmlDocument` overrides `validateTagName()` to return `false` until its constructor finishes, so the base constructor can set the empty tag name `''`; afterwards the empty-name check applies as for any element.
 
 ## Key Methods (from TXmlDocument)
 
@@ -64,13 +64,13 @@ Returns `true` on success. libxml errors are suppressed internally (`libxml_use_
 | `saveToString()` | Return XML as string |
 | `__toString()` | Alias for `saveToString()` |
 
-## [TXmlElement](./TXmlElement.md) Features (inherited)
+## Inherited [`TXmlElement`](./TXmlElement.md) Features
 
 ### XPath
 
 ```php
 $results = $doc->xpath('//module[@class="TAuthManager"]');
-// Returns array of [TXmlElement](./TXmlElement.md)
+// Returns a TList of TXmlElement
 ```
 
 XPath temporarily adds `prado-xml-id-*` attributes for node tracking — do not rely on these.
@@ -96,15 +96,15 @@ $element->getAttributes();   // TMap
 ### Element Search
 
 ```php
-$element->getElements();                           // [TXmlElementList](./TXmlElementList.md) of direct children
-$element->getElementByID('myId');                  // find descendant by id attr
+$element->getElements();                           // TXmlElementList of direct children
+$element->getElementByAttribute('id', 'myId', TXmlElement::SEARCH_DEPTH_FIRST);   // find descendant by id attr
 $element->getElementsByTagName('module');          // find all descendants with tag
 $element->getElementsByAttribute('class', 'Foo'); // find by attribute value
 ```
 
 ### DOM Compatibility
 
-`getNodeType()` returns `XML_DOCUMENT_NODE` (9) for `TXmlDocument`, `XML_ELEMENT_NODE` (1) for `[TXmlElement](./TXmlElement.md)`.
+`getNodeType()` returns `XML_DOCUMENT_NODE` (9) for `TXmlDocument`, `XML_ELEMENT_NODE` (1) for [`TXmlElement`](./TXmlElement.md).
 
 ## Patterns & Gotchas
 
@@ -112,4 +112,9 @@ $element->getElementsByAttribute('class', 'Foo'); // find by attribute value
 - **`Value` is text content only** — CDATA sections and comments are not included in `Value`.
 - **libxml error handling** — malformed XML returns `false` from `loadFromString()`; it does not throw. Always check return value.
 - **XPath internal attributes** — `prado-xml-id-*` attributes appear transiently during XPath calls; never persist them.
-- **Serialisation** — `TXmlDocument` is serialisable; used by Prado's template/config cache.
+- **Serialization** — `TXmlDocument` is serialisable; used by Prado's template/config cache.
+
+## Change Log
+
+- 4.3.3 — `loadFromString()` clears libxml's error buffer and restores the caller's `libxml_use_internal_errors()` setting on every path.
+- 4.3.3 — `saveToFile()` raises no PHP warning before throwing `TIOException`.

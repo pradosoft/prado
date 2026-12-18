@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TWizardFinishNavigationTemplate is the default template for wizard finish navigation. It creates Previous, Complete, and Cancel buttons.
+TWizardFinishNavigationTemplate is the default template for wizard finish navigation. It extends `TWizardNavigationTemplate` and creates Previous, Complete, and Cancel buttons using the wizard's `FinishPreviousButtonStyle`, `FinishCompleteButtonStyle`, and `CancelButtonStyle`, and registers them on the navigation container.
 
 ## Key Properties/Methods
 

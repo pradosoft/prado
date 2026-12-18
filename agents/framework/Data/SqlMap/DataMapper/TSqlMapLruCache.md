@@ -14,21 +14,19 @@ Least Recently Used (LRU) cache implementation.
 
 ## Description
 
-`TSqlMapLruCache` implements an LRU eviction cache with a configurable size (default 100 entries).
+`TSqlMapLruCache` implements an LRU eviction cache on top of [`TSqlMapCache`](./TSqlMapCache.md): `get()` moves the key to the most-recent end of the key list, and `set()` removes the least recently used key and its value when the list exceeds `CacheSize` (default 100). `get()` returns `null` for a missing key.
 
 ## Key Methods
 
 ### `get($key)`
 
-Retrieves a cached value.
+Returns the cached value, or `null` when absent.
 
-### `put($key, $value)`
+### `set($key, $value, $expire = 0, $dependency = null)`
 
-Stores a value in the cache.
+Stores a value and evicts as described above; returns `true`. `$expire` and `$dependency` are ignored.
 
-### `flush()`
-
-Clears all cached entries.
+`flush()` and `delete($key)` are inherited from `TSqlMapCache`.
 
 ## See Also
 

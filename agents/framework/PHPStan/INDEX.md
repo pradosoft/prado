@@ -20,7 +20,7 @@ Narrowing that PHPStan cannot route to an extension is carried by assertion tags
   - Parameters: variadic (accepts any arguments)
   - Side effects: `TrinaryLogic::createMaybe()`
 
-- **[TComponentPropertiesReflectionExtension](./TComponentPropertiesReflectionExtension.md)** — PHPStan `PropertiesClassReflectionExtension`. Maps every `get{X}()` / `set{X}()` method pair on any `TComponent` subclass to a virtual property `X`, enabling `$obj->X` access without "undefined property" errors. The readable type is derived from the getter's return type; the writable type from the setter's first parameter type. The `getjs{X}()` / `setjs{X}()` JS-aware variants are also recognised.
+- **[TComponentPropertiesReflectionExtension](./TComponentPropertiesReflectionExtension.md)** — PHPStan `PropertiesClassReflectionExtension`. Maps every `get{X}()` / `set{X}()` method pair on any `TComponent` subclass to a virtual property `X`, enabling `$obj->X` access without "undefined property" errors. The readable type is derived from the getter's return type; the writable type from the setter's first parameter type. The `getjs{X}()` / `setjs{X}()` JS-aware variants are also recognized.
 
 - **[TComponentPropertyReflection](./TComponentPropertyReflection.md)** — Implements PHPStan's `PropertyReflection` for PRADO virtual properties. Stores optional getter and setter `MethodReflection` references. `isReadable()` is true when a getter exists; `isWritable()` is true when a setter exists. `canChangeTypeAfterAssignment()` returns `false` (method-hook semantics).
 
@@ -32,7 +32,7 @@ Narrowing that PHPStan cannot route to an extension is carried by assertion tags
 
 - **[TComponentIsaTypeSpecifyingExtension](./TComponentIsaTypeSpecifyingExtension.md)** — PHPStan type-specifying extension for `TComponent::isa()`. Narrows the type of the subject when `isa()` returns `true`, similar to `instanceof`. Supports interfaces and multiple class-name constants (produces a `UnionType`). Validates class names via `ReflectionProvider`. Reached only for subjects with exactly one object class name; intersection subjects are narrowed by the `@phpstan-assert-if-true` tag on [TComponent](../TComponent.md)`::isa()` instead.
 
-- **[PradoMethodVisibleStaticMethodTypeSpecifyingExtension](./PradoMethodVisibleStaticMethodTypeSpecifyingExtension.md)** — PHPStan `StaticMethodTypeSpecifyingExtension` for `Prado::method_visible()`. When `Prado::method_visible($obj, 'foo')` is true, narrows the type of `$obj` to have `HasMethodType('foo')`, making the guarded call `$obj->foo()` valid. Mirrors the behaviour of PHPStan's built-in `method_exists()` narrowing.
+- **[PradoMethodVisibleStaticMethodTypeSpecifyingExtension](./PradoMethodVisibleStaticMethodTypeSpecifyingExtension.md)** — PHPStan `StaticMethodTypeSpecifyingExtension` for `Prado::method_visible()`. When `Prado::method_visible($obj, 'foo')` is true, narrows the type of `$obj` to have `HasMethodType('foo')`, making the guarded call `$obj->foo()` valid. Mirrors the behavior of PHPStan's built-in `method_exists()` narrowing.
 
 ## Configuration
 
@@ -56,6 +56,7 @@ PHPUnit tests live in `tests/unit/PHPStan/PHPStanExtensionsTest.php`. Each exten
 
 Fixture files are in `tests/unit/PHPStan/Fixtures/`:
 - `HasMethodFixture.php` — `TComponent::hasMethod()` guard patterns
+- `HasMethodFxFixture.php` — the `fx*` exemption in the `hasMethod()` extension
 - `MethodVisibleFixture.php` — `Prado::method_visible()` guard patterns
 - `DynamicMethodsFixture.php` — `dy*` / `fx*` dynamic method calls
 - `IsaFixture.php` — `TComponent::isa()` type-narrowing patterns
@@ -72,7 +73,7 @@ Fixture files are in `tests/unit/PHPStan/Fixtures/`:
 - **Adding new dynamic accessor prefixes** beyond `dy`/`fx` → update `DynamicMethodsClassReflectionExtension`.
 - **Adding new type-narrowing helpers** similar to `isa()` → add a new type-specifying extension following the existing patterns, and add an `@phpstan-assert-if-true` tag to the helper so intersection subjects narrow too.
 - **Adding new property-checking methods** similar to `canGetProperty()` → follow the `TComponentCanGetPropertyTypeSpecifyingExtension` pattern.
-- These extensions affect static analysis only — not runtime behaviour.
+- These extensions affect static analysis only — not runtime behavior.
 
 ## Gotchas
 

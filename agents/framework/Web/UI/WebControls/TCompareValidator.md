@@ -8,16 +8,22 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TCompareValidator compares a value against another input control value or a constant value. Supports Integer, Float, Date, and String data types.
 
-## Key Properties/Methods
+TCompareValidator extends `TBaseValidator` (since 3.0). It compares the value of the validated control with another control's value or a constant. An empty validated value is valid; an empty `ControlToCompare` value is invalid. A missing `ControlToCompare` control throws `TInvalidDataValueException` (`comparevalidator_controltocompare_invalid`). The client class is `Prado.WebUI.TCompareValidator`.
 
-- `ControlToCompare` - ID path of control to compare against
-- `ValueToCompare` - Constant value to compare against
-- `DataType` - Data type for comparison (Integer, Float, Date, String)
-- `Operator` - Comparison operation (Equal, NotEqual, GreaterThan, etc.)
-- `DateFormat` - Date format for date validation
-- `evaluateIsValid()` - Performs the comparison validation
+## Properties
+
+All are viewstate-backed.
+
+- `ControlToCompare` (string, default `''`) - ID path of the control to compare against; takes precedence over `ValueToCompare`.
+- `ValueToCompare` (string, default `''`) - Constant to compare against.
+- `DataType` ([`TValidationDataType`](./TValidationDataType.md), default `String`) - Values are cast for `Integer` and `Float`, parsed for `Date`, and used as-is for `String`.
+- `Operator` ([`TValidationCompareOperator`](./TValidationCompareOperator.md), default `Equal`) - `Equal`, `NotEqual`, `GreaterThan`, `GreaterThanEqual`, `LessThan` or `LessThanEqual`.
+- `DateFormat` (string, default `''`) - With `Date` data, parsed with `TSimpleDateFormatter`; when empty, `strtotime()` is used.
+
+## Methods
+
+- `evaluateIsValid()` - Performs the comparison on the typed values.
 
 ## See Also
 

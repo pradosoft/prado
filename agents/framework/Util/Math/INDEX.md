@@ -9,12 +9,12 @@ Mathematical utility classes for exact rational number arithmetic.
 
 ## Classes
 
-- **`TRational`** — Signed rational number (fraction). Stores numerator and denominator as integers. Automatically reduces to lowest terms. Supports arithmetic operations and conversion to/from `float`. Useful when exact fractional values are needed (e.g., EXIF metadata, unit conversions).
+- **[`TRational`](TRational.md)** — Mutable signed rational number (signed 32-bit numerator and denominator), as used by EXIF/GPS metadata. Converts between a float (continued fraction to a tolerance), an `"n/d"` string, an array, and the two integers; implements `ArrayAccess`. It has no arithmetic.
 
-- **`TURational`** — Unsigned rational number variant of `TRational`. Numerator and denominator are non-negative.
+- **[`TURational`](TURational.md)** — Unsigned variant of `TRational` (unsigned 32-bit numerator and denominator).
 
 ## Conventions
 
-- Both classes are value objects — treat them as immutable.
-- Use [`TRational::fromFloat()`](TRational.md) to approximate a float as a fraction.
-- Division by zero produces a [`TInvalidDataValueException`](../../Exceptions/TInvalidDataValueException.md).
+- Use `TRational::float2rational()` or `setValue($float, $tolerance)` to approximate a float as a fraction.
+- A zero denominator is NAN, not an exception; INF is `-1/0` (`TRational`) or `4294967295/0` (`TURational`).
+- A bad `ArrayAccess` offset throws [`TInvalidDataValueException`](../../Exceptions/TInvalidDataValueException.md).

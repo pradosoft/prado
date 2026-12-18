@@ -12,10 +12,14 @@ Active counterpart to TImage. AlternateText, ImageUrl, and DescriptionUrl proper
 
 ## Key Properties/Methods
 
-- `setAlternateText($value)` - Sets alt text with client-side update
-- `setImageUrl($value)` - Sets image URL with client-side update
-- `setDescriptionUrl($value)` - Sets long description URL with client-side update
-- `getActiveControl()` - Returns [TBaseActiveControl](./TBaseActiveControl.md) options
+- `__construct()` - Sets a `TActiveControlAdapter` as the adapter
+- `setAlternateText($value)` - Sets alt text; when unchanged it returns early, otherwise it updates the `alt` attribute on the client
+- `setImageUrl($value)` - Same pattern for the `src` attribute
+- `setImageAlign($value)` - Same pattern for the `align` attribute (`@deprecated`; use the `Style` property for float/vertical-align)
+- `setDescriptionUrl($value)` - Same pattern for the `longdesc` attribute (`@deprecated`; use `aria-describedby` or `aria-details`)
+- `getActiveControl()` - Returns the [TBaseActiveControl](./TBaseActiveControl.md) options
+
+Client updates go through `getCallbackClient()->setAttribute()` and only occur when `canUpdateClientSide()` is true. Declaration: `class TActiveImage extends TImage implements IActiveControl`, since 3.1.
 
 ## See Also
 

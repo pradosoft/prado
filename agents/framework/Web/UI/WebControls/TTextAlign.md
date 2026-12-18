@@ -18,3 +18,4 @@ TTextAlign defines the enumerable type for text alignment options.
 ## See Also
 
 - [TCheckBox](./TCheckBox.md)
+- [TCheckBoxList](./TCheckBoxList.md)

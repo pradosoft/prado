@@ -7,10 +7,11 @@
 **Location:** `framework/Util/Cron/TDbCronManager.php`
 **Namespace:** `Prado\Util\Cron`
 **Extends:** [`TCronModule`](TCronModule.md)
-**Implements:** [`IDbModule`](../IDbModule.md), `IPermissions`
+**Implements:** [`IDbModule`](../IDbModule.md), `IPermissions` (through `TCronModule`)
+**Uses:** `TDbPropertiesTrait` (`ConnectionID`, `getDbConnection()`)
 **Since:** 4.3.3
 
-> **Note:** `TDbCronModule` (since 4.2.0) is now a deprecated alias that extends `TDbCronManager`. Use `TDbCronManager` for all new code.
+> **Note:** [`TDbCronModule`](TDbCronModule.md) (since 4.2.0) is a deprecated subclass of `TDbCronManager` that only logs a Debug-mode notice. Use `TDbCronManager` for all new code.
 
 ## Overview
 `TDbCronManager` does everything [`TCronModule`](TCronModule.md) does, but stores all tasks and execution logs in a database table (`crontabs` by default). It adds:
@@ -19,7 +20,8 @@
 - Execution logging to the DB (`LogCronTasks`)
 - Runtime task queue — tasks that run at `onEndRequest` (useful when a page-request triggers a one-time background job)
 - Permission-gated CLI management via [`TShellDbCronAction`](TShellDbCronAction.md)
-- Auto-creates the DB table if needed
+- Auto-creates the DB table and its indexes if needed, on MySQL, SQLite, PostgreSQL, and other drivers
+- Skips (with a `WARNING` log entry) a row that holds no task, such as one whose task class has been removed, so the other tasks still run
 
 ## Configuration
 
@@ -32,7 +34,7 @@
   <module id="cron" class="Prado\Util\Cron\TDbCronManager"
       ConnectionID="db" DefaultUserName="cron"
       EnableRequestCron="false" LogCronTasks="true">
-    <job Name="dbcacheclean" Schedule="0 0 * * *" Task="dbcache->flushCacheExpired(true)" />
+    <job Name="dbcacheclean" Schedule="0 0 * * * *" Task="dbcache->flushCacheExpired(true)" />
   </module>
 </modules>
 ```
@@ -47,36 +49,38 @@ PHP style:
         'LogCronTasks' => 'true',
     ],
     'jobs' => [
-        ['Name' => 'dbcacheclean', 'Schedule' => '0 0 * * *', 'Task' => 'dbcache->flushCacheExpired(true)'],
+        ['Name' => 'dbcacheclean', 'Schedule' => '0 0 * * * *', 'Task' => 'dbcache->flushCacheExpired(true)'],
     ],
 ],
 ```
 
 ## DB Table Schema
 
-Auto-created as `crontabs` (configurable via `TableName`):
+Created by `createDbTable()` as `crontabs` (configurable via `TableName`), one statement per command, with indexes `<table>_tname` (`name`), `<table>_tclass` (`task`), and `<table>_tactive` (`active`). Index names include the table name (non-word characters become `_`) because SQLite and PostgreSQL scope index names to the schema, so two cron tables can share a database.
 
 | Column | Type | Notes |
 |--------|------|-------|
-| `tabuid` | INTEGER PK AUTOINCREMENT | Row ID |
+| `tabuid` | `INTEGER PRIMARY KEY AUTO_INCREMENT` (MySQL), `AUTOINCREMENT` (SQLite), `SERIAL PRIMARY KEY` (PostgreSQL), `INTEGER PRIMARY KEY` (others) | Row ID |
 | `name` | VARCHAR(127) | Task name (unique for active tasks) |
 | `schedule` | VARCHAR(127) | Cron expression |
 | `task` | VARCHAR(256) | Class or `module->method(args)` |
 | `moduleid` | VARCHAR(127) | Optional module context |
 | `username` | VARCHAR(127) | Run-as user |
-| `options` | MEDIUMTEXT | Serialized `TCronTask` object |
+| `options` | `MEDIUMTEXT`; `TEXT` on PostgreSQL | Serialized `TCronTask` object; base64 encoded on PostgreSQL |
 | `processcount` | INT | Times task has run |
-| `lastexectime` | VARCHAR(20) | Unix timestamp of last run |
-| `active` | BOOLEAN | `1` = DB task, `0` = config task shadow, `NULL` = log entry |
+| `lastexectime` | VARCHAR(20), default NULL | Unix timestamp of last run |
+| `active` | `BOOLEAN`; `SMALLINT` on PostgreSQL | `1` = DB task, `0` = config task shadow, `NULL` = log entry |
 
 Active rows (`active IS NOT NULL`) are task definitions; rows with `active IS NULL` are execution log entries.
+
+PostgreSQL `TEXT` ends a value at its first NUL byte and a serialized object contains NUL bytes, so on PostgreSQL `serializeTask()` base64 encodes the `options` column and `decodeTaskOptions()` decodes it (a value that is not base64 is used as is). `getCronLog()` returns decoded `options`. The `BOOLEAN` type is replaced by `SMALLINT` on PostgreSQL because it does not compare with the integers the queries use. Statements bind values with the connection's `PARAM_*` constants, and the log paging uses `LIMIT n OFFSET m` on every driver.
 
 ## Key Properties
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `ConnectionID` | — | ID of `TDataSourceConfig` module; frozen after `init()` |
-| `TableName` | `'crontabs'` | DB table for tasks and logs; frozen after `init()` |
+| `ConnectionID` | — | ID of the `TDataSourceConfig` module (`dbcron_connectionid_invalid` when it is not found); frozen after `init()` |
+| `TableName` | `'crontabs'` | DB table for tasks and logs, validated as an SQL identifier (`TInvalidDataValueException` otherwise); frozen after `init()` |
 | `AutoCreateCronTable` | `true` | Create table automatically if absent; frozen after `init()` |
 | `LogCronTasks` | `true` | Insert a log row per task execution |
 
@@ -86,7 +90,7 @@ Active rows (`active IS NOT NULL`) are task definitions; rows with `active IS NU
 $cron->addTask(TCronTask $task, bool $runtime = false): bool
 $cron->updateTask(TCronTask $task): bool
 $cron->removeTask(string|TCronTask $untask): bool
-$cron->getTask(string $name, bool $checkExisting = true, bool $asObject = true): ?TCronTask
+$cron->getTask(string $name, bool $checkExisting = true, bool $asObject = true): null|array|TCronTask   // row array when !$asObject; null when absent
 $cron->getTasks(): TCronTask[]          // DB tasks + config tasks merged
 $cron->taskExists(string $name): bool
 ```
@@ -97,10 +101,12 @@ $cron->taskExists(string $name): bool
 
 ```php
 $cron->getCronLog(?string $name, int $pageSize, int $offset, ?bool $sortingDesc = null): array
-$cron->getCronLogCount(?string $name): int
+$cron->getCronLogCount(?string $name): int|false
 $cron->clearCronLog(int $seconds): int      // deletes entries older than $seconds ago
 $cron->removeCronLogItem(int $taskUID): void
 ```
+
+`getCronLog()` pages with `LIMIT pageSize OFFSET offset` (a `pageSize` of 0 returns all rows; paging sorts descending unless `$sortingDesc` is given).
 
 ## Runtime Tasks
 
@@ -112,7 +118,7 @@ $cron->clearRuntimeTasks(): void
 $cron->executeRuntimeTasks($sender, $param): int   // handler called by onEndRequest
 ```
 
-The first call to `addRuntimeTask()` automatically attaches `executeRuntimeTasks` to `TApplication::onEndRequest`.
+The first call to `addRuntimeTask()` attaches `executeRuntimeTasks` to `TApplication::onEndRequest`; removing the last runtime task detaches it. Runtime tasks run with the shell log behavior disabled.
 
 ## Permissions (IPermissions)
 
@@ -147,13 +153,17 @@ public function fxGetCronTaskInfos($cron, $param): TCronTaskInfo
 }
 ```
 
+## Protected Serialization Helpers (@since 4.3.3)
+
+`serializeTask($task)`, `unserializeTask(?string $options, ?string $name): ?TCronTask`, `decodeTaskOptions(?string)`, `getEncodesTaskOptions(): bool` (true on PostgreSQL), and `getIndexName(string $suffix)` are the overridable seams for the `options` column and index names. `unserializeTask()` logs a `WARNING` and returns null for a row that does not unserialize to a `TCronTask`; `ensureTasks()` and `getTask()` skip it.
+
 ## CLI
 
 ```bash
 php prado-cli.php /app db-cron          # list pending tasks
 php prado-cli.php /app db-cron run      # run pending tasks
-php prado-cli.php /app db-cron add <name> <task-id> <schedule> [properties...]
-php prado-cli.php /app db-cron update <name> [properties...]
+php prado-cli.php /app db-cron add <name> <task-id> <schedule> [Property=value ...]
+php prado-cli.php /app db-cron update <name> [Property=value ...]
 php prado-cli.php /app db-cron remove <name>
 ```
 
@@ -165,10 +175,17 @@ php prado-cli.php /app db-cron remove <name>
 - **`active` field semantics** — `NULL` = log row (not a task), `0` = config-task shadow row, `1` = active DB task.
 - **Singleton recommendation** — unlike `TCronModule`, only one `TDbCronManager` should be registered per application (hence the rename from `TDbCronModule`).
 - **Default SQLite** — if `ConnectionID` is omitted, a SQLite file named `cron.jobs` in the runtime path is used.
+- **Task-less rows** — a row whose `options` no longer unserializes to a `TCronTask` (for example a task class removed in a deploy) is skipped with a `WARNING` log entry, not fatal.
 
 ## See Also
 
 - [`TCronModule`](TCronModule.md) — base cron scheduler
-- [`TDbCronModule`](TDbCronModule.md) — deprecated alias
+- [`TDbCronModule`](TDbCronModule.md) — deprecated subclass
 - [`TDbCronCleanLogTask`](TDbCronCleanLogTask.md) — built-in log cleanup task
 - [`TShellDbCronAction`](TShellDbCronAction.md) — CLI management
+
+## Change Log
+
+- 4.3.3 — Creates its table and stores tasks on PostgreSQL (portable column types, one statement per command, per-table index names, base64 `options`).
+- 4.3.3 — Skips a row that holds no task instead of dying on a method call on `false`.
+- 4.3.3 — Validates `TableName` as an SQL identifier; pages the log with `LIMIT n OFFSET m` on every driver.

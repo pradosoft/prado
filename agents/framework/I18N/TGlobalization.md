@@ -6,185 +6,82 @@
 ## Class Info
 **Location:** `framework/I18N/TGlobalization.php`
 **Namespace:** `Prado\I18N`
+**Extends:** [TModule](../TModule.md)
 
 ## Overview
-Internationalization and localization system. [TGlobalization](./TGlobalization.md) is the root module; it provides culture selection, charset management, and access to the translation engine. Format classes handle localized dates, numbers, and plural choice strings.
+TGlobalization is the application's internationalization module. It holds the current and default culture and charset, the message translation configuration (which message source [Translation](./Translation.md) builds), and helpers for culture variants, localized resource files, and right-to-left detection. It registers itself with `TApplication::setGlobalization()` in `init()`. Subclass it to change how culture and charset are determined; [TGlobalizationAutoDetect](./TGlobalizationAutoDetect.md) does so from the browser. The formatting controls ([TDateFormat](./TDateFormat.md), [TNumberFormat](./TNumberFormat.md), [TTranslate](./TTranslate.md), [TChoiceFormat](./TChoiceFormat.md)) read their defaults from it.
 
----
-
-## TGlobalization
-
-Register in `application.xml`:
+## Configuration
 
 ```xml
 <modules>
     <module id="globalization" class="Prado\I18N\TGlobalization"
-            Culture="en_US" Charset="UTF-8"
-            DefaultCulture="en_US" DefaultCharset="UTF-8" />
+            DefaultCulture="en_US" DefaultCharset="UTF-8">
+        <translation type="gettext" source="Application.messages" catalogue="messages"
+                     autosave="true" cache="true" marker="@@" />
+    </module>
 </modules>
 ```
 
-**PHP equivalent:**
+**PHP equivalent** (the translation settings sit under the `translate` key, not `translation`):
 ```php
 return [
     'modules' => [
-        'i18n' => [
+        'globalization' => [
             'class' => 'Prado\I18N\TGlobalization',
-            'properties' => ['DefaultCulture' => 'en_US', 'Charset' => 'UTF-8'],
+            'properties' => ['DefaultCulture' => 'en_US', 'DefaultCharset' => 'UTF-8'],
+            'translate' => [
+                'type' => 'gettext',
+                'source' => 'Application.messages',
+                'autosave' => 'true',
+                'cache' => 'true',
+            ],
         ],
     ],
 ];
 ```
 
-Or with auto-detection from `Accept-Language` header:
-```xml
-<modules>
-    <module id="globalization" class="Prado\I18N\TGlobalizationAutoDetect"
-            DefaultCulture="en_US" />
-</modules>
-```
-
-### Key Properties
+## Properties
 
 | Property | Description |
 |----------|-------------|
-| `Culture` | Current locale (POSIX form, e.g. `'en_US'`, `'zh_CN'`); BCP 47 hyphens normalized to underscores on set |
-| `Charset` | Current charset (default `'UTF-8'`) |
-| `DefaultCulture` | Fallback locale (default `'en'`); BCP 47 hyphens normalized on set |
+| `Culture` | Current culture in POSIX form (`en_US`). Defaults to `DefaultCulture` at `init()`. BCP 47 hyphens (`en-US`) are normalized to underscores on set; a change resets the cached `IsCultureRTL` |
+| `Charset` | Current charset; defaults to `DefaultCharset` at `init()` |
+| `DefaultCulture` | Fallback culture (default `'en'`); hyphens normalized on set |
 | `DefaultCharset` | Fallback charset (default `'UTF-8'`) |
-| `TranslateDefaultCulture` | If `false`, `getTranslationConfiguration()` returns `null` when culture equals DefaultCulture, skipping translation lookup |
-| `IsCultureRTL` | Read/write: whether the current culture is right-to-left; cached; reset when `Culture` changes |
+| `TranslateDefaultCulture` | bool, default `true`. When `false`, `getTranslationConfiguration()` returns `null` while `Culture` equals `DefaultCulture`, so no translation lookup happens |
+| `TranslationConfiguration` | Read-only (`setTranslationConfiguration()` is protected): the translation settings array/map described below, or `null` as above |
+| `TranslationCatalogue` | Catalogue of the translation configuration (`messages` is the usual default); `null` when none is configured. The setter updates the configuration |
+| `IsCultureRTL` | `getIsCultureRTL($culture = null)`: whether the culture (default: current) is right-to-left, from `CultureInfo` `layout/characters`, cached for the current culture. `setIsCultureRTL($rtl)` overrides the cache (@since 4.2.0) |
 
-### Access
+## Translation Configuration
+
+| Key | Meaning |
+|-----|---------|
+| `type` | Message source type: `XLIFF`, `gettext`, `PHP`, or `Database` ([MessageSource](./core/MessageSource.md) factory) |
+| `source` | For `XLIFF`/`gettext`/`PHP`: a namespace path to the message directory, created when missing (permissions from `Prado::getDefaultDirPermissions()`). For `Database`: the connection ID |
+| `catalogue` | Default catalogue |
+| `autosave` | Save untranslated messages at `OnEndRequest` (`Translation::saveMessages()`) |
+| `cache` | When true, replaced with `<runtime path>/i18n`, created when missing; otherwise removed |
+| `marker` | Text placed before and after untranslated messages |
+| `filename` | Passed to the factory (database table name, etc.) |
+
+`setTranslationConfiguration()` throws [TConfigurationException](../Exceptions/TConfigurationException.md): `globalization_source_required` (a file type without `source`), `globalization_source_invalid` (`source` is not a namespace path), `globalization_source_path_failed` (source directory cannot be created), `globalization_cache_path_failed` (cache directory cannot be created).
+
+## Methods
+- `getCultureVariants($culture = null): array` — culture and its less specific forms, most specific first (`en_US` gives `['en_US', 'en']`).
+- `getLocalizedResource($file, $culture = null): array` — candidate file paths, in priority order: `dir/<variant>/name.ext` for each variant, then `dir/name.<variant>.ext` for each variant, then the file itself. The caller checks existence.
 
 ```php
-$g = Prado::getGlobalization();
+$g = Prado::getApplication()->getGlobalization();   // or $app->getGlobalization(false) to get null when absent
 $culture = $g->getCulture();
-$charset = $g->getCharset();
+$files = $g->getLocalizedResource('path/to/Home.page', 'en_US');
 ```
-
----
-
-## Translation
-
-### MessageSource Factory
-
-```php
-// Never instantiate backends directly; use the factory:
-$source = [MessageSource](./core/MessageSource.md)::factory('XLIFF', '/path/to/xliff/dir');
-$source = [MessageSource](./core/MessageSource.md)::factory('PHP', '/path/to/php/dir');
-$source = [MessageSource](./core/MessageSource.md)::factory('gettext', '/path/to/gettext/dir');
-$source = [MessageSource](./core/MessageSource.md)::factory('Database', $connectionObject);
-```
-
-### In Templates
-
-```xml
-<com:TTranslate Text="Hello, {name}!" Parameters.name="World" />
-
-<!-- Multi-line: -->
-<com:TTranslate>
-    This is a <b>long</b> block of translated text.
-</com:TTranslate>
-```
-
-### Programmatic Translation
-
-```php
-use Prado\I18N\Translation;
-
-$translated = Translation::get('my_message_key', ['{name}' => 'Alice'], 'messages');
-```
-
----
-
-## TDateFormat
-
-Localized date/time formatting.
-
-```php
-$fmt = new TDateFormat('en_US');
-echo $fmt->format(time(), 'full');           // "Thursday, January 1, 2026"
-echo $fmt->format(time(), 'yyyy-MM-dd');     // "2026-01-01"
-echo $fmt->format(time(), 'short');          // "1/1/26"
-
-$ts = $fmt->parse('January 1, 2026', 'long');  // returns timestamp
-```
-
-Pattern tokens follow ICU standard: `yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`, `E` (day name), `MMMM` (month name), etc.
-
----
-
-## TNumberFormat
-
-Localized number formatting.
-
-```php
-$fmt = new TNumberFormat('en_US');
-echo $fmt->format(1234567.89, 'currency', 'USD');  // "$1,234,567.89"
-echo $fmt->format(0.1234, 'percent');               // "12%"
-echo $fmt->format(1234567.89, 'decimal');           // "1,234,567.89"
-```
-
----
-
-## TChoiceFormat
-
-Plural/choice string selection.
-
-```php
-$fmt = new TChoiceFormat();
-$pattern = "0#no items|1#one item|1<{0} items";
-echo $fmt->format($pattern, 0);   // "no items"
-echo $fmt->format($pattern, 1);   // "one item"
-echo $fmt->format($pattern, 5);   // "5 items"
-```
-
-Supports complex plural forms for languages with multiple plural categories (e.g., Russian, Arabic).
-
----
-
-## CultureInfo
-
-ICU-based locale data for 100+ locales.
-
-```php
-$ci = new [CultureInfo](./core/CultureInfo.md)('fr_FR');
-$ci->getLanguageName();          // "French"
-$ci->getCountryName('US');       // "États-Unis"
-$ci->getDateTimePatterns();      // ICU date/time format patterns
-$ci->getNumberPatterns();        // number format patterns
-$ci->formatNumber(1234.5);       // "1 234,5"
-$ci->formatCurrency(99.99, 'EUR'); // "99,99 €"
-```
-
----
-
-## Gettext Backend
-
-```php
-// .mo files used at runtime:
-$source = MessageSource::factory('gettext', '/app/locale');
-// .po files used for authoring (translated to .mo):
-```
-
-[TGettext_MO](./core/Gettext/TGettext_MO.md) — reads compiled binary `.mo` files (handles both byte orders).
-[TGettext_PO](./core/Gettext/TGettext_PO.md) — reads/writes `.po` source files including plural forms.
-
----
-
-## Conventions
-
-- **Culture tags** — use RFC 4646 format: `en_US`, `zh_CN`, `pt_BR`. Must match an ICU locale exactly.
-- **Message catalogues** — organize by domain (`'messages'`, `'validation'`, `'admin'`). Configured per message source in `application.xml`.
-- **`{0}`/`{name}` substitution** — positional `{0}` or named `{name}` placeholders in message strings.
-- **`TranslateDefaultCulture=false`** — avoids translation round-trip when displaying in the default language.
 
 ## Gotchas
+- Initialize `TGlobalization` before any translation call (module order matters).
+- Culture strings are POSIX internally; a value that matches no ICU locale silently falls back in [CultureInfo](./core/CultureInfo.md).
+- `TranslateDefaultCulture=false` avoids a translation round trip when displaying in the default language.
 
-- `TGlobalization` must be initialized before any translation call (module init order matters).
-- **POSIX vs BCP 47** — PRADO uses underscore separators (`en_US`) internally. Incoming BCP 47 hyphen-separated values (`en-US`) are normalized by `setCulture()` and `setDefaultCulture()`. See `CultureInfo` docs for the full picture.
-- Culture string must exactly match an ICU locale; invalid tags silently fall back to default.
-- `TChoiceFormat` plural rules vary significantly by language — always test with boundary values (0, 1, 2, 11, 100).
-- `getCultureVariants()` returns an array from most-specific to least-specific; used internally for localized file resolution.
-- `getLocalizedResource($file, $culture)` returns a prioritized list of candidate file paths; callers must check existence themselves.
+## Change Log
+- 4.3.3 — Missing or non-namespace translation `source` raises `globalization_source_required`/`globalization_source_invalid` (it raised an untranslated message, or passed `null` on); `getTranslationCatalogue()` and the `Translation` config reads tolerate absent keys.

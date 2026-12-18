@@ -64,11 +64,26 @@ $articles = ArticleRecord::finder()->withCategories()->findAll();
 
 ### `collectForeignObjects(&$results)`
 
-Gets the foreign key index values and fetches related objects via the association table.
+Gets the foreign key index values and fetches related objects via the association table (a join). Null source keys are skipped and no query runs if none remain; a schemaless association table uses the two-query path below. Foreign records created from the joined rows use the connection of the foreign finder.
 
 ### `getRelationForeignKeys()`
 
 Returns two arrays: source keys and foreign keys from the association table.
+
+### Association columns (@since 4.3.3)
+
+The relation may name the association table's key columns, `'player_skills.(player_id, skill_id)'` (source key first, foreign key second); `getAssociationColumns()` returns them. The separator regular expression has been fixed, so both `,` and spaces split the list. `getRelationForeignKeys()` excludes the named columns, and for a self-referencing relation (association table with two keys to the same table) resolves the source key and the foreign key as in the table:
+
+| Self-referencing relation | Source keys | Foreign keys |
+|---|---|---|
+| `'links.target_id'` | the key other than `target_id` | `target_id` |
+| `'links'` | first key in metadata order | second key |
+
+Metadata key order differs between drivers, so name the foreign column in a self-referencing relation.
+
+### Schemaless association table (@since 4.3.3)
+
+When the association table is an `IDataSchemalessTableInfo` (for example a MongoDB collection), there is no foreign-key metadata or join. `collectForeignObjectsViaAssociation()` reads the pivot rows whose source column matches the source keys, fetches the foreign records by primary key, and groups them under each source. Both pivot columns must be declared, otherwise `ar_mn_relation_keys_required` is thrown.
 
 ### `getAssociationTable()`
 
@@ -94,3 +109,6 @@ The association table (e.g., `Article_Category`) typically contains:
 ## Category
 
 ActiveRecord Relations
+
+## Change Log
+- 4.3.3 — Association column list split correctly; self-referencing relations resolve two different keys; foreign records keep the finder's connection; the source values use the relation's keys.

@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDataGridPagerMode defines the display mode for datagrid pager.
+TDataGridPagerMode extends `\Prado\TEnumerable` (since 3.0.4) and defines the display mode of the datagrid pager (`TDataGridPagerStyle::Mode`, default `NextPrev`).
 
 ## Constants
 

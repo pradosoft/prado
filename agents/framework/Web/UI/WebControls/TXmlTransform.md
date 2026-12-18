@@ -16,9 +16,14 @@ TXmlTransform uses PHP's XSL extension to perform XSL transformations. It transf
 - `getTransformContent()` / `setTransformContent($value)` - XSL stylesheet as string
 - `getDocumentPath()` / `setDocumentPath($value)` - Path to XML document
 - `getDocumentContent()` / `setDocumentContent($value)` - XML data as string
+- `TransformPath` / `DocumentPath` take a namespace path (resolved with `.xsl`/`.xml` extensions); an unresolvable path throws
 - `getParameters()` - Returns TAttributeCollection of transformation parameters
 - `render($writer)` - Performs XSL transformation and writes output
 
 ## See Also
 
 - [TControl](../TControl.md)
+
+## Change Log
+
+- 4.3.3 — The `xmltransform_transformpath_invalid` and `xmltransform_documentpath_invalid` exceptions report the given path instead of an empty value.

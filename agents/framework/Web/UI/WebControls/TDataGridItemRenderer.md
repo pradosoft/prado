@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TDataGridItemRenderer is a convenient base class for defining item renderers specific to TDataGrid.
+TDataGridItemRenderer (since 3.1.0) is an empty convenience subclass of `TItemDataRenderer` and a convenient base class for defining item renderers specific to TDataGrid.
 
 ## Key Properties/Methods
 

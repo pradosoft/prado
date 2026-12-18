@@ -21,3 +21,7 @@ TDataTypeValidator verifies if input data matches a specified data type. Support
 
 - [TBaseValidator](./TBaseValidator.md)
 - [TValidationDataType](./TValidationDataType.md)
+
+## Change Log
+
+- 4.3.3 — A `Date` type without `DateFormat` accepts any value `strtotime()` can parse (it rejected dates at or before the epoch).

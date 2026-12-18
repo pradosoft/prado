@@ -33,7 +33,12 @@ Registered as a service (`<services>` tag, not `<modules>`).
 ```php
 return [
     'services' => [
-        'soap' => ['class' => 'Prado\Web\Services\TSoapService'],
+        'soap' => [
+            'class' => 'Prado\Web\Services\TSoapService',
+            'soap' => [
+                'stockquote' => ['properties' => ['provider' => 'MyStockQuote']],
+            ],
+        ],
     ],
 ];
 ```
@@ -41,9 +46,9 @@ return [
 ## Methods
 
 ### Service Management
-- `init($config)` - Initializes the service with configuration
+- `init($config)` - Loads the servers of `ConfigFile` first (an XML document, or a PHP file returning an array, by the application's configuration type; `soapservice_configfile_invalid` if missing, `soapservice_configfile_unreadable` if it holds no configuration), then the service's own configuration
 - `run()` - Runs the service, handling WSDL requests or SOAP requests
-- `createServer()` - Creates requested SOAP server with property values from configuration
+- `createServer()` - Creates the requested SOAP server from a copy of its configuration (so each call reads the configured `class`); the class must be [TSoapServer](TSoapServer.md) or a subclass, else `soapservice_server_invalid`
 
 ### Request Handling
 - `resolveRequest()` - Identifies server ID and whether request is for WSDL
@@ -52,8 +57,8 @@ return [
 - `getServerID()` - Returns the SOAP server ID
 
 ### Configuration
-- `getConfigFile()` / `setConfigFile()` - Gets/sets external configuration file
-- `loadConfig()` - Loads configuration from XML element
+- `getConfigFile()` / `setConfigFile()` - Gets/sets external configuration file. The value is a namespace path resolved to a file; an unresolvable value throws `TConfigurationException` and leaves a previously set path unchanged.
+- `loadConfig()` - Loads server definitions from a `TXmlElement` (`<soap id=... provider=...>`) or, in a PHP configuration, from the `soap` key (a missing key registers none). A server's `properties` array becomes the same `TAttributeCollection` that the attributes of a `<soap>` element produce, and a `class` key beside the properties is registered exactly where XML names it with the `class` attribute. A duplicate server ID raises `soapservice_serverid_duplicated`.
 
 ## SOAP Provider Requirements
 - Provider class must be specified with `@soapmethod` comment tags
@@ -75,3 +80,7 @@ class MyStockQuote {
 $client = new SoapClient("http://hostname/path/to/index.php?soap=stockquote.wsdl");
 echo $client->getQuote("ibm");
 ```
+
+## Change Log
+- 4.3.3 — `setConfigFile()` assigns only after validating, so a failed assignment keeps the previous path.
+- 4.3.3 — A PHP configuration loads `ConfigFile`, a `soap`-less configuration is accepted, and a server `class` is honored as XML does.

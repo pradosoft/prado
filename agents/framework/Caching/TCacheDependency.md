@@ -8,18 +8,16 @@
 **Namespace:** `Prado\Caching`
 
 ## Overview
-[TCacheDependency](./TCacheDependency.md) is the abstract base class for all cache dependency implementations. Implements [ICacheDependency](./ICacheDependency.md).
+[TCacheDependency](./TCacheDependency.md) is the abstract base class for all cache dependency implementations. Extends [TComponent](../TComponent.md) and implements [ICacheDependency](./ICacheDependency.md).
 
 ## Base Class
 
 ```php
-abstract class TCacheDependency extends [TComponent](../TComponent.md) implements ICacheDependency {
-    protected $Enabled = true;
-    
-    public function getHasChanged(): bool;
-    public function setEnabled(bool $value);
+abstract class TCacheDependency extends \Prado\TComponent implements ICacheDependency {
 }
 ```
+
+The class has no members of its own. Subclasses implement `getHasChanged()` (the only method of [ICacheDependency](./ICacheDependency.md); no return type is declared). There is no `Enabled` property.
 
 ## Implementations
 

@@ -1,21 +1,23 @@
 # Web/SUMMARY.md
 
-HTTP layer, URL routing, asset management, session handling, and all web UI components.
+HTTP layer: request/response, URL routing, cookies and sessions, asset publishing (including virtual assets), application services, the JavaScript/CSS package registry, and the web UI framework (`UI/`).
 
 ## Classes
 
-- **`THttpRequest`** — Encapsulates incoming HTTP request; implements `ArrayAccess`/`IteratorAggregate` for unified GET+POST access; properties: `RequestType`, `Url`, `ServerPort`, `IsSecureConnection`, `PathInfo`.
+- **`THttpRequest`** — Incoming request; `ArrayAccess`/`IteratorAggregate` over GET+POST; URL parsing and service resolution; cached headers, cookies, content type. Enums: `THttpRequestUrlFormat`, `THttpRequestResolveMethod`.
 
-- **`THttpResponse`** — HTTP response output; manages status codes, headers, cookies, content type, charset, output buffering, file downloads (`writeFile()`), redirects.
+- **`THttpResponse`** — Output; status, headers, cookies, content type, charset, buffering, `writeFile()`, redirects, HTML writer; `THttpResponseAdapter` for callback responses.
 
-- **`THttpSession`** — PHP session wrapper implementing `ArrayAccess`; properties: `AutoStart`, `SessionName`, `CookieMode`, `GCProbability`; supports custom storage via `THttpSessionHandler`.
+- **`THttpSession`** — PHP session wrapper (`ArrayAccess`); `AutoStart`, `SessionName`, `CookieMode`, `GCProbability`; custom storage via `THttpSessionHandler`; `TCacheHttpSession` stores in a cache module.
 
-- **`TAssetManager`** — Publishes private `framework/` and application assets to web-accessible `assets/` directory; uses timestamp-based caching; methods: `getPublishedPath($dir)`.
+- **`THttpCookie`** / **`THttpCookieCollection`** — Cookies with `Domain`, `Path`, `Expire`, `Secure`, `HttpOnly`, `SameSite`.
 
-- **`TUrlManager`** — Base URL manager; constructs URLs in `Get`, `Path`, and `HiddenPath` formats; parses incoming URLs into GET variables.
+- **`TAssetManager`** — Publishes files, directories, tar archives, and virtual `IPublishable` assets to the web-accessible `assets/` directory; symlink publishing, cache-busting timestamps, `Only`/`Except` filters, atomic writes. `IPublishable`/`IPublishedCapture` are the virtual-asset contracts.
 
-- **`TUrlMapping`** — Advanced SEF URL routing with regex-based patterns (`TUrlMappingPattern`) and named parameter extraction.
+- **`TUrlManager`** — Base `Get`/`Path`/`HiddenPath` URL construction and parsing.
 
-- **`TUri`** — URI parsing and construction (scheme, host, port, path, query string).
+- **`TUrlMapping`** / **`TUrlMappingPattern`** — SEF routing with named parameters, constants, and HTTP verb filtering.
 
-- **`THttpCookie`** / **`THttpCookieCollection`** — Cookie objects with `Domain`, `Path`, `ExpireTime`, `HttpOnly`, `SameSite` attributes.
+- **`TUri`**, **`THttpUtility`** — URI parsing; HTML/URL encoding helpers.
+
+Subdirectories: `Behaviors/` (`TRequestConnectionUpgrade`), `Javascripts/` (package registry and JS helpers), `Services/` (page, JSON, SOAP, feed; RPC lives in `pradosoft/prado-rpc`), `UI/`.

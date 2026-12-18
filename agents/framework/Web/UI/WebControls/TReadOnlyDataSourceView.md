@@ -12,8 +12,8 @@ TReadOnlyDataSourceView represents a read-only view of data from a TReadOnlyData
 
 ## Key Properties/Methods
 
-- `__construct(IDataSource $owner, $viewName, $dataSource)` - Constructor
-- `select($parameters)` - Returns the data source
+- `__construct(IDataSource $owner, $viewName, $dataSource)` - Accepts `null`, an array, or a `Traversable`. `null` and arrays are wrapped in a `TMap`; any other value throws `TInvalidDataTypeException` (`readonlydatasourceview_datasource_invalid`)
+- `select($parameters)` - Returns the (wrapped) data source; `$parameters` is ignored
 
 ## See Also
 

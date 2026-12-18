@@ -8,6 +8,8 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
+**Deprecated since 4.3.3.** reCAPTCHA v1 and its verify endpoint have been retired by Google, so this control cannot pass validation. Use [`TReCaptcha2`](./TReCaptcha2.md) with [`TReCaptcha2Validator`](./TReCaptcha2Validator.md).
+
 TReCaptcha displays a reCAPTCHA widget (legacy API) that determines if input is entered by a real user. It requires public and private API keys from reCAPTCHA. Only one reCAPTCHA control per page is supported. Validation is performed server-side via the `validate()` method.
 
 ## Key Properties/Methods

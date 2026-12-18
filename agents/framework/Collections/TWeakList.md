@@ -22,9 +22,11 @@ Extends [TList](./TList.md). Implements [IWeakCollection](./IWeakCollection.md) 
 |---|---|
 | Scalar / null | Directly |
 | `Closure` | Directly (strongly retained) |
-| `IWeakRetainable` / `TEventHandler` | Directly; inner callable object tracked in WeakMap |
+| `IWeakRetainable` / `TEventHandler` | Directly; inner callable object tracked in WeakMap (a `TEventHandler` without a handler object is counted, not tracked; one whose object is already collected marks the WeakMap changed so the next scrub drops it) |
 | Any other object | `WeakReference::create($object)` |
+| Explicit `WeakReference` | Tracks its referent, whatever its type; a referent already collected marks the WeakMap changed |
 | Array | Recursively weakened (nested objects become WeakReferences) |
+| `Traversable` + `ArrayAccess` container | Weakened as a copy (`clone`), so the caller's container keeps its objects; not tracked in the WeakMap. `filterItemForOutput()` likewise resolves a copy, so the stored container keeps its WeakReferences |
 
 ## DiscardInvalid Mode
 
@@ -68,11 +70,17 @@ public function setDiscardInvalid(?bool $value): void   // locked after first ex
 protected function scrubWeakReferences(): void
 ```
 
-`scrubWeakReferences()` iterates `$_d` in reverse, removes entries whose WeakReference is dead, and calls `weakResetCount()`. A re-entrancy guard (`isScrubbing()`) prevents PHP's cyclic GC from triggering a nested scrub mid-loop.
+`scrubWeakReferences()` follows the two-pass identify-then-remove contract of [TWeakCollectionTrait](./TWeakCollectionTrait.md): it records the stale `WeakReference` objects, splices exactly those entries out of the current `$_d`, recomputes `$_c` and `$_eventHandlerCount`, and calls `weakResetCount()`. `isScrubbing()` guards against a nested scrub.
 
 ## WeakMap Bookkeeping
 
-`weakCustomAdd(object $object)` and `weakCustomRemove(object $object)` proxy to the trait's `weakAdd()`/`weakRemove()`. For `TEventHandler` items the inner handler object (not the wrapper) is tracked; `$_eventHandlerCount` is incremented/decremented accordingly.
+`weakCustomAdd(object $object)` and `weakCustomRemove(object $object)` proxy to the trait's `weakAdd()`/`weakRemove()` and mirror each other. For `TEventHandler` items the inner handler object (not the wrapper) is tracked; `$_eventHandlerCount` is incremented/decremented accordingly. A stored `WeakReference` is resolved to its referent (a collected one is already out of the WeakMap).
+
+Every insert path (`add()`, `insertAt()`, `insertBefore()`/`insertAfter()`, `copyFrom()`, `mergeWith()`, `offsetSet()`) goes through `internalInsertAt()` (protected, @since 4.3.3): weaken, `parent::insertAt()`, then track. A failed insert (read-only list, bad index) leaves the WeakMap and the event handler count unchanged. `removeAt()` removes first and then untracks the removed stored item, so the bookkeeping matches what was stored.
+
+## clear()
+
+`clear()` returns at once when the list is empty (invalid entries are scrubbed first, so a read-only list holding only dead entries clears without error). Otherwise it removes the last item until `$_c` is 0 (re-reading the count each pass, since a destructor of a removed item can remove or insert entries), then resets `$_eventHandlerCount` to 0 and restarts the WeakMap.
 
 ## TEventHandler Search Semantics
 
@@ -98,3 +106,9 @@ WeakReferences cannot be serialized. On `__sleep()` the data array is excluded. 
 - [TWeakCollectionTrait](./TWeakCollectionTrait.md) — WeakMap bookkeeping
 - [TWeakCallableCollection](./TWeakCallableCollection.md) — Priority-list variant for callables
 - [TWeakMap](./TWeakMap.md) — Map variant with weak values
+
+## Change Log
+
+- 4.3.3 — Scrubbing is identity-based and re-entrancy safe (see the trait).
+- 4.3.3 — A failed insert no longer leaves a tracked object in the WeakMap; `clear()` resets the event handler count and survives destructors that mutate the list.
+- 4.3.3 — A `Traversable` `ArrayAccess` container is weakened and resolved as a copy; the caller's container is no longer modified.

@@ -69,3 +69,6 @@ Returns Unix timestamp for timestamp columns.
 ## Category
 
 ActiveRecord Scaffold InputBuilder
+
+## Change Log
+- 4.3.3 — Non-numeric values in `timestamp` columns are no longer treated as Unix timestamps; time list values are integers.

@@ -29,6 +29,20 @@ Maps a result set column to an object property.
 | `ResultMap` | `string` | Nested result map for complex properties |
 | `LazyLoad` | `bool` | Enable lazy loading |
 
+## Key Methods
+
+```php
+public function getPropertyValue($registry, $row)
+protected function getTypedValue($registry, $value)
+protected function createTypeHandler($registry)
+public function instanceOfListType($target)
+public function instanceOfArrayType($target)
+```
+
+### `getPropertyValue($registry, $row)`
+
+Reads the row value by column index first, then by column name, then falls back to a case-insensitive column-name match for drivers that fold column-name case (pdo_oci uppercases, pdo_pgsql lowercases unquoted names). When the value is `null` and `NullValue` is set, the `NullValue` is used instead.
+
 ## See Also
 
 - [TResultMap](./TResultMap.md)
@@ -36,3 +50,6 @@ Maps a result set column to an object property.
 ## Category
 
 SqlMap Configuration
+
+## Change Log
+- 4.3.3 — `getPropertyValue()` matches the column name case-insensitively when no exact match exists.

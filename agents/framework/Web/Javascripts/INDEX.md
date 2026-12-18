@@ -10,12 +10,15 @@ Client-side JavaScript/CSS package registry and asset utilities for the Prado we
 ## PHP Classes
 
 - **[TJavaScript](TJavaScript.md)** — Static utility class. Methods:
-  - `renderScriptFile($url)` — renders a `<script src="...">` tag.
-  - `renderScriptBlock($code)` — renders an inline `<script>` block.
-  - `quoteJsLiteral($value)` — safely JSON-encodes a PHP value for embedding in JavaScript.
-  - `jsonEncode($value)` — wrapper around `json_encode` with Prado-standard flags.
+  - `renderScriptFile($asset)` / `renderScriptFiles($files)` — render `<script src="...">` tags for a URL or [TJavaScriptAsset](TJavaScriptAsset.md).
+  - `renderScriptBlock($script)` / `renderScriptBlocks($scripts)` / `renderScriptBlocksCallback($scripts)` — render inline `<script>` blocks, or callback-response script.
+  - `quoteString($js)` — quotes a string as a JavaScript string literal.
+  - `quoteJsLiteral($js)` / `isJsLiteral($js)` — mark/test a raw JavaScript expression ([TJavaScriptLiteral](TJavaScriptLiteral.md)) that `encode()` leaves unencoded.
+  - `encode($value, $toMap, $encodeEmptyStrings)` — encodes a PHP value as a JavaScript expression (`NaN`/`±INF` as `Number.*`, object keys escaped).
+  - `jsonEncode($value)` / `jsonDecode($value)` — `json_encode` (throwing, with a charset-to-UTF-8 conversion) and `json_decode` wrappers.
+  - `JSMin($code)` — minifies JavaScript.
 
-- **[TJavaScriptAsset](TJavaScriptAsset.md)** — Represents a published JS asset. Properties: `BaseUrl`, `Version`. Used by [TAssetManager](../TAssetManager.md) to generate cache-busted URLs.
+- **[TJavaScriptAsset](TJavaScriptAsset.md)** — Represents a script asset URL with an `Async` flag; `__toString()` renders the `<script>` tag. Properties: `Url`, `Async`.
 
 - **[TJavaScriptLiteral](TJavaScriptLiteral.md)** — Wraps a raw JavaScript expression that should **not** be quoted when embedded in a JS context (e.g., a callback function reference). Distinguishes literal code from string values in `quoteJsLiteral()`.
 
@@ -39,16 +42,17 @@ Client-side JavaScript/CSS package registry and asset utilities for the Prado we
 | Package | File(s) | Purpose |
 |---|---|---|
 | `prado` | `prado.js`, `controls/controls.js` | Framework core, jQuery OOP layer, behaviors, events |
-| `ajax` | `ajax3.js`, `activecontrols3.js` | Callback/postback AJAX system |
+| `logger` | `logger/logger.js` | Client-side log console |
+| `ajax` | `activecontrols/ajax3.js`, `activecontrols/activecontrols3.js` | Callback/postback AJAX system |
 | `validator` | `validator/validation3.js` | Client-side form validation |
 | `datepicker` | `datepicker/datepicker.js` | Calendar date picker widget |
 | `colorpicker` | `colorpicker/colorpicker.js` | HSB color picker widget |
 | `ratings` | `ratings/ratings.js` | Star/block ratings widget |
 | `htmlarea` | `controls/htmlarea.js` | TinyMCE v3/v4 rich text editor integration |
 | `htmlarea5` | `controls/htmlarea5.js` | TinyMCE v5+ integration |
-| `inlineeditor` | `inlineeditor.js` | Inline content editing |
-| `activedatepicker` | `activedatepicker.js` | AJAX-enhanced date picker |
-| `activefileupload` | `activefileupload.js` | AJAX file upload with progress |
+| `inlineeditor` | `activecontrols/inlineeditor.js` | Inline content editing |
+| `activedatepicker` | `activecontrols/activedatepicker.js` | AJAX-enhanced date picker |
+| `activefileupload` | `activefileupload/activefileupload.js` | AJAX file upload with progress |
 | `keyboard` | `controls/keyboard.js` | Virtual on-screen keyboard |
 | `slider` | `controls/slider.js` | Range slider |
 | `accordion` | `controls/accordion.js` | Expand/collapse panels |
@@ -59,5 +63,5 @@ External packages (jQuery, jQuery UI, TinyMCE, HighlightJS, Clipboard) are sourc
 ## Patterns & Gotchas
 
 - **Never reference JS files directly** — always use the package name via [TClientScriptManager::registerPackage()](../UI/TClientScriptManager.md). The manager resolves dependencies, deduplicates, and handles publishing.
-- **TJavaScriptLiteral** must be used for any PHP value that is already valid JavaScript (function references, pre-encoded JSON). Passing raw strings through `quoteJsLiteral()` will double-encode them.
-- **Asset versioning** — [TJavaScriptAsset::getVersion()](TJavaScriptAsset.md) appends a version query parameter to bust browser caches on upgrade. Update it when making breaking JS changes.
+- **TJavaScriptLiteral** must be used for any PHP value that is already valid JavaScript (function references, pre-encoded JSON). Pass it through `quoteJsLiteral()` so `encode()` emits it unquoted; a plain PHP string is encoded as a quoted JavaScript string.
+- **Asset versioning** — cache-busting for published scripts comes from [TAssetManager](../TAssetManager.md) (`AppendTimestamp`, and a published directory hash that mixes the framework version); `TJavaScriptAsset` carries only a URL and an `Async` flag.

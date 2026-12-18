@@ -18,7 +18,7 @@ Extends [TTextWriter](./TTextWriter.md) to write to STDOUT when flushed. Used fo
 
 ## Behavior
 
-In CLI, writes to `STDOUT`. In other contexts, opens a handle to `php://stdout`.
+`flush()` returns the buffer, clears it, and also writes it to the `STDOUT` constant when PHP defines one (CLI). When `STDOUT` is not defined, it opens a `wb` handle to `php://stdout` on first flush and closes it in `__destruct()`.
 
 ```php
 $writer = new TStdOutWriter();

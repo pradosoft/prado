@@ -16,14 +16,15 @@ Constants for cache model types.
 
 `TSqlMapCacheTypes` provides constants for valid cache model types.
 
+Extends `Prado\TEnumerable`; `TSqlMapCacheModel::setImplementation()` validates its value against these constants (unless a custom type was registered with `TSqlMapCacheModel::registerCacheType()`).
+
 ## Constants
 
 | Constant | Value |
 |----------|-------|
-| `LRU` | `'LRU'` |
+| `Basic` | `'Basic'` |
 | `FIFO` | `'FIFO'` |
-| `OSCACHE` | `'OSCache'` |
-| `MEMORY` | `'MemoryCache'` |
+| `LRU` | `'LRU'` |
 
 ## See Also
 

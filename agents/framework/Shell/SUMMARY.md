@@ -1,13 +1,17 @@
 # Shell/SUMMARY.md
 
-CLI application support via `prado-cli` executable allowing command-line scripts to access application configuration, modules, and services.
+CLI application support via the `prado-cli` executable allowing command-line scripts to access application configuration, modules, and services.
 
 ## Classes
 
-- **`TShellApplication`** — Extends `TApplication` for CLI contexts; properties: `QuietMode`, `OutputWriter`; methods: `run()`, `renderException()`, `processRequest()`.
+- **`TShellApplication`** — Extends `TApplication` for CLI contexts; property `QuietMode`, `Writer`; strips global options, installs gated built-in actions, dispatches the matching action.
 
-- **`TShellAction`** — Abstract base for CLI commands; subclass and implement `run(array $args)`; properties: `Action`, `Parameters`, `Optional`, `Methods`.
+- **`TShellAction`** — Abstract base for CLI commands; set `$action`, `$methods`, `$parameters`, `$optional`, `$description` and implement `actionXxx($args)`.
 
-- **`TShellWriter`** — Formatted console output; methods: `write($text, $format)`, `writeLine($text, $format)`; format constants: `NORMAL`, `INFO`, `SUCCESS`, `WARNING`, `ERROR`, `DEBUG`.
+- **`TShellWriter`** — ANSI console writer: `write()`, `writeLine()`, `writeError()`, `format()`, `tableWidget()`, cursor control; style and color constants.
 
-- **`TShellLoginBehavior`** — Behavior that prompts for user credentials at CLI startup.
+- **`TShellLoginBehavior`** — Behavior for `TAuthManager` that prompts for CLI credentials (`--user`, `--password`).
+
+## Subdirectory
+
+- **`Actions/`** — Built-in commands; see [Actions/INDEX.md](Actions/INDEX.md).

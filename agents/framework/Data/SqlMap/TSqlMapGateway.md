@@ -56,7 +56,7 @@ Executes a SELECT statement returning a single object.
 
 ### `queryForList($statementName, $parameter = null, $result = null, $skip = -1, $max = -1)`
 
-Executes a SELECT statement returning a list of objects.
+Executes a SELECT statement returning a list of objects: an array, or the statement's `ListClass` (an `ArrayAccess` such as `TList`).
 
 ### `queryWithRowDelegate($statementName, $delegate, $parameter = null, $result = null, $skip = -1, $max = -1)`
 
@@ -72,7 +72,7 @@ Returns a paged list with row delegate.
 
 ### `queryForMap($statementName, $parameter = null, $keyProperty = null, $valueProperty = null, $skip = -1, $max = -1)`
 
-Returns results as a map keyed by a property.
+Returns results as an associative array keyed by a property.
 
 ### `queryForMapWithRowDelegate(...)`
 

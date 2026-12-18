@@ -18,8 +18,8 @@ Advanced RBAC (Role-Based Access Control) with named permissions, role hierarchi
 - **`TPermissionsManager`** — [`TModule`](../../TModule.md) subclass; the central permissions registry. Key capabilities:
   - Manages a **role hierarchy** (roles containing other roles/permissions, recursively resolved).
   - Manages **named permissions**, each with a set of [`TAuthorizationRule`](../TAuthorizationRule.md) objects.
-  - Auto-attaches [`TPermissionsBehavior`](TPermissionsBehavior.md) to every class implementing `IPermissions` via the `fxAttachClassBehavior` global event.
-  - Properties: `DefaultRoles` (roles automatically assigned to all users), `SuperRoles` (roles that bypass all permission checks), `PermissionsFile`, `DbParameter` (module ID for dynamic roles/permissions from [`TDbParameterModule`](../../Util/TDbParameterModule.md)).
+  - Auto-attaches three class behaviors in `init()` (through `TComponent::attachClassBehavior()`): [`TPermissionsBehavior`](TPermissionsBehavior.md) to `IPermissions`, [`TUserPermissionsBehavior`](TUserPermissionsBehavior.md) to `IUser`, and [`TPermissionsConfigurationBehavior`](TPermissionsConfigurationBehavior.md) to `TPageConfiguration`; `__destruct()` detaches them only if this instance attached them.
+  - Properties: `DefaultRoles` (roles automatically assigned to all users), `SuperRoles` (roles that bypass all permission checks), `PermissionFile`, `DbParameter` (module ID for dynamic roles/permissions from [`TDbParameterModule`](../../Util/TDbParameterModule.md)).
   - Configure in `application.xml`:
     ```xml
 <modules>
@@ -32,25 +32,29 @@ Advanced RBAC (Role-Based Access Control) with named permissions, role hierarchi
 </modules>
 ```
 
-- **`TPermissionsManagerPropertyTrait`** — Shared trait providing the `PermissionsManager` property accessor used by controls and behaviors that need a reference to [`TPermissionsManager`](TPermissionsManager.md).
+- **[`TPermissionsManagerPropertyTrait`](TPermissionsManagerPropertyTrait.md)** — Shared trait providing the `PermissionsManager` property accessor used by the behaviors below; it zaps the manager on sleep, restores it on wakeup, and detaches the behavior through `dyWakeUp` when no manager exists.
 
 ### Behaviors
 
-- **`TPermissionsBehavior`** — Class behavior automatically attached to `IPermissions` implementors. Intercepts dynamic events listed in [`TPermissionEvent::getEvents()`](TPermissionEvent.md) and calls [`TPermissionsManager::isPermissionAllowed()`](TPermissionsManager.md) before the event proceeds.
+- **`TPermissionsBehavior`** — Class behavior automatically attached to `IPermissions` implementors. Intercepts dynamic events listed in [`TPermissionEvent::getEvents()`](TPermissionEvent.md) and checks `$user->can()` for each mapped permission before the event proceeds; a failed check blocks the event.
 
-- **`TPermissionsConfigurationBehavior`** — Behavior attached to `TPageConfiguration`. Allows per-page XML to declare `<permissionrule>` entries, integrating with the page authorization lifecycle.
+- **`TPermissionsConfigurationBehavior`** — Behavior attached to `TPageConfiguration`. Collects a page configuration's `<permissions>` node (or PHP `permissions` array) and loads it into the manager with `loadPermissionsData()` in `dyApplyConfiguration`.
 
-- **`TUserPermissionsBehavior`** — Behavior attached to `IUser`. Adds permission-check methods (`can($permission)`) and caches role resolution for the current user.
+- **`TUserPermissionsBehavior`** — Behavior attached to `IUser`. Adds `can($permission, $extra = null)`, which evaluates the permission's rules for the user (true when the permission has no rules), and handles `dyDefaultRoles` (manager `DefaultRoles`) and `dyIsInRole` (role hierarchy) of `TUser`.
 
 ### Value Objects
 
-- **`TPermissionEvent`** — Defines one permission: `PermissionName`, `Description`, `Events` (array of `dy*` event names that trigger the permission check). Returned from [`IPermissions::getPermissions()`](IPermissions.md).
+- **`TPermissionEvent`** — Defines one permission: `Name`, `Description`, `Events`, `Rules` (array of `dy*` event names that trigger the permission check). Returned from [`IPermissions::getPermissions()`](IPermissions.md).
 
-- **`TUserOwnerRule`** — Special [`TAuthorizationRule`](../TAuthorizationRule.md) subclass: grants access only if the current user "owns" the object being acted on. The ownership check is delegated to a configurable callback or a `dyIsOwner` dynamic event.
+- **`TUserOwnerRule`** — Special [`TAuthorizationRule`](../TAuthorizationRule.md) subclass: grants access only if the current user "owns" the object being acted on. The rule matches when the `username` entry of the `$extra` data passed to `isUserAllowed()` equals the user name (case-insensitive).
+
+### Shell
+
+- **[`TPermissionsAction`](TPermissionsAction.md)** — [`TShellAction`](../../Shell/TShellAction.md) (`perm`) registered by the manager: lists roles and rules, edits DB role children and rules.
 
 ## Permission Naming Convention
 
-Use dot (or snake) notation: `module.resource.action` — e.g., `blog.post.edit`, `admin.users.delete`. Wildcard matching is supported: `blog.*` matches all `blog.` permissions.
+Use dot or snake notation, e.g. `blog.post.edit` or `blog_post_edit`. Names are lowercased. A rule name ending in `*` (`blog.*`, `blog_*`) matches every permission that begins with the text before the `*`.
 
 ## Patterns & Gotchas
 
@@ -58,4 +62,4 @@ Use dot (or snake) notation: `module.resource.action` — e.g., `blog.post.edit`
 - **`DefaultRoles`** are merged into every user's role list at check time; they do not modify the user object.
 - **`TPermissionsManager` must be registered after `TAuthManager`** in `application.xml` if both are used — auth state must be established before permission checks run.
 - **Role hierarchy is recursive** — a role `editor` which contains `commenter` means `editor` users also pass `commenter` permission checks. Avoid circular role definitions.
-- **Dynamic role loading from [`TDbParameterModule`](../../Util/TDbParameterModule.md)** — roles stored in the database are merged at runtime; changes take effect on the next request.
+- **Dynamic role loading from [`TDbParameterModule`](../../Util/TDbParameterModule.md)** — roles stored in the database are merged at runtime; changes through `addRoleChildren()`/`addPermissionRule()` take effect immediately in the current request.

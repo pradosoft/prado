@@ -8,234 +8,78 @@
 **Namespace:** `Prado\Shell`
 
 ## Overview
-CLI application support for Prado. [TShellApplication](./TShellApplication.md) loads the full `application.xml` and makes all configured modules available to command-line scripts via the `prado-cli` binary (`bin/prado-cli`).
+CLI application ([TApplication](../TApplication.md) subclass) for command-line tools that share the configuration of the web application: path aliases, modules, and parameters are all available. It parses the command line, installs the built-in [TShellAction](./TShellAction.md) commands, and dispatches the matching action in `runService()`; no web service is started. The `prado-cli` binary (`bin/prado-cli`) runs it.
 
----
-
-## TShellApplication
-
-Extends [TApplication](../TApplication.md). Same configuration as the web app; all modules initialized identically. The CLI entry point is:
-
-```bash
-php vendor/bin/prado-cli /path/to/protected [command] [args...]
+```php
+require 'path/to/vendor/autoload.php';
+$application = new TShellApplication('path/to/application.xml');
+$application->run($_SERVER['argv']);
 ```
 
-### Key Properties
+## Properties and Constants
 
-| Property | Description |
-|----------|-------------|
-| `QuietMode` | `0` = normal output (default); `1`–`3` = progressively quieter; empty string maps to `1` |
-| `Writer` | [TShellWriter](./TShellWriter.md) instance for console output |
-
-### Constants
-
-| Constant | Value | Description |
-|----------|-------|-------------|
-| `SHELL_RUNTIME_PATH` | `'.runtime'` | Hidden runtime directory name used in no-config mode (@since 4.3.3) |
-
----
+| Member | Description |
+|--------|-------------|
+| `QuietMode` (int) | `0` full output (default), `1`-`3` progressively quieter; set by `--quiet[=<level>]` / `-q`. An empty value maps to `1`; other values are clamped to `[0..3]` |
+| `Writer` ([TShellWriter](./TShellWriter.md)) | Output writer; created lazily by `createShellWriter()` |
+| `SHELL_RUNTIME_PATH` | `'.runtime'`, hidden runtime directory name of no-config mode. @since 4.3.3 |
 
 ## Startup Flow
 
-`run()` is the main entry point. It:
+1. `run($args = null)` reads `$_SERVER['argv']` when `$args` is null (@since 4.3.3), drops the first element (the script), and stores the rest with `setArguments()`.
+2. `detectShellLanguageCharset()` maps `$_SERVER['LANG']` (`en_US.UTF-8`) to `HTTP_ACCEPT_LANGUAGE` and `HTTP_ACCEPT_CHARSET` so the I18N stack works.
+3. The writer is created (`createShellWriter()` over `createStdOutWriter()`), and the `quiet` option and `-q` alias are registered.
+4. `processArguments()` is attached to `onConfiguration` at priority 20. It calls `installShellActions()`, then strips registered `--option[=value]` / `-alias[=value]` flags (value is everything after the first `=`), calling each option's callback, and re-indexes the remaining arguments.
+5. `parent::run()` runs the normal application lifecycle; `initService()` is overridden to do nothing (@since 4.3.3).
+6. `runService()` prints the greeting, finds the first action whose `isValidAction($args)` returns a method, strips that action's own options with `processActionArguments()`, and calls `action<Method>($args)` (dashes removed). A missing method writes an error. When no action handled the command and `QuietMode` is `0`, `printHelp()` runs.
 
-1. Strips `$argv[0]` (script name) and stores the rest via `setArguments()`.
-2. Maps `$_SERVER['LANG']` to HTTP language/charset headers (`detectShellLanguageCharset()`).
-3. Creates the shell writer (`createShellWriter()` → `createStdOutWriter()`).
-4. Registers the `--quiet` / `-q` application option.
-5. Attaches `processArguments()` to `onConfiguration` at priority 20, which installs actions and strips global options from `$_arguments`.
-6. Delegates to `parent::run()` (normal application lifecycle).
-7. `runService()` dispatches the matching command action.
+`detectCronTabShell()` (static, @since 4.2.2) returns true for a CLI process whose `TERM` is unset or `unknown`, as under a crontab.
 
-`initService()` is overridden to do nothing — shell applications do not start a web service (@since 4.3.3).
+## Built-in Action Registration (`installShellActions()`, @since 4.3.0)
 
----
+| Gate (public, overridable, @since 4.3.3) | Registered action |
+|---|---|
+| `hasCacheModules()`: an `ICache` module exists | [TFlushCachesAction](./Actions/TFlushCachesAction.md) (`cache`) |
+| always | [THelpAction](./Actions/THelpAction.md) (`help`), [TPhpShellAction](./Actions/TPhpShellAction.md) (`shell`) |
+| `hasActiveRecordConfig()`: a `TActiveRecordConfig` module exists | [TActiveRecordAction](./Actions/TActiveRecordAction.md) (`activerecord`) |
+| `hasDevWebServer()`: `Debug` mode or the `Prado:PhpWebServer` parameter is truthy | [TWebServerAction](./Actions/TWebServerAction.md) (`http`) |
 
-## Runtime Path Resolution (@since 4.3.3)
+Modules add their own actions with `addShellActionClass($class)` (a class name or `['class' => ..., property => value]`; instantiated with `Prado::createComponent()` and keyed by class). [TDbParameterAction](./Actions/TDbParameterAction.md) (`param`), the cron actions ([TShellCronAction](../Util/Cron/TShellCronAction.md), [TShellDbCronAction](../Util/Cron/TShellDbCronAction.md)), and [TPermissionsAction](../Security/Permissions/TPermissionsAction.md) (`perm`) are registered this way by their modules. `hasShellActionClass($class)` (@since 4.3.3) tests registration; `getShellActions()` returns the map.
 
-`resolveRuntimePath()` is overridden to handle the no-config mode (running `prado-cli` without an `application.xml`):
+## Options
 
-- **With config file** — delegates to `TApplication::resolveRuntimePath()` normally.
-- **Without config file** (no-config mode) — two-level fallback:
-  1. `<basePath>/.runtime` — created automatically if absent and writable (hidden dot-directory).
-  2. `sys_get_temp_dir()/prado-<md5(basePath)>/.runtime` — stable temp path keyed to the base path, so concurrent invocations of the same project share a runtime without colliding with other Prado installations.
-  3. Throws `TConfigurationException` if neither location is writable.
-
----
-
-## Conditional Action Registration
-
-`installShellActions()` gates built-in commands on application state (@since 4.3.0):
-
-| Method | Gate condition | Registered action |
-|--------|---------------|-------------------|
-| `hasCacheModules()` | `ICache` module(s) present | [TFlushCachesAction](./Actions/TFlushCachesAction.md) |
-| always | — | [THelpAction](./Actions/THelpAction.md), [TPhpShellAction](./Actions/TPhpShellAction.md) |
-| `hasActiveRecordConfig()` | `TActiveRecordConfig` module present | [TActiveRecordAction](./Actions/TActiveRecordAction.md) |
-| `hasDevWebServer()` | `Debug` mode or `TWebServerAction::DEV_WEBSERVER_PARAM` param truthy | [TWebServerAction](./Actions/TWebServerAction.md) |
-
-All three gating methods (`hasCacheModules()`, `hasActiveRecordConfig()`, `hasDevWebServer()`) are @since 4.3.3 and public — subclasses or tests can override them.
-
-`hasShellActionClass(string $class): bool` checks whether a given class is already registered (@since 4.3.3).
-
----
-
-## Option & Argument System
-
-Application-level CLI options (e.g., `--quiet`, `-q`) are registered before dispatch and stripped from `$_arguments` by `processArguments()`. Actions can also declare per-command options stripped by `processActionArguments()`.
+Global options are registered before dispatch and stripped from the argument list by `processArguments()`:
 
 ```php
-// Register a global option:
-$app->registerOption('verbose', [$this, 'setVerbose'], 'Enable verbose output');
+$app->registerOption('verbose', [$this, 'setVerbose'], 'Enable verbose output', '=<level>');
 $app->registerOptionAlias('v', 'verbose');
 ```
 
-Protected accessors (all @since 4.3.3): `getArguments()`, `setArguments()`, `getOptions()`, `getOptionAliases()`, `getOptionsData()`.
+`registerOption($name, $setCallback, $description = '', $values = '')` stores the setter and its help text; `registerOptionAlias($alias, $name)` maps `-alias` to it. `-d=<folder>` (configuration folder) is read by the `prado-cli` script before the application starts. Protected accessors (@since 4.3.3): `getArguments()`, `setArguments()`, `getOptions()`, `getOptionAliases()`, `getOptionsData()`. Action-level options (`TShellAction::options()` / `optionAliases()`) are stripped later by `processActionArguments(&$args, $action, $method)`.
 
----
+Because global options are stripped first, an alias registered globally (for example `-p` of [TShellLoginBehavior](./TShellLoginBehavior.md)) shadows the same alias of an action option.
 
-## Writer Factory
+## Output
 
-The writer pipeline is split into overridable factory methods (@since 4.3.3):
+- `getWriter()` / `setWriter(TShellWriter)` access the writer; `flushOutput($continueBuffering = true)` flushes it and, with `false`, releases it through `setWriterDirect(null)`.
+- Overridable factories (@since 4.3.3): `createStdOutWriter(): ITextWriter` (default `TStdOutWriter`) and `createShellWriter(): TShellWriter` (wraps the inner writer). Override them to capture output in tests. `getWriterDirect()` / `setWriterDirect()` access the field without lazy creation.
+- `printGreeting($writer)` prints the Prado version banner once and not in quiet mode; `printHelp($writer)` prints usage, the registered options and aliases, and every action's `renderHelp()`.
 
-```
-createStdOutWriter()  →  TStdOutWriter   (inner ITextWriter)
-createShellWriter()   →  TShellWriter    (wraps the inner writer)
-```
+## Runtime Path Resolution (@since 4.3.3)
 
-Override `createStdOutWriter()` in a subclass to inject a test double or file writer. Override `createShellWriter()` to substitute a different `TShellWriter` subclass.
+`resolveRuntimePath($basePath, $configFile)` handles no-config mode (no `application.xml`/`.php`):
 
-`getWriterDirect()` / `setWriterDirect()` access the raw field without lazy-init side effects; `setWriterDirect(null)` is used by `flushOutput(false)` to release the writer.
-
----
-
-## TShellAction (Abstract Base)
-
-Extend to create custom CLI commands:
-
-```php
-class MyDeployAction extends TShellAction
-{
-    protected $action = 'deploy';
-    protected $parameters = ['environment'];     // required
-    protected $optional = ['version', 'force'];  // optional
-
-    public function run(array $args, array $opts): int
-    {
-        $env = $args[0];
-        $this->getWriter()->writeLine("Deploying to {$env}...", TShellWriter::INFO);
-        // ... do work ...
-        return 0;  // 0 = success, non-zero = error
-    }
-}
-```
-
-### Properties to Override
-
-| Property | Purpose |
-|----------|---------|
-| `$action` | Command name (e.g., `'deploy'`) |
-| `$parameters` | Required positional arguments |
-| `$optional` | Optional positional arguments |
-| `$methods` | Subcommand names |
-
-### Methods
-
-```php
-$this->getWriter();                    // TShellWriter instance
-$this->getApplication();               // TShellApplication instance
-$this->outError($message);             // Write to stderr
-```
-
----
-
-## TShellWriter
-
-Formatted console output. Access via `$this->getWriter()` inside actions.
-
-[TShellWriter](./TShellWriter.md)
-
-```php
-$writer = $this->getWriter();
-
-// Text output:
-$writer->write('text');                            // no newline
-$writer->writeLine('text');                        // with newline
-$writer->writeLine('Success!', TShellWriter::SUCCESS);
-$writer->writeLine('Warning!', TShellWriter::WARNING);
-$writer->writeLine('Error!',   TShellWriter::ERROR);
-$writer->writeLine('Info',     TShellWriter::INFO);
-$writer->writeLine('Debug',    TShellWriter::DEBUG);
-
-// Tables:
-$writer->table(['ID', 'Name', 'Status'], [
-    [1, 'Alice', 'active'],
-    [2, 'Bob',   'inactive'],
-]);
-
-// Section header:
-$writer->writeHeader('Deployment Report');
-
-// Block comment:
-$writer->writeBlock('Note: this may take a while.', TShellWriter::WARNING);
-```
-
-Format constants: `NORMAL`, `INFO`, `SUCCESS`, `WARNING`, `ERROR`, `DEBUG`.
-
----
-
-## Built-in Commands
-
-| Command | Class | Purpose |
-|---------|-------|---------|
-| `help` | [THelpAction](./Actions/THelpAction.md) | List commands and usage |
-| `activerecord` | [TActiveRecordAction](./Actions/TActiveRecordAction.md) | Generate AR class skeletons from DB tables (requires `TActiveRecordConfig` module) |
-| `param` | [TDbParameterAction](./Actions/TDbParameterAction.md) | Manage `TDbParameterModule` entries |
-| `shell` | [TPhpShellAction](./Actions/TPhpShellAction.md) | Interactive PHP REPL with app context |
-| `serve` | [TWebServerAction](./Actions/TWebServerAction.md) | Start PHP's built-in dev web server (Debug mode or param) |
-| `cache` | [TFlushCachesAction](./Actions/TFlushCachesAction.md) | List/flush one or all `ICache` modules (requires `ICache` module) |
-| `cron` | `TShellCronAction` | Run pending cron tasks |
-| `db-cron` | `TShellDbCronAction` | Manage database-backed cron tasks |
-
-### activerecord generate / generate-all
-
-```bash
-# Generate one AR class:
-php prado-cli.php /app activerecord generate users --connectionID=db
-
-# Generate all tables:
-php prado-cli.php /app activerecord generate-all --connectionID=db --directory=app/Records
-```
-
-Supported drivers: MySQL, PostgreSQL, SQLite, MSSQL/sqlsrv/dblib, Oracle, IBM DB2, Firebird.
-
----
-
-## TShellLoginBehavior
-
-Attach to [TShellApplication](./TShellApplication.md) to require credentials before any action runs:
-
-[TShellLoginBehavior](./TShellLoginBehavior.md)
-
-```xml
-<modules>
-    <module id="shell" class="Prado\Shell\TShellApplication" />
-    <module id="behaviors" class="Prado\Util\TBehaviorsModule">
-        <behavior class="Prado\Shell\TShellLoginBehavior" UserManager="users" AttachTo="module:shell" />
-    </module>
-</modules>
-```
-
-Prompts for username/password; calls `IUserManager::validateUser()`.
-
----
+- With a config file it delegates to `TApplication::resolveRuntimePath()`.
+- Without one it uses `<basePath>/.runtime`, created when absent and writable; else `sys_get_temp_dir()/prado-<md5(basePath)>/.runtime`; if neither can be created it throws `TConfigurationException` (`application_runtimepath_failed`).
 
 ## Patterns & Gotchas
 
-- **Exit codes** — return `0` from `run()` for success, non-zero for error. The shell respects the return value.
-- **`QuietMode` range** — valid levels are `0`–`3`. An empty string (bare `--quiet` or `-q` flag) maps to `1`. Values are clamped. Check `$this->getApplication()->getQuietMode() === 0` before verbose output.
-- **Conditional actions** — `activerecord` and `cache` commands only appear when the corresponding module types are configured; `serve` only in Debug mode or with the dev-webserver param. Do not assume they are always present.
-- **No-config mode** — when running `prado-cli` without an `application.xml`, a hidden `.runtime` directory is created in the base path (or a temp fallback). No manual setup required.
-- **Module availability** — all `application.xml` modules are available, including DB connections, cache, etc. No special setup needed.
-- **Output format** — always use [TShellWriter](./TShellWriter.md) rather than `echo`/`print`; it supports color, structured formatting, and quiet-mode suppression.
-- **Writer extensibility** — override `createStdOutWriter()` / `createShellWriter()` in `TTestApplication` subclasses to capture output in tests without touching the real TTY.
+- **Exit status** — actions return `true` when they handled the command; a falsy result for every action prints the help.
+- **Quiet mode** — check `getQuietMode() === 0` before verbose output; `printGreeting()` and the fallback help respect it.
+- **Conditional actions** — `cache`, `activerecord`, and `http` exist only when their gates hold; do not assume they are present.
+- **Output** — write through [TShellWriter](./TShellWriter.md), not `echo`, so color and quiet handling apply.
+- **Login** — attach [TShellLoginBehavior](./TShellLoginBehavior.md) to `TAuthManager` to require credentials.
+
+## Change Log
+
+- 4.3.3 — `run()` with no argument reads `$_SERVER['argv']`; an option value keeps any `=` after the first.

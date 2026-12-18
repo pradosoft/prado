@@ -12,9 +12,10 @@ TServerValidateEventParameter encapsulates event data for the OnServerValidate e
 
 ## Key Properties/Methods
 
-- `getValue()` - The value to be validated
-- `getIsValid()` - Whether the value is valid
-- `setIsValid(bool)` - Sets whether validation passed
+- `__construct($value, $isValid)` - Sets the value and the initial validity (`TCustomValidator` passes `true`)
+- `getValue()` - The value to be validated (read-only)
+- `getIsValid()` - Whether the value is valid; default `true`
+- `setIsValid(bool)` - Sets whether validation passed; the value is coerced to bool
 
 ## See Also
 

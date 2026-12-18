@@ -16,8 +16,13 @@ TWizardNavigationButtonStyle defines the style applied to wizard navigation butt
 - `getButtonText()` / `setButtonText(string)` - Button caption text
 - `getButtonType()` / `setButtonType(TWizardNavigationButtonType)` - Type of button
 - `apply($button)` - Applies style to a button control
+- `reset()` / `copyFrom($style)` / `mergeWith($style)` - Source wins / target wins
 
 ## See Also
 
 - [TWizardNavigationButtonType](./TWizardNavigationButtonType.md)
 - [TWizard](./TWizard.md)
+
+## Change Log
+
+- 4.3.3 — `copyFrom()` overwrites with the source's set values and `mergeWith()` only fills unset ones (the two were swapped).

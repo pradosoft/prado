@@ -12,14 +12,15 @@ TQueue implements a FIFO (First-In-First-Out) queue data structure. Items are ad
 
 ## Inheritance
 
-Extends [TComponent](../TComponent.md) and implements `IteratorAggregate`, `Countable`.
+Extends [TComponent](../TComponent.md) and implements `IteratorAggregate`, `Countable`. The constructor is `__construct($data = null)`; a non-null `$data` (array or `Traversable`) is loaded with `copyFrom()`. Methods declare no return types.
 
 ## Key Features
 
 - FIFO queue operations
 - `enqueue()` / `dequeue()` / `peek()`
 - `contains()` to check for item existence
-- Iterable via foreach
+- Iterable via foreach; `getIterator()` returns an `\ArrayIterator` over a copy of the items, front to back (not a [TQueueIterator](./TQueueIterator.md))
+- `getCount()` / `count()` return the number of items
 
 ## Usage
 
@@ -47,7 +48,7 @@ $queue->contains('third');  // true
 ### enqueue
 
 ```php
-public function enqueue(mixed $item): void
+public function enqueue($item)
 ```
 
 Adds an item to the back of the queue.
@@ -55,31 +56,31 @@ Adds an item to the back of the queue.
 ### dequeue
 
 ```php
-public function dequeue(): mixed
+public function dequeue()
 ```
 
-Removes and returns the item at the front. Throws exception if empty.
+Removes and returns the item at the front. Throws [TInvalidOperationException](../Exceptions/TInvalidOperationException.md) (`queue_empty`) if empty.
 
 ### peek
 
 ```php
-public function peek(): mixed
+public function peek()
 ```
 
-Returns the front item without removing it. Throws exception if empty.
+Returns the front item without removing it. Throws [TInvalidOperationException](../Exceptions/TInvalidOperationException.md) (`queue_empty`) if empty.
 
 ### contains
 
 ```php
-public function contains(mixed $item): bool
+public function contains($item)
 ```
 
-Checks if an item exists in the queue.
+Checks if an item exists in the queue, using strict (`===`) comparison.
 
 ### clear
 
 ```php
-public function clear(): void
+public function clear()
 ```
 
 Removes all items.
@@ -87,10 +88,18 @@ Removes all items.
 ### toArray
 
 ```php
-public function toArray(): array
+public function toArray()
 ```
 
-Returns all items as an array.
+Returns all items as an array, front first.
+
+### copyFrom
+
+```php
+public function copyFrom($data)
+```
+
+Clears the queue and enqueues every item of an array or `Traversable`. Any other non-null value throws [TInvalidDataTypeException](../Exceptions/TInvalidDataTypeException.md) (`queue_data_not_iterable`).
 
 ## See Also
 

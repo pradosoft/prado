@@ -18,7 +18,7 @@ Interface for custom scaffold edit renderers.
 This method should update the record with the user input data.
 
 **Parameters:**
-- `$record` (`TActiveRecord`) - The record to be saved
+- `$record` ([`TActiveRecord`](../TActiveRecord.md)) - The record to be saved
 
 ## Additional Requirements
 

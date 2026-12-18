@@ -10,22 +10,29 @@
 
 ## Overview
 
-`IDataTableInfo` defines the contract for structured schema metadata about a single database table or view. Implementations are returned by [`IDataMetaData::getTableInfo()`](./IDataMetaData.md) and are consumed by command builders, scaffold generators, and the Active Record layer.
+`IDataTableInfo` defines the contract for structured schema metadata about a single database table (or view). Implementations are returned by [`IDataMetaData::getTableInfo()`](./IDataMetaData.md) and are consumed by command builders, scaffold generators, and the Active Record layer.
 
-The concrete SQL/PDO implementation is [`TDbTableInfo`](./TDbTableInfo.md). Driver-specific subclasses (e.g. `TMysqlTableInfo`) extend it with driver-specific column and key handling.
+The interface is shaped after [`TDbTableInfo`](./TDbTableInfo.md) (the canonical SQL implementation) but is intentionally decoupled from it, so application code and third-party plugins can supply custom implementations without coupling to the SQL class hierarchy. Terminology is relational (columns, primary keys, foreign keys) rather than document-store-centric.
 
 ## Interface Methods
 
 | Method | Description |
 |--------|-------------|
-| `getTableName()` | Returns the unquoted table name. |
-| `getColumns()` | Returns a `TMap` of column name → column metadata objects. |
-| `getPrimaryKeys()` | Returns an array of primary-key column names. |
-| `getForeignKeys()` | Returns foreign-key descriptor arrays. |
+| `getTableName()` | Unqualified table or view name. |
+| `getTableFullName()` | Fully-qualified table name (schema + table where applicable). |
+| `getIsView()` | Whether this metadata describes a view rather than a base table. |
+| `getColumns()` | All column metadata objects keyed by column name — an array for document drivers, or a `TMap` for the SQL implementation. |
+| `getColumn($name)` | Column metadata for a specific column, or null if not found. |
+| `getColumnNames()` | Names of all columns defined for the table. |
+| `getLowerCaseColumnNames()` | Map of lower-cased column name to actual column name, consumed by `TDataGatewayCommand::extractMatchingConditions()` for case-insensitive dynamic-finder matching. (@since 4.3.3) |
+| `getPrimaryKeys()` | Primary-key column names; empty array if none. |
+| `getForeignKeys()` | Foreign-key descriptors (structure is driver-specific); empty array if none. |
 | `createCommandBuilder($connection)` | Creates an [`IDataCommandBuilder`](./IDataCommandBuilder.md) bound to this table for the given connection. |
 
 ## See Also
 
 - [`TDbTableInfo`](./TDbTableInfo.md) — SQL/PDO implementation
+- [`IDataColumn`](./IDataColumn.md) — column objects returned by `getColumns()`/`getColumn()`
+- [`IDataHasSchema`](./IDataHasSchema.md) — capability marker gating `getSchemaName()` on implementations
 - [`IDataMetaData`](./IDataMetaData.md) — factory that returns table info via `getTableInfo()`
 - [`IDataCommandBuilder`](./IDataCommandBuilder.md) — created by `createCommandBuilder()`

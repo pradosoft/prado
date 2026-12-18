@@ -16,7 +16,7 @@ TListItem represents an item in a list control. Each item has Text and Value pro
 - `getValue()` / `setValue()` - Gets or sets the item value
 - `getSelected()` / `setSelected()` - Gets or sets whether item is selected
 - `getEnabled()` / `setEnabled()` - Gets or sets whether item is enabled
-- `getAttributes()` - Returns TAttributeCollection for custom attributes
+- `getAttributes()` - Returns TAttributeCollection for custom attributes; `__clone()` clones it (@since 4.3.3)
 - `getHasAttributes()` - Returns whether item has custom attributes
 - `hasAttribute()` - Checks if named attribute exists
 - `getAttribute()` / `setAttribute()` - Gets or sets attribute value
@@ -25,3 +25,7 @@ TListItem represents an item in a list control. Each item has Text and Value pro
 ## See Also
 
 - [TListControl](./TListControl.md)
+
+## Change Log
+
+- 4.3.3 — `__clone()` clones the attributes so a cloned item changes independently.

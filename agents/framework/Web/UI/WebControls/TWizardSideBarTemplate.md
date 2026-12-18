@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-TWizardSideBarTemplate is the default template for wizard sidebar. It creates a TDataList control with a TWizardSideBarListItemTemplate for each item.
+TWizardSideBarTemplate is the default template for wizard sidebar. It extends `TComponent` and implements `ITemplate`. It creates a `TDataList` (ID `TWizard::ID_SIDEBAR_LIST`) whose item template is a `TWizardSideBarListItemTemplate` and whose selected item is bold.
 
 ## Key Properties/Methods
 
@@ -19,3 +19,4 @@ TWizardSideBarTemplate is the default template for wizard sidebar. It creates a 
 
 - [TWizard](./TWizard.md)
 - [TWizardStep](./TWizardStep.md)
+- [TWizardSideBarListItemTemplate](./TWizardSideBarListItemTemplate.md)

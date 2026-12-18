@@ -15,7 +15,8 @@ TDataList represents a data-bound and updatable list control. Displays items rep
 - `Items` - Collection of data list items
 - `ItemTemplate` / `AlternatingItemTemplate` / `SelectedItemTemplate` / `EditItemTemplate` - Item templates
 - `ItemRenderer` / `AlternatingItemRenderer` / etc. - Renderer classes
-- `SelectedItemIndex` / `EditItemIndex` - Current selection/edit index
+- `SelectedItemIndex` / `EditItemIndex` - Current selection/edit index; a value below 0 clears it. Changing either updates the live items' types without a rebind
+- `Caption` / `CaptionAlign` - Deprecated; use the CSS `caption-side` and `text-align` properties
 - `RepeatLayout` / `RepeatColumns` / `RepeatDirection` - Layout options
 - `ShowHeader` / `ShowFooter` - Header/footer visibility
 - `onItemCommand()` - Bubbled command events
@@ -24,3 +25,7 @@ TDataList represents a data-bound and updatable list control. Displays items rep
 ## See Also
 
 - [TBaseDataList](./TBaseDataList.md)
+
+## Change Log
+
+- 4.3.3 — Changing `EditItemIndex` restores the previous edit item to `SelectedItem` when it is the selected item, and skips controls that are not item renderers.

@@ -40,7 +40,7 @@ Lists all available cache modules by ID and class name.
 Flushes a specific cache module by ID.
 
 ### `cache/flush-all`
-Flushes all registered cache modules.
+Flushes all registered cache modules, then deletes the Performance-mode fx-event cache file (`TApplicationComponent::FX_CACHE_FILE` in the application runtime path) through `flushFxEventCache()` (protected, returns whether a file was deleted). Performance mode reads that file without checking application classes for changes, so it must go when classes change. The listing reports the file as `(Performance-mode fx-event cache)`; "(no caches were found)" prints only when neither a module nor the file was flushed. @since 4.3.3
 
 ## See Also
 

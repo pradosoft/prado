@@ -7,7 +7,7 @@
 **Location:** `framework/Util/Log/TPsrLogger.php`
 **Namespace:** `Prado\Util\Log`
 **Extends:** [`TComponent`](../../TComponent.md)
-**Implements:** `Psr\Log\LoggerInterface` (uses `Psr\Log\LoggerTrait`), `ISingleton`
+**Implements:** `Psr\Log\LoggerInterface` (uses `Psr\Log\LoggerTrait`), [`ISingleton`](../../ISingleton.md)
 **Since:** 4.3.3
 **Requires:** the `psr/log` package, version 2 or 3; composer suggests it on Prado 4.3
 
@@ -22,7 +22,7 @@ $library->setLogger($logger);
 
 ## Singleton
 
-`TPsrLogger` implements `ISingleton`.
+`TPsrLogger` implements [`ISingleton`](../../ISingleton.md).
 
 | Method | Behavior |
 |---|---|

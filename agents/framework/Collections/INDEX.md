@@ -15,7 +15,7 @@ Data structure implementations for the Prado framework. All collections extend [
 
 - **[`TList`](TList.md)** — Integer-indexed collection. Key extension points: `insertAt()` and `removeAt()` (override these in subclasses, always call `parent::`). Supports read-only mode (`setReadOnly(true)`).
 
-- **[`TMap`](TMap.md)** — Key-value collection (string/int keys). Uses dynamic methods `dyAddItem()` and `dyRemoveItem()` as behavior hooks on add/remove.
+- **[`TMap`](TMap.md)** — Key-value collection (string/int keys; a `null` lookup key is the `''` key). Uses dynamic methods `dyAddItem()` and `dyRemoveItem()` as behavior hooks on add/remove.
 
 - **[`TQueue`](TQueue.md)** — FIFO queue extending [`TList`](TList.md). `enqueue()` / `dequeue()`.
 
@@ -33,7 +33,7 @@ Data structure implementations for the Prado framework. All collections extend [
 
 ### Weak Reference Collections
 
-- **[`TWeakList`](TWeakList.md)** — [`TList`](TList.md) backed by weak references; dead entries are automatically removed. Arrays are recursively weakened.
+- **[`TWeakList`](TWeakList.md)** — [`TList`](TList.md) backed by weak references; dead entries are automatically removed. Arrays are recursively weakened; `Traversable` `ArrayAccess` containers are weakened as copies.
 
 - **[`TWeakMap`](TWeakMap.md)** — [`TMap`](TMap.md) backed by weak references. Object values are wrapped in `WeakReference`; `Closure` and `IWeakRetainable` values are stored directly. Two modes: `DiscardInvalid = true` (dead entries silently removed, default for mutable maps) or `false` (dead entries return `null`, default for read-only maps). @since 4.3.3
 
@@ -43,7 +43,7 @@ Data structure implementations for the Prado framework. All collections extend [
 
 - **[`ICollectionFilter`](ICollectionFilter.md)** — Converts items on input/output (used to wrap/unwrap `WeakReference` objects).
 
-- **[`TWeakCollectionTrait`](TWeakCollectionTrait.md)** — Shared WeakMap bookkeeping used by all three weak collections. Provides `isScrubbing()`/`setScrubbing()` re-entrancy guard (added 4.3.3).
+- **[`TWeakCollectionTrait`](TWeakCollectionTrait.md)** — Shared WeakMap bookkeeping used by all three weak collections. Defines the two-pass, identity-based `scrubWeakReferences()` contract that keeps a collection correct when destructors mutate it mid-scrub, and the `clear()` contract; provides the `isScrubbing()`/`setScrubbing()` outer guard (4.3.3).
 
 ### Event Parameters
 
@@ -55,7 +55,9 @@ Data structure implementations for the Prado framework. All collections extend [
 
 - **[`TListItemCollection`](TListItemCollection.md)** — Collection of `TListItem` objects for UI list controls ([`TDropDownList`](../Web/UI/WebControls/TDropDownList.md), [`TListBox`](../Web/UI/WebControls/TListBox.md), etc.).
 
-- **[`TPagedList`](TPagedList.md)** — Paged collection with lazy loading via `OnFetchData` event. Properties: `PageSize`, `CurrentPageIndex`, `ItemCount`.
+- **[`TPagedList`](TPagedList.md)** — Read-only paged list: managed paging (all data in memory) or custom paging (one page, supplied by the `OnFetchData` event). Properties: `PageSize`, `CurrentPageIndex`, `CustomPaging`, `VirtualCount`, `PageCount`; `OnPageIndexChanged` event. [`TPagedDataSource`](TPagedDataSource.md) pages any data source for data-bound controls.
+
+- **Paging helpers and iterators** — [`TPagedDataSource`](TPagedDataSource.md) (paged view of a data source for data-bound controls), [`TPagedListFetchDataEventParameter`](TPagedListFetchDataEventParameter.md) / [`TPagedListPageChangedEventParameter`](TPagedListPageChangedEventParameter.md) (`TPagedList` event parameters), [`TPagedListIterator`](TPagedListIterator.md), [`TPagedMapIterator`](TPagedMapIterator.md), [`TQueueIterator`](TQueueIterator.md), [`TDummyDataSourceIterator`](TDummyDataSourceIterator.md).
 
 - **[`TDummyDataSource`](TDummyDataSource.md)** — Null/empty data source useful for testing.
 

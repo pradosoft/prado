@@ -20,8 +20,13 @@ TPager creates a pager that provides UI for end-users to interactively specify w
 - `getPageButtonCount()` / `setPageButtonCount($value)` - Max pager buttons to display
 - `onPageIndexChanged($param)` - Event raised when page index changes
 - `buildPager()` - Builds pager content based on mode
+- `encodeDefaultPagerText($text)` - Protected (@since 4.3.3); HTML-encodes the four default texts
 
 ## See Also
 
 - [TPagerPageChangedEventParameter](./TPagerPageChangedEventParameter.md)
 - [TDataBoundControl](./TDataBoundControl.md)
+
+## Change Log
+
+- 4.3.3 — The default `<`, `>`, `<<`, `>>` texts are HTML-encoded in link button mode; any other text renders as HTML.

@@ -54,6 +54,8 @@ Implements: `IPostBackDataHandler`, `IValidatable`
 
 Each entry in `getFiles()` is a `TFileUploadItem` with the same per-file properties: `FileName`, `FileSize`, `FileType`, `LocalName`, `ErrorCode`, `HasFile`, and `saveAs()`.
 
+`loadPostData()` keys off the shape of `$_FILES[<key>]`, not the `Multiple` property: array-valued `name` entries become one `TFileUploadItem` per index, a scalar entry becomes index 0.
+
 ## Events
 
 | Event | Raised When |
@@ -71,3 +73,7 @@ Each entry in `getFiles()` is a `TFileUploadItem` with the same per-file propert
 - **Multi-upload validation** — `getValidationPropertyValue()` returns a comma-separated list of filenames; validators see this as a single string. Use `getFiles()` for per-file logic.
 - **Subclassing `TFileUploadItem`** — The item class is controlled by `static::$fileUploadItemClass`. Override this in a subclass to use a custom item class.
 - **Callback mode** — In an AJAX callback, `enctype` cannot be changed with a normal attribute setter; TFileUpload detects this and uses `TCallbackClient::setAttribute` instead.
+
+## Change Log
+
+- 4.3.3 — A posted array of files is read as a multi-upload even when `Multiple` is `false`, instead of failing on array-valued fields.

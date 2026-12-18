@@ -6,38 +6,53 @@
 ## Class Info
 **Location:** `framework/Util/TSimpleDateFormatter.php`
 **Namespace:** `Prado\Util`
-**Uses:** `TIntlDateFormatterTrait`
+**Uses trait:** `Prado\I18N\core\TIntlDateFormatterTrait` (month and weekday names by culture)
 **Since:** 3.0
 
 ## Overview
-`TSimpleDateFormatter` formats and parses date strings according to a pattern string. When a culture is set it delegates to `IntlDateFormatter` for locale-aware month and weekday names; otherwise it falls back to PHP's `DateTime`. It is the date-formatting engine used by Prado's date-picker and validation controls.
+`TSimpleDateFormatter` formats timestamps to text and parses text to timestamps with a Java `SimpleDateFormat` style pattern, also used by the I18N classes and by the date controls ([`TDatePicker`](../Web/UI/WebControls/TDatePicker.md), date validators). It formats with PHP `DateTime` and, for `MMM`, `MMMM`, `E`, and `EEEE`, replaces the English names of the result with the names of `Culture`; it parses by walking the pattern against the value.
 
 ## Constructor
 
-`__construct(string $pattern, string $charset = 'UTF-8', ?string $culture = null)`
+`__construct($pattern, $charset = 'UTF-8', $culture = null)`. `Pattern`, `Charset` (the charset of the pattern and value, used for string lengths), and `Culture` (`''` for invariant English) have plain getters and setters.
 
-## Properties
+## Pattern Letters
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `Pattern` | `string` | — | The format pattern (e.g. `'MM/dd/yyyy'`). |
-| `Charset` | `string` | `'UTF-8'` | Character set used when measuring and slicing strings. |
-| `Culture` | `string` | `''` | Locale code (e.g. `'fr_FR'`) for culture-specific month and weekday names. |
+| Pattern | Meaning |
+|---------|---------|
+| `d`, `dd` | Day of month, plain or zero padded |
+| `M`, `MM`, `MMM`, `MMMM` | Month number, zero padded, short name, full name |
+| `yy`, `yyyy` (`y` formats 4 digits) | Year; a parsed 2-digit year 00-70 is 2000-2070 and 71-99 is 1971-1999 |
+| `H`/`HH` 0-23, `k`/`kk` 1-24, `h`/`hh` 1-12 (with `a`), `K`/`KK` 0-11 (with `a`) | Hour |
+| `m`/`mm`, `s`/`ss` | Minute, second |
+| `S` to `SSSSSS` | Fraction of a second with that many digits (up to microseconds) |
+| `a` | AM/PM |
+| `E`, `EEEE` | Weekday short or full name |
+| `D` | Day in year, 1-366 (formatted and parsed alike) |
+| `F`, `w`, `W` | Format only: `F` is the day of week in the month (1-5), `W` is the week in the month (1-6, weeks start on Sunday), and `w` is the ISO week of the year (PHP `W`) |
+| `'text'`, `''` | Literal text, and a literal quote |
 
-## Key Methods
+## Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `format(mixed $value): string` | `string` | Formats a timestamp or date string according to `Pattern`. |
-| `parse(mixed $value, bool $defaultToCurrentTime = true): ?int` | `?int` | Parses a date string and returns a Unix timestamp, or `null` when parsing fails and `$defaultToCurrentTime` is `false`. |
-| `parseExact(mixed $value, bool $defaultToCurrentTime = true): ?float` | `?float` | Like `parse()` but returns a float timestamp with sub-second precision. |
-| `isValidDate(mixed $value): bool` | `bool` | Returns `true` when `$value` matches the pattern and represents a valid calendar date. |
-| `getMonthPattern(): string\|false` | `string\|false` | Extracts the month token (`M`, `MM`, `MMM`, or `MMMM`) from `Pattern`. |
-| `getDayPattern(): string\|false` | `string\|false` | Extracts the day token (`d` or `dd`) from `Pattern`. |
-| `getYearPattern(): string\|false` | `string\|false` | Extracts the year token (`yy` or `yyyy`) from `Pattern`. |
-| `getDayMonthYearOrdering(): array` | `array` | Returns the ordered list of `'day'`, `'month'`, `'year'` tokens as they appear in `Pattern`. |
+| Method | Description |
+|--------|-------------|
+| `format($value): string` | `$value` is an int timestamp, a numeric string, a `DateTimeInterface`, or a string `new DateTime()` reads. Fractions round to the pattern digits without carrying into the seconds, and are zero padded. |
+| `parse($value, $defaultToCurrentTime = true): ?int` | Floors `parseExact()`. |
+| `parseExact($value, $defaultToCurrentTime = true): ?float` | An int or float is returned as is; a non-string throws `TInvalidDataValueException` `date_to_parse_must_be_string`; an empty pattern returns `microtime(true)`; a blank value returns `time()` (null when `$defaultToCurrentTime` is false). Returns null for a value that does not match the pattern or is not a valid date (such as Feb 30). Components absent from the pattern default to the current date and time, or to month 1 and day 1 (midnight) when `$defaultToCurrentTime` is false; a default current day is limited to the length of the month. |
+| `isValidDate($value): bool` | `parse($value, false) !== null`. |
+| `getMonthPattern()`, `getDayPattern()`, `getYearPattern()` | The longest `M*`, `d*`, or `y*` token in the pattern (`MMMM`..`M`, `dd`/`d`, `yyyy`/`yy`), or `false`. |
+| `getDayMonthYearOrdering(): array` | `['day', 'month', 'year']` ordered by their position in the pattern. |
 
-## See Also
+## Parsing Rules
 
-- `TIntlDateFormatterTrait` — provides ICU integration
-- [`TDatePicker`](../Web/UI/WebControls/TDatePicker.md) — a consumer of this formatter
+- A parsed `D` (day of the year) sets the month and day when the pattern has neither; a value outside 1-365 (366 in a leap year) returns null.
+- `K`/`KK` with `PM` parses as an afternoon hour (12-23); `k`/`kk` 24 parses as midnight (hour 0), and `k` formats midnight as 24; `h`/`hh` with `a` maps 12 AM to 0 and adds 12 to a PM hour below 12.
+- Month and weekday names are matched in the `Culture` (English when empty) before the pattern walk.
+
+## Change Log
+
+- 4.3.3 — `D` formats from 1, `F` is the day of week in the month, `W` is the week in the month, and midnight formats as `k` 24 and parses back as midnight; `D` started at 0, `F` and `W` gave the days in the month and the ISO week, and `k` was an hour off.
+- 4.3.3 — `K`/`KK` with PM parses as an afternoon hour; it parsed the morning hour (#1587).
+- 4.3.3 — A parsed `D` is applied when the pattern has no month or day; the value was parsed and dropped (#1587).
+- 4.3.3 — `S` to `SSSSS` format zero padded and without carrying into the seconds; 5 ms gave `5`, and 999.9 ms rounded to 1000 (#1587).
+- 4.3.3 — A default current day is limited to the month's length, so parsing a month-only pattern on the 31st gives a valid date.

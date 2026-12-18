@@ -24,7 +24,7 @@ Implements: `IPostBackDataHandler`, `IValidatable`, `IDataRenderer`
 - `SingleLine` — `<input type="text">` (default)
 - `MultiLine` — `<textarea>`
 - `Password` — `<input type="password">` (value not sent back to browser unless `PersistPassword=true`)
-- HTML5 types: `Color`, `Date`, `Datetime`, `DatetimeLocal`, `Email`, `Month`, `Number`, `Range`, `Search`, `Tel`, `Time`, `Url`, `Week`
+- HTML5 types: `Color`, `Date`, `Datetime` (deprecated since 4.3.3: HTML removed `type="datetime"`; use `DatetimeLocal`), `DatetimeLocal`, `Email`, `Month`, `Number`, `Range`, `Search`, `Tel`, `Time`, `Url`, `Week`
 
 **`TTextBoxAutoCompleteType`** (used by `AutoCompleteType` property):
 - `None` — no autocomplete attribute rendered (default)
@@ -62,9 +62,9 @@ Implements: `IPostBackDataHandler`, `IValidatable`, `IDataRenderer`
 | `getText()` / `setText($value)` | Get/set raw text content (no encoding). Resets the cached SafeText. |
 | `getData()` / `setData($value)` | Aliases for `getText()`/`setText()`. Required by `IDataRenderer`. |
 | `getSafeText()` | Returns text purified by HTMLPurifier (strips JS, malicious markup). Cached per-text value. Use when displaying user input. |
-| `setConfig(HTMLPurifier_Config)` | Provides a custom HTMLPurifier configuration for `getSafeText()`. |
+| `setConfig(HTMLPurifier_Config)` | Provides a custom HTMLPurifier configuration for `getSafeText()`. Clears the control's own purifier and the cached SafeText. |
 | `getConfig()` | Returns the HTMLPurifier config, creating a default one (with runtime serializer path) if not set. |
-| `loadPostData($key, $values)` | Reads posted value; applies `AutoTrim` if set; ignores value if `ReadOnly`. Returns whether value changed. |
+| `loadPostData($key, $values)` | Reads posted value (a non-scalar value is ignored and reports no change); applies `AutoTrim` if set; ignores value if `ReadOnly`. Returns whether value changed. |
 | `raisePostDataChangedEvent()` | Triggers validation (if `AutoPostBack` + `CausesValidation`) then raises `OnTextChanged`. |
 | `getValidationPropertyValue()` | Returns `getText()`. Used by validators. |
 | `getDataChanged()` | Whether the posted value differed from the stored value. |
@@ -83,6 +83,11 @@ Implements: `IPostBackDataHandler`, `IValidatable`, `IDataRenderer`
 - **AutoTrim** — Applied during `loadPostData`, so it affects the stored `Text` value for the rest of the request.
 - **`Wrap=false`** — Adds `wrap="off"` which is not valid XHTML. No XHTML-compatible alternative exists.
 - **`AutoCompleteType`** with `Enabled`/`Disabled` — Also not XHTML-compatible.
-- **SafeText caching** — The HTMLPurifier result is cached in `$_safeText`. Calling `setText()` clears the cache. The HTMLPurifier instance is shared statically across all TTextBox instances.
+- **SafeText caching** — The HTMLPurifier result is cached in `$_safeText`. Calling `setText()` clears the cache. The HTMLPurifier instance is shared statically across all TTextBox instances that use the default configuration; a control with a custom `Config` keeps its own instance.
 - **Client JS** — Registered only when `EnableClientScript=true`, the control is enabled, and either `AutoPostBack=true` or `TextMode=SingleLine`.
 - **`Columns` meaning differs by mode** — In SingleLine/Password it becomes the `size` attribute; in MultiLine it is the `cols` attribute with a 20-column fallback.
+
+## Change Log
+
+- 4.3.3 — `getSafeText()` honors a custom `Config`: a control with its own `HTMLPurifier_Config` uses its own purifier instead of the shared one, and `setConfig()` resets it.
+- 4.3.3 — `loadPostData()` ignores non-scalar posted values.

@@ -6,9 +6,10 @@
 ## Class Info
 **Location:** `framework/Caching/TApplicationStateCacheDependency.php`
 **Namespace:** `Prado\Caching`
+**Extends:** [`TCacheDependency`](./TCacheDependency.md)
 
 ## Overview
-[TApplicationStateCacheDependency](./TApplicationStateCacheDependency.md) invalidates cached data when the application is NOT running in Performance mode. Useful for caching data that should refresh when switching from Debug/Manual to Production modes.
+[TApplicationStateCacheDependency](./TApplicationStateCacheDependency.md) `getHasChanged()` returns true when the application mode (`Prado::getApplication()->getMode()`) is not `TApplicationMode::Performance`, so cached data is never reused in the `Off`, `Debug`, or `Normal` modes. See [TApplicationMode](../TApplicationMode.md).
 
 ## Usage
 

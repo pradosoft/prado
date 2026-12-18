@@ -27,7 +27,7 @@ Returns the [`TSqlMapManager`](../TSqlMapManager.md) used by this mapped stateme
 
 ### `executeQueryForMap($connection, $parameter, $keyProperty, $valueProperty = null, $skip = -1, $max = -1, $delegate = null)`
 
-Executes the SQL and returns all rows selected in a map keyed by `$keyProperty`.
+Executes the SQL and returns all rows selected in an array keyed by `$keyProperty`.
 
 ### `executeUpdate($connection, $parameter)`
 
@@ -35,7 +35,7 @@ Executes an update statement. Also used for delete. Returns affected row count.
 
 ### `executeQueryForList($connection, $parameter, $result = null, $skip = -1, $max = -1, $delegate = null)`
 
-Executes the SQL and returns a subset of rows.
+Executes the SQL and returns a subset of rows as an array or `ArrayAccess` list.
 
 ### `executeQueryForObject($connection, $parameter, $result = null)`
 

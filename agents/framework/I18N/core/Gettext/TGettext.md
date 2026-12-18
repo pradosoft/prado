@@ -8,7 +8,7 @@
 **Namespace:** `Prado\I18N\core\Gettext`
 
 ## Overview
-Abstract base class for GNU Gettext `.po`/`.mo` file handling. Provides common interface and utilities for `TGettext_MO` and `TGettext_PO`.
+Base class (concrete, but used through its subclasses) for GNU Gettext `.po`/`.mo` file handling. Provides the common interface and utilities for `TGettext_MO` and `TGettext_PO`. Only singular `msgid`/`msgstr` pairs are handled; plural entries are not supported.
 
 ## Data Structure
 
@@ -23,7 +23,6 @@ Both MO and PO normalize to the same array format:
     ],
     'strings' => [
         'Hello' => 'Hallo',
-        'One item|%d items' => ['Ein Element', '%d Elemente'],
     ]
 ]
 ```
@@ -43,18 +42,18 @@ $po = TGettext::factory('PO', '/path/to/messages.po');
 
 ### `poFile2moFile($pofile, $mofile): bool`
 
-Compile `.po` to `.mo`:
+Compile `.po` to `.mo` (throws `Exception` when the `.po` file does not exist; returns the load error otherwise):
 ```php
 TGettext::poFile2moFile('/path/messages.po', '/path/messages.mo');
 ```
 
 ### `prepare($string, $reverse = false): string`
 
-Escape/unescape special characters for gettext format.
+Escapes (`$reverse = true`) or unescapes special characters for gettext format. Backslash is escaped as `\\\\` and unescaped back; a newline escapes to `\\n"` plus a continuation line.
 
 ### `meta2array($meta): array`
 
-Parse metadata block to array.
+Parse the metadata block to an array; lines without a `:` are skipped.
 
 ## Instance Methods
 
@@ -64,7 +63,7 @@ Get meta and strings as array.
 
 ### `fromArray($array): bool`
 
-Load from array structure.
+Load from array structure; `meta` defaults to `[]`, `strings` is required.
 
 ### `toMO(): TGettext_MO`
 
@@ -73,6 +72,9 @@ Convert to MO format.
 ### `toPO(): TGettext_PO`
 
 Convert to PO format.
+
+## Change Log
+- 4.3.3 — `prepare()` round-trips backslashes; `meta2array()` skips malformed lines; the subclass files are autoloaded instead of `include_once`d.
 
 ## See Also
 

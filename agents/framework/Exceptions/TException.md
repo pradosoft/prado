@@ -16,13 +16,13 @@ Supports two constructor styles: old-style (string key as first argument) and ne
 
 ```php
 // Old style (error code + params):
-throw new [TConfigurationException](./TConfigurationException.md)('module_not_initialized', $moduleId);
+throw new TConfigurationException('module_not_initialized', $moduleId);
 
 // New style (HTTP-like int code + error code + params):
-throw new [THttpException](./THttpException.md)(404, 'page_not_found', $page);
+throw new THttpException(404, 'page_not_found', $page);
 
 // With chained exception:
-throw new [TDbException](./TDbException.md)('db_query_failed', $sql, $e);  // $e is Throwable
+throw new TDbException('db_query_failed', $sql, $e);  // $e is Throwable
 ```
 
 Message format in `messages.txt`, an ICU MessageFormat pattern (since 4.3.3, as in 4.4):
@@ -33,6 +33,8 @@ cache_items_expired={0, plural, one{# item} other{# items}} expired.
 ```
 
 The constructor arguments, as strings, are the `{0}`, `{1}`, … arguments. `formatErrorMessage()` formats a message defined in a file with `\MessageFormatter::formatMessage()` in the language of `getMessageFileLanguage()` (the file's `-xx` suffix, else `en`); ICU converts a string argument of a `plural`, `number`, or `date` argument. A code defined in no file, a pattern ICU cannot parse, or a pattern written before 4.3.3 that quotes a placeholder in single apostrophes (`isPlainMessagePattern()`, `'{0}'`) has its `{0}`, `{1}`, … replaced with `strtr()`. 4.4 has no such exception for `'{0}'`.
+
+Each constructor argument is converted by `formatErrorArgument()` (@since 4.3.3): `TPropertyValue::ensureString()`, an array or non-`Stringable` object becomes its `get_debug_type()` name, and bytes that are not valid UTF-8 become U+FFFD, because ICU formats no message with an invalid-UTF-8 argument.
 
 ICU apostrophe quoting:
 
@@ -56,26 +58,27 @@ ICU apostrophe quoting:
 
 | Class | HTTP | Use |
 |-------|------|-----|
-| `[TException](./TException.md)` | — | Base class |
-| `[TApplicationException](./TApplicationException.md)` | — | General application errors |
-| `[TConfigurationException](./TConfigurationException.md)` | — | Bad config values |
-| `[TDbException](./TDbException.md)` | — | Database errors |
-| `[TDbConnectionException](./TDbConnectionException.md)` | — | PDO connection failures |
-| `[THttpException](./THttpException.md)` | any | HTTP status code errors; renders HTTP response code |
-| `[TIOException](./TIOException.md)` | — | File I/O errors |
-| `[TSocketException](./TSocketException.md)` | — | Socket I/O errors |
-| `[TNetworkException](./TNetworkException.md)` | — | Network/curl errors |
-| `[TInvalidDataTypeException](./TInvalidDataTypeException.md)` | — | Wrong type passed to a method |
-| `[TInvalidDataValueException](./TInvalidDataValueException.md)` | — | Bad value for valid type |
-| `[TInvalidOperationException](./TInvalidOperationException.md)` | — | Operation not allowed in current state |
-| `[TNotSupportedException](./TNotSupportedException.md)` | — | Feature not implemented |
-| `[TUnknownMethodException](./TUnknownMethodException.md)` | — | Undefined method called |
-| `[TUserException](./TUserException.md)` | — | User-facing error messages |
-| `[TPhpErrorException](./TPhpErrorException.md)` | — | Wrapped PHP `E_*` errors |
-| `TPhpFatalErrorException` | — | Wrapped PHP fatal errors |
-| `[TTemplateException](./TTemplateException.md)` | — | Template parse/render failures |
-| `[TLogException](./TLogException.md)` | — | Logging subsystem error |
-| `[TExitException](./TExitException.md)` | — | Controlled exit (not an error; caught by TApplication) |
+| [`TException`](./TException.md) | — | Base class |
+| [`TApplicationException`](./TApplicationException.md) | — | General application errors |
+| [`TConfigurationException`](./TConfigurationException.md) | — | Bad config values |
+| [`TDbException`](./TDbException.md) | — | Database errors |
+| [`TDbConnectionException`](./TDbConnectionException.md) | — | PDO connection failures |
+| [`THttpException`](./THttpException.md) | any | HTTP status code errors; renders HTTP response code |
+| [`TIOException`](./TIOException.md) | — | File I/O errors |
+| [`TSocketException`](./TSocketException.md) | — | Socket I/O errors |
+| [`TNetworkException`](./TNetworkException.md) | — | Network/curl errors |
+| [`TInvalidDataTypeException`](./TInvalidDataTypeException.md) | — | Wrong type passed to a method |
+| [`TInvalidDataValueException`](./TInvalidDataValueException.md) | — | Bad value for valid type |
+| [`TInvalidOperationException`](./TInvalidOperationException.md) | — | Operation not allowed in current state |
+| [`TNotSupportedException`](./TNotSupportedException.md) | — | Feature not implemented |
+| [`TUnknownMethodException`](./TUnknownMethodException.md) | — | Undefined method called |
+| [`TUserException`](./TUserException.md) | — | User-facing error messages |
+| [`TPhpErrorException`](./TPhpErrorException.md) | — | Wrapped PHP `E_*` errors |
+| [`TPhpFatalErrorException`](./TPhpFatalErrorException.md) | — | Wrapped PHP fatal errors |
+| [`TCancelledException`](./TCancelledException.md) | — | A wait cancelled by a cancellation token (@since 4.3.3) |
+| [`TTemplateException`](./TTemplateException.md) | — | Template parse/render failures |
+| [`TLogException`](./TLogException.md) | — | Logging subsystem error |
+| [`TExitException`](./TExitException.md) | — | Controlled exit (not an error; caught by TApplication) |
 
 ## TErrorHandler
 
@@ -105,13 +108,13 @@ Third-party modules can register additional message files:
 ```php
 TException::addMessageFile('path/to/messages.txt');
 ```
-The method automatically resolves a language-specific variant if one exists.
+The method resolves the variant for the visitor's preferred language (`messages-<lang>.txt` beside the given file) when it exists; the registered files are read in registration order, a later file overriding an earlier definition, and the exception's own `getErrorMessageFile()` last. Composer packages can instead declare `extra.prado.error-messages` (see [`TApplicationConfiguration`](../TApplicationConfiguration.md)); an application can declare `<errorMessage file="..."/>`; `TApplication` registers both through `addMessageFile()`.
 
 ## Gotchas
 
-- **Catch order** — catch `[TException](./TException.md)` before `Exception` when you need Prado-specific handling.
-- **`[TExitException](./TExitException.md)`** — not really an error; caught by `TApplication::run()` to perform a clean exit. Don't let it propagate to user-facing error handlers.
-- **`[THttpException](./THttpException.md)`** — triggers `[TErrorHandler](./TErrorHandler.md)` to emit the correct HTTP status code. Use for 404, 403, 500, etc.
+- **Catch order** — catch [`TException`](./TException.md) before `Exception` when you need Prado-specific handling.
+- **[`TExitException`](./TExitException.md)** — not really an error; caught by `TApplication::run()` to perform a clean exit. Don't let it propagate to user-facing error handlers.
+- **[`THttpException`](./THttpException.md)** — triggers [`TErrorHandler`](./TErrorHandler.md) to emit the correct HTTP status code. Use for 404, 403, 500, etc.
 - **Quoted placeholders** — write `''{0}''`. `'{0}'` is replaced as before on 4.3.3, but 4.4 renders it as `{0}`. The message-file lint (`TExceptionMessageFilesTest`) fails on it in a framework file.
 - **Parameter count** — constructor parameters after the error code string are substituted positionally; extra parameters are silently ignored.
 - **New-style vs old-style** — first argument is `int` for new-style (PHP error code), `string` for old-style (message key). Do not pass `0` as an integer to mean "no code" when an old-style string is intended.

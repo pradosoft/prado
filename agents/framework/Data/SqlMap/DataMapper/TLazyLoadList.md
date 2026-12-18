@@ -14,9 +14,7 @@ Proxy list that defers loading of nested collections until first access.
 
 ## Description
 
-`TLazyLoadList` is a transparent proxy list that defers loading of a nested collection until first access. It holds the statement ID, parameters, and target object/property.
-
-Implements `ArrayAccess` and `Countable`.
+`TLazyLoadList` is a transparent proxy list that defers loading of a nested collection until first access. It holds the statement, parameters, and target object/property. `newInstance()` returns a `TObjectProxy` that wraps the statement's list class and triggers the load on the first method call.
 
 ## Usage
 
@@ -30,7 +28,15 @@ The `orders` property returns a `TLazyLoadList` that loads the orders only when 
 
 ## Key Methods
 
-See `ArrayAccess` and `Countable` interfaces.
+```php
+public static function newInstance($mappedStatement, $param, $target, $propertyName)
+public function hasMethod($method)
+public function intercept($method, $arguments)
+```
+
+- `newInstance()` — creates the lazy proxy; throws `TSqlMapExecutionException` (`sqlmap_invalid_lazyload_list`) when the statement's list class does not produce an object.
+- `hasMethod()` — loads the data on first call and reports whether the underlying collection has the method.
+- `intercept()` — relays the call to the underlying collection.
 
 ## See Also
 

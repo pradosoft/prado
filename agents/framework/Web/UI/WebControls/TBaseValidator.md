@@ -75,3 +75,7 @@ Note: `ForControl` (inherited from TLabel) is **not supported** and throws `TNot
 - **Subclassing** — Must implement both `evaluateIsValid()` and `getClientClassName()`. Call `parent::getClientScriptOptions()` and merge in subclass-specific keys.
 - **Constructor** — Sets `ForeColor` to `'red'` by default.
 - **Client-side special controls** — `TCheckBox`, `TDatePicker`, `THtmlArea`, `THtmlArea5`, `TReCaptcha2`, `TCheckBoxList`, `TListBox`, `TRadioButton` receive special handling in `validation3.js`. New controls needing custom JS extraction must be added to both `$_clientClass` and the JS file.
+
+## Change Log
+
+- 4.3.3 — A validator without a target control no longer fails in `getFocusElementID()` or `getClientScriptOptions()`.

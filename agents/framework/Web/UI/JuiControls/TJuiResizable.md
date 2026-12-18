@@ -10,6 +10,8 @@
 ## Overview
 Resizable panel based on jQuery UI Resizable interaction. Extends [TActivePanel](../ActiveControls/TActivePanel.md). Shows a resize handle on the bottom-right corner.
 
+`class TJuiResizable extends TActivePanel implements IJuiOptions, ICallbackEventHandler`, since 3.3. The constructor sets a [TJuiControlAdapter](TJuiControlAdapter.md); options are a [TJuiControlOptions](TJuiControlOptions.md) object kept in view state (`Options.<Name>="..."` in templates). `getWidget()` returns `'resizable'`, `getWidgetID()` the client ID; `addAttributesToRender()` emits the `id` and registers an end script `jQuery('#<ID>').resizable(<options>)`. `raiseCallbackEvent($param)` delegates to the options object, which raises the matching `on*` event.
+
 ## Key Properties/Methods
 
 - `getOptions()` - Resizable options (minHeight, minWidth, maxHeight, maxWidth, etc.)

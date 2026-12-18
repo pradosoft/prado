@@ -75,7 +75,7 @@ Implements: `INamingContainer`
 |---|---|
 | `dataBind()` | Inherited from `TDataBoundControl`. Calls `performDataBinding()` with the data source. |
 | `performDataBinding($data)` | Builds all items from the data. Clears existing items first. Populates `DataKeys` and raises `OnItemCreated` / `OnItemDataBound` for each item. |
-| `createItem($itemIndex, $itemType)` | Creates a single item control (renderer or template-based). Override to customise item creation. |
+| `createItem($itemIndex, $itemType)` | Creates a single item control (renderer or template-based). Override to customize item creation. |
 | `reset()` | Clears all child controls, items, header, and footer. |
 | `getDataFieldValue($data, $field)` | Extracts a field value from a data row (array key, TMap/TList index, or component property). |
 | `bubbleEvent($sender, $param)` | Intercepts `TRepeaterCommandEventParameter` bubbled from child buttons and raises `OnItemCommand`. |

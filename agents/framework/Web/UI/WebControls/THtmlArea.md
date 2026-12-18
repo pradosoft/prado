@@ -8,14 +8,16 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THtmlArea wraps the TinyMCE WYSIWYG editor for rich HTML editing. Displays a visual text editor on Web pages.
+THtmlArea extends `TTextBox` (since 3.0) and wraps the TinyMCE WYSIWYG editor for rich HTML editing. Displays a visual text editor on Web pages.
 
 ## Key Properties/Methods
 
-- `TextMode` - Always 'MultiLine' (read-only)
+- `TextMode` - Always 'MultiLine'; the setter throws `TInvalidOperationException` (`htmlarea_textmode_readonly`)
+- Constructor sets the default size to 470px wide and 250px high
+- `AutoPostBack` - Returns false while `EnableVisualEdit` is true
 - `EnableVisualEdit` - Show WYSIWYG editor (default true)
-- `Culture` - Editor language/culture
-- `Options` - TinyMCE editor options
+- `Culture` - Editor language/culture, for example `en_AU` (default `''`)
+- `Options` - TinyMCE editor options as a string (default `''`)
 - `CustomPluginPath` - Path to custom plugins
 - `getAvailablePlugins()` / `getAvailableThemes()` - Plugin/theme lists
 

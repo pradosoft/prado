@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Represents an exception caused by database connection failure. Extends `[TDbException](./TDbException.md)`.
+Represents an exception caused by database connection failure. Extends [TDbException](./TDbException.md); it adds no members. The framework itself does not throw it (`TDbConnection` reports a failed open with another exception type), so it is available to applications and extensions for connection failures. The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
 
 ## Hierarchy
 
@@ -23,10 +23,10 @@ TDbConnectionException
 ## Usage
 
 ```php
-throw new TDbConnectionException('db_connection_failed');
+throw new TDbConnectionException('dbconnection_open_failed', $message);  // key exists in messages.txt
 ```
 
-## Common Causes
+## Typical Causes
 
 - Invalid connection string
 - Database server not running

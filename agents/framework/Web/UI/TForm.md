@@ -8,76 +8,43 @@
 **Namespace:** `Prado\Web\UI`
 
 ## Overview
-TForm is the base class for HTML forms in PRADO framework. It extends [TControl](./TControl.md) and provides form-specific functionality including form attributes, default button handling, and integration with page lifecycle for postback processing.
+`class TForm extends TControl`, since 3.0. TForm displays the HTML `<form>` of a page. Besides regular body content it renders the hidden fields, JavaScript blocks and script files registered through [TClientScriptManager](./TClientScriptManager.md). A TForm is required for a page that needs postback. Each page can contain at most one TForm (`TPage::setForm()` throws `page_form_duplicated` otherwise); use plain HTML `<form>` tags for forms that post to other URLs.
 
-## Key Features
-- **Form Rendering**: Generates proper HTML form tags with all necessary attributes
-- **Default Button Support**: Allows setting a default button for form submission
-- **Form Method/Encoding**: Supports different form submission methods and encoding types
-- **JavaScript Integration**: Works with client script manager for dynamic form handling
-- **Page Integration**: Registers itself with the page during initialization
+## Properties
+All are stored in view state.
 
-## Core Properties
-- `DefaultButton` (string): ID path to the default button control that gets clicked on Enter key press
-- `Method` (string): Form submission method ('post' or 'get'), defaults to 'post'
-- `Enctype` (string): Encoding type for form data submission
-- `Name` (string): Form name, equal to UniqueID
+- `DefaultButton` (string, default `''`): ID path of the button control that is clicked when the user presses Enter in the form. It is resolved with `findControl()` at render time and registered with `TClientScriptManager::registerDefaultButton()`; an unresolvable ID throws `TInvalidDataValueException` with code `form_defaultbutton_invalid`.
+- `Method` (string, default `'post'`): `'post'` or `'get'`; the setter uses `TPropertyValue::ensureEnum()` so any other value throws.
+- `Enctype` (string, default `''`): the `enctype` attribute, rendered only when not empty. Common values are `application/x-www-form-urlencoded`, `multipart/form-data` (file uploads) and `text/plain`; the setter does not validate it.
+- `Name` (read-only): `getName()` returns `getUniqueID()`.
 
-## Core Methods
+## Methods
 
-### Form Lifecycle
-- `onInit($param)`: Registers form with the page during initialization
-- `render($writer)`: Renders HTML form with all required attributes and child controls
-- `addAttributesToRender($writer)`: Adds form-specific attributes to HTML renderer
+- `onInit($param)`: calls the parent, then `getPage()->setForm($this)` to register the form with the page.
+- `addAttributesToRender($writer)` (protected): adds `id` (client ID), `method`, `action` (the request URI, with `&` normalized to `&amp;`), `enctype` when set, and the control's `Attributes` (a user-supplied `action` attribute is removed first). It also registers the default button.
+- `render($writer)`: renders the `<form>` tag and its content. When the client supports JavaScript the order is hidden fields begin, script files begin, begin scripts, `TPage::beginFormRender()`, the children, hidden fields end, `TPage::endFormRender()`, script files end, end scripts. Without JavaScript support only the hidden fields and the page's form render hooks are emitted around the children.
+- `renderChildren($writer)` is inherited from [TControl](./TControl.md).
 
-### Form Attributes
-- `getDefaultButton()`: Gets ID path to default button control
-- `setDefaultButton($value)`: Sets default button control
-- `getMethod()`: Gets form submission method
-- `setMethod($value)`: Sets form submission method ('post' or 'get')
-- `getEnctype()`: Gets form encoding type
-- `setEnctype($value)`: Sets form encoding type
-- `getName()`: Gets form name (equal to UniqueID)
+## Usage
 
-### Rendering
-- `render($writer)`: Main render method that generates complete HTML form
-- `addAttributesToRender($writer)`: Adds form-specific attributes to HTML writer
-- `renderChildren($writer)`: Renders child controls within form (inherited from [TControl](./TControl.md))
+A form is normally declared once in the page template:
 
-## Integration with Page
-- Automatically registers itself with the page during `onInit()` 
-- Works with [TClientScriptManager](./TClientScriptManager.md) to render JavaScript and hidden fields
-- Integrates with page's form rendering lifecycle (`beginFormRender`, `endFormRender`)
-- Manages form-specific client-side scripts and validation
-
-## Form Submission Methods
-- `post`: Standard form submission (default)
-- `get`: URL parameter-based submission
-
-## Encoding Types
-- `application/x-www-form-urlencoded`: Standard name/value encoding (default)
-- `multipart/form-data`: For file uploads
-- `text/plain`: Plain text encoding
-
-## Usage Example
-```php
-// Create form
-$form = new TForm();
-$form->ID = "myForm";
-
-// Set form attributes
-$form->setMethod("post");
-$form->setEnctype("multipart/form-data");
-
-// Set default button
-$form->setDefaultButton("submitButton");
-
-// Add to page
-$page->getControls()->add($form);
-
-// Render form
-$writer = new THtmlWriter();
-$form->render($writer);
+```xml
+<com:TForm DefaultButton="SubmitButton" Enctype="multipart/form-data">
+	<com:TButton ID="SubmitButton" Text="Save" OnClick="save" />
+</com:TForm>
 ```
 
-(End of file - total 74 lines)
+Setting the properties in PHP before render is equivalent:
+
+```php
+$form->setMethod('post');
+$form->setEnctype('multipart/form-data');
+$form->setDefaultButton('SubmitButton');
+```
+
+## See Also
+
+- [TPage](./TPage.md)
+- [TClientScriptManager](./TClientScriptManager.md)
+- [TControl](./TControl.md)

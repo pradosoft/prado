@@ -12,12 +12,17 @@ Active counterpart to TListBox with AutoPostBack enabled. List items can be adde
 
 ## Key Properties/Methods
 
-- `createListItemCollection()` - Creates [TActiveListItemCollection](./TActiveListItemCollection.md)
-- `setSelectionMode($value)` - Sets selection mode with client-side update
-- `raiseCallbackEvent($param)` - Raises callback event
-- `onCallback($param)` - Event raised when callback is requested
-- `onPreRender($param)` - Updates client-side list items if changed
-- `getClientClassName()` - Returns `Prado.WebUI.TActiveListBox`
+- `__construct()` - Sets a [TActiveListControlAdapter](./TActiveListControlAdapter.md) as the adapter and sets `AutoPostBack` to true
+- `getActiveControl()` - Returns the `TBaseActiveCallbackControl` options; `getClientSide()` returns its [TCallbackClientSide](./TCallbackClientSide.md)
+- `createListItemCollection()` (protected) - Creates a [TActiveListItemCollection](./TActiveListItemCollection.md) bound to this control
+- `setSelectionMode($value)` - When the value changes and the client side can be updated, toggles the `multiple` attribute and sets the `name` attribute (`ID` or `ID[]`) on the client
+- `raiseCallbackEvent($param)` - `ICallbackEventHandler` implementation; calls `onCallback()`
+- `onCallback($param)` - Raises `OnCallback` with a `TCallbackEventParameter`
+- `onPreRender($param)` - Calls the adapter's `updateListItems()` so list changes made after `OnLoad` reach the client
+- `getClientClassName()` (protected) - Returns `Prado.WebUI.TActiveListBox`
+- `renderClientControlScript()` (protected) renders nothing; `addAttributesToRender()` (protected) always renders the `id` attribute and, when `AutoPostBack` is true, registers the callback client script
+
+Declaration: `class TActiveListBox extends TListBox implements IActiveControl, ICallbackEventHandler`, since 3.1.
 
 ## See Also
 

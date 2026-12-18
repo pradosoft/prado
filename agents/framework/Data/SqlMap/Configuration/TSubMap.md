@@ -14,14 +14,14 @@ A discriminator sub-map entry mapping a value to a result map.
 
 ## Description
 
-`TSubMap` represents a single entry in a `TDiscriminator` mapping. It maps a column value to a result map name.
+`TSubMap` represents a single entry in a `TDiscriminator` mapping. It maps a column value to a result map ID. `TDiscriminator::initialize()` resolves `ResultMapping` to the `TResultMap` through the manager. Extends `Prado\TComponent`.
 
 ## Key Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
 | `Value` | `string` | The discriminator column value |
-| `ResultMap` | `string` | The result map name to use |
+| `ResultMapping` | `string` | The ID of the result map to use (the `resultMapping` attribute of `<subMap>`) |
 
 ## See Also
 

@@ -10,9 +10,24 @@
 **Since:** 4.3.3
 
 ## Overview
-`TFirebirdMetaData` loads Firebird database table and column information from `RDB$` system tables. Requires the `pdo_firebird` PHP extension. Tested against Firebird 2.5+.
+`TFirebirdMetaData` introspects Firebird tables and views from the `RDB$` system tables into [`TFirebirdTableInfo`](./TFirebirdTableInfo.md) objects with [`TFirebirdTableColumn`](./TFirebirdTableColumn.md) columns. It is selected for the PDO `firebird` and `interbase` drivers by `TDbDriverCapabilities::getMetaDataClass()`. It requires the `pdo_firebird` extension and is tested against Firebird 2.5+.
 
-Firebird has **no schema namespace**; `getSchemaTableName()` always returns `[null, $uppercasedTableName]`. All unquoted identifiers are stored uppercase in Firebird; this class normalises to uppercase for system-table queries and returns lowercase identifiers to PHP.
+Firebird has **no schema namespace**; `getSchemaTableName()` strips double quotes and returns `[null, $uppercasedTableName]`. Unquoted identifiers are stored in upper case, so the class upper-cases the table name for the system-table queries; column ids and key column names are returned lower-cased.
+
+## Introspection
+
+| Information | Source |
+|---|---|
+| Columns | `RDB$RELATION_FIELDS` joined to `RDB$FIELDS` (position, name, type code, length, precision, scale, sub-type, null flag, default source, identity type) |
+| Primary keys | `RDB$RELATION_CONSTRAINTS` (`PRIMARY KEY`) joined to `RDB$INDEX_SEGMENTS`, in field order |
+| Foreign keys | `RDB$REF_CONSTRAINTS` and the referenced constraint's index segments, as `['table' => ..., 'keys' => [col => refcol]]` with lower-cased names |
+| View flag | `RDB$RELATIONS.RDB$VIEW_BLR IS NOT NULL` |
+
+A table with no columns throws `TDbException('dbmetadata_invalid_table_view')`.
+
+## Column Info Built
+
+`processColumn()` fills `ColumnId` (lower-cased), `ColumnName` (`"UPPER"`, double-quoted), `ColumnIndex`, `AllowNull` (no `NULL_FLAG`), `AutoIncrement` (`IDENTITY_TYPE` not null: 0 `ALWAYS`, 1 `BY DEFAULT`; Firebird 3+), `DefaultValue` (the default source without its leading `DEFAULT`), `IsPrimaryKey`, `IsForeignKey`, and `DbType`. For `DECIMAL`, `NUMERIC`, `DECFLOAT(16)`, `DECFLOAT(34)`, `FLOAT`, and `DOUBLE PRECISION`, a positive precision becomes `NumericPrecision` and a negative scale becomes `NumericScale` as its absolute value; any other type with a positive length gets `ColumnSize`.
 
 ## RDB$FIELD_TYPE Code Mapping
 
@@ -38,16 +53,16 @@ The following type codes are mapped to SQL type names:
 | 37 | `VARCHAR` | |
 | 261 | `BLOB` / `TEXT` | sub-type 1 → `TEXT`, sub-type 0 → binary `BLOB` |
 
-## Key Methods
+An unmapped code yields `UNKNOWN(<code>)`.
+
+## Methods
 
 | Method | Description |
 |--------|-------------|
-| `createTableInfo($table)` | Queries `RDB$RELATION_FIELDS` + `RDB$FIELDS` to build [`TFirebirdTableInfo`](./TFirebirdTableInfo.md). |
-| `findTableNames($schema = '')` | Returns all user table names (lowercased). `$schema` is ignored (Firebird has no schema). |
-| `getConstraintKeys($tableName)` | Returns `[$primary, $foreign]` arrays from `RDB$RELATION_CONSTRAINTS`. |
-| `quoteTableName($name)` | Double-quote delimited: `"TABLE_NAME"`. |
-| `quoteColumnName($name)` | Double-quote delimited: `"COLUMN_NAME"`. |
-| `quoteColumnAlias($name)` | Double-quote delimited. |
+| `createTableInfo($table)` | Builds a [`TFirebirdTableInfo`](./TFirebirdTableInfo.md) from the queries above. |
+| `findTableNames($schema = '')` | Lower-cased names of user tables (`RDB$SYSTEM_FLAG = 0`, views excluded). `$schema` is ignored. |
+| `getConstraintKeys($tableName)` | Returns `[$primary, $foreign]`. |
+| `quoteTableName($name)`, `quoteColumnName($name)`, `quoteColumnAlias($name)` | Wrap the name in double quotes; a dotted table name is quoted per segment. The name's case is kept: the metadata does not upper-case it. |
 
 ## See Also
 

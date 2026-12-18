@@ -6,6 +6,7 @@
 ## Class Info
 **Location:** `framework/Collections/TDummyDataSource.php`
 **Namespace:** `Prado\Collections`
+**Extends:** [`TComponent`](../TComponent.md); implements `IteratorAggregate`, `Countable`
 
 ## Overview
 TDummyDataSource implements a dummy data source with a specified number of virtual data items. Used for testing or when you need a data source that returns a fixed number of empty items.
@@ -13,7 +14,8 @@ TDummyDataSource implements a dummy data source with a specified number of virtu
 ## Key Features
 
 - Virtual data source with configurable item count
-- Implements Iterator and Countable
+- Implements `IteratorAggregate` (`getIterator()` returns a [TDummyDataSourceIterator](./TDummyDataSourceIterator.md)) and `Countable` (`count()` returns `getCount()`)
+- Constructor: `__construct($count)`; `getCount()` is read-only
 - Returns null for each item iteration
 
 ## Usage

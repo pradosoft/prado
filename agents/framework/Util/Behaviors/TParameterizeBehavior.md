@@ -35,29 +35,36 @@ Supports localization of values (`Localize=true`) and a `DefaultValue` for when 
           Parameter="prop:TSecurityManager.ValidationKey" Property="ValidationKey" />
 ```
 
-## Key Properties
+## Properties
 
 | Property | Description |
 |----------|-------------|
-| `Parameter` | Application parameter key to read the value from |
-| `Property` | Owner property name to set |
-| `DefaultValue` | Value to use when the parameter is not set or null |
+| `Parameter` | Application parameter key to read the value from. May change after attach (re-keys the route) but cannot become blank once routing is installed |
+| `Property` | Owner property name to set (read-only after attach) |
+| `DefaultValue` | String used when the parameter is null and `ValidNullValue` is false |
 | `ValidNullValue` | Whether to set the property when the parameter value is null (default: false) |
-| `Localize` | Whether to pass the value through `Prado::localize()` before setting (default: false) |
-| `RouteBehaviorName` | When set, installs a [`TMapRouteBehavior`](TMapRouteBehavior.md) on the parameter map under this name so runtime changes propagate to the property |
+| `Localize` | Whether to pass a string value (or the `DefaultValue`) through `Prado::localize()` before setting (default: false) |
+| `RouteBehaviorName` | When set, installs a [`TMapRouteBehavior`](TMapRouteBehavior.md) on the application parameters under this name so runtime changes propagate to the property |
 
-## Key Methods
+`Property`, `DefaultValue`, `ValidNullValue`, `Localize`, and `RouteBehaviorName` can only be set while the behavior has no owner (`assertWithoutOwner`). `Enabled` accepts `'true'`/`'false'` strings.
 
-- `attach($owner)` — reads the parameter, applies localization and defaulting, sets the property; installs route behavior if `RouteBehaviorName` is set
-- `detach($owner)` — removes the route behavior from the parameter map
-- `setEnabled($enabled)` — when toggled, enables/disables the route behavior
+## Methods
+
+- `attach($owner)` - when enabled, validates `Parameter` and `Property`, reads the parameter, applies localization and defaulting, sets the property with `setSubProperty()`, then installs the route behavior if `RouteBehaviorName` is set
+- `detach($owner)` - removes the route behavior from the parameter map and releases it
+- `setEnabled($enabled)` - disabling removes the route behavior; enabling installs it only when the behavior already has an owner (otherwise `attach()` installs it). Note that enabling does not re-apply the current parameter value to the owner
+- `setParameter($value)` - stores the key after it is validated; a blank key after attach throws `TInvalidOperationException` (`parameterizebehavior_cannot_set_parameter_to_blank_after_attach`) and a null counts as blank
 
 ## Patterns & Gotchas
 
-- **`Parameter` and `Property` are required** — `attach()` throws `TConfigurationException` if either is missing, or if the property is read-only or does not exist on the owner.
+- **`Parameter` and `Property` are required** — `attach()` throws `TConfigurationException` if either is missing, or if the property is read-only or does not exist on the owner (checked only when enabled).
 - **`RouteBehaviorName` is optional but recommended for dynamic configs** — without it, only the initial value is applied at attach time; subsequent parameter changes are not propagated.
 - **`prop:ClassName.Property` convention** — allows using a dot-notation key into the parameter map that maps to a specific class property name (used for security keys and similar module-level parameters).
-- **Class behaviors** — when attached via `AttachToClass`, the same behavior instance applies to every instance of that class; avoid storing per-object state.
+- **Class behaviors** — `AttachToClass` applies the behavior to every instance of that class; each owner has its own state, but a `RouteBehaviorName` names a single behavior on the shared parameter map, so use it where one owner is expected.
+
+## Change Log
+
+- 4.3.3 — `Enabled` before attach no longer throws `TInvalidDataTypeException`; detach releases the route (it lost the route name and kept the route); a null `Parameter` is blank; setters store the value after validation.
 
 ## See Also
 

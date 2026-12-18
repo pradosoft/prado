@@ -36,11 +36,15 @@ TPropertyAccess::set($array, 'key', $value);
 
 ### `get($object, $path)`
 
-Gets a property value using dot notation path.
+Gets a property value using dot notation path. Plain arrays use `array_key_exists()`; `\ArrayAccess` objects use `offsetExists()`/`offsetGet()`; objects use `getXxx()`, then public fields, then `__get()`.
+
+### `has($object, $path)`
+
+Returns `true` if the property path is valid, `false` otherwise (never throws).
 
 ### `set($object, $path, $value)`
 
-Sets a property value using dot notation path.
+Sets a property value using dot notation path. Arrays and `\ArrayAccess` objects use `$object[$prop]`; objects use `setXxx()`, then a public field write.
 
 ## Exceptions
 
@@ -53,3 +57,6 @@ Throws [`TInvalidPropertyException`](./TInvalidPropertyException.md) if the prop
 ## Category
 
 SqlMap DataMapper
+
+## Change Log
+- 4.3.3 — An `ArrayAccess` object is read with `offsetExists()`/`offsetGet()`, so a missing key throws (`get()`) or returns `false` (`has()`) instead of a notice.

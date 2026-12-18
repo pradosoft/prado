@@ -6,9 +6,10 @@
 ## Class Info
 **Location:** `framework/Collections/TPagedListPageChangedEventParameter.php`
 **Namespace:** `Prado\Collections`
+**Extends:** [`TEventParameter`](../TEventParameter.md)
 
 ## Overview
-Event parameter for the [TPagedList](./TPagedList.md)::OnPageChanged event. Provides the previous page index when the page changes.
+Event parameter for the [TPagedList](./TPagedList.md)::OnPageIndexChanged event. Provides the previous page index when the page changes.
 
 ## Properties
 
@@ -18,12 +19,12 @@ Event parameter for the [TPagedList](./TPagedList.md)::OnPageChanged event. Prov
 public function getOldPageIndex(): int
 ```
 
-The page index before the change.
+The page index before the change. The first page fetched under custom paging reports -1.
 
 ## Usage
 
 ```php
-$list->attachEventHandler('OnPageChanged', function($sender, $param) {
+$list->attachEventHandler('OnPageIndexChanged', function($sender, $param) {
     $previousPage = $param->getOldPageIndex();
     $currentPage = $list->getCurrentPageIndex();
 });

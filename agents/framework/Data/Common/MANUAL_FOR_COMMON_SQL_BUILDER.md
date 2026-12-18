@@ -28,7 +28,7 @@ This manual documents the complete Data.Common components used for building and 
 This chapter provides purpose, scope, and intended audience for Data.Common command building components.
 
 ### Purpose
-The Data.Common library supplies a consistent, testable path to **create database commands that are portable across supported providers** (MySQL, PostgreSQL, SQLite, MSSQL, Oracle).
+The Data.Common library supplies a consistent, testable path to **create database commands that are portable across supported providers** (MySQL, PostgreSQL, SQLite, SQL Server, Oracle, IBM DB2, Firebird).
 
 ### Scope
 The scope focuses on command text generation, parameter binding, and execution orchestration, independent of UI or business logic and database providers.
@@ -39,7 +39,7 @@ This manual targets framework developers implementing new providers or consumers
 ### Key Concepts
 - Command: a structured representation of a database operation (text, parameters, type).
 - Parameter: a value passed to a command to customize behavior without string concatenation.
-- Provider: a database-specific implementation (MySQL, MSSQL, PostgreSQL, SQLite, Oracle).
+- Provider: a database-specific implementation (MySQL, PostgreSQL, SQLite, SQL Server, Oracle, IBM DB2, Firebird).
 - Metadata: information about database schema and structure that allows for provider-specific command building.
 
 ---
@@ -53,18 +53,20 @@ The Data.Common command system is designed with clear separation of concerns:
 - Execution is mediated through a data connection abstraction, enabling unit testing with mocks.
 
 ### Core Components
-- `TDbCommandBuilder`: Base class for building database commands
+- `TDbCommandBuilder`: Base class (not abstract) for building database commands; implements `IDbCommandBuilder`
 - `TDbTableInfo`/`TDbTableColumn`: Metadata containers for database schemas
-- `TDbMetaData`: Abstract base for retrieving database-specific metadata
-- `TDbCommand`: Core command with parameter bindings
+- `TDbMetaData`: Abstract base for retrieving database-specific metadata; implements `IDbMetaData`
+- `TDbCommand` and `TDbDataReader` (namespace `Prado\Data`, not `Prado\Data\Common`): the command with parameter bindings and its result reader
 - Provider-specific implementations: `TMysqlCommandBuilder`, `TPgsqlCommandBuilder`, etc.
 
+The classes in this manual live in `Prado\Data\Common` (and `Prado\Data\Common\<Driver>`) unless noted. Portable code should depend on the interfaces (`IDataMetaData`, `IDataCommandBuilder`, `IDataTableInfo`, `IDataColumn`) described in [INDEX](./INDEX.md).
+
 ### Integration Flow
-1. A `TDataSourceConfig` specifies database connection details including driver name
-2. A `TDbConnection` is created using the data source
+1. A `TDbConnection` is created from a DSN (or from a `TDataSourceConfig` in a module configuration)
+2. The connection is activated
 3. `TDbMetaData::getInstance($connection)` selects provider-specific metadata class
-4. `TDbMetaData::createCommandBuilder()` creates appropriate builder for database dialect
-5. Builders generate appropriate SQL text using metadata information
+4. `TDbMetaData::createCommandBuilder($table)` loads the table's `TDbTableInfo` (cached) and returns `TDbTableInfo::createCommandBuilder($connection)`; each driver's table info class overrides that method to return its own builder
+5. Builders generate appropriate SQL text using metadata information and return a `TDbCommand`
 6. `TDbCommand` handles parameter binding and execution via PDO
 
 ---
@@ -73,13 +75,13 @@ The Data.Common command system is designed with clear separation of concerns:
 
 ### Main Abstract Classes
 
-- `TDbCommandBuilder` — Base class for constructing database commands with common operations like limit/offset, ordering, and parameter handling
+- `TDbCommandBuilder` — Concrete base class for constructing database commands for one table, with common operations like limit/offset, ordering, and parameter handling
 - `TDbTableInfo` — Container for table metadata including columns, primary keys, and foreign keys
 - `TDbTableColumn` — Container for column-specific metadata including type, nullability, and constraints
 - `TDbMetaData` — Abstract base for database metadata retrieval
 
 ### Command Objects
-- `TDbCommand` — Encapsulates command text, parameters, and execution details with methods for binding and execution.
+- `TDbCommand` (`Prado\Data`) — Encapsulates command text, parameters, and execution details with methods for binding and execution.
 
 ### Core Functionalities
 
@@ -96,18 +98,24 @@ public function createUpdateCommand($data, $where, $parameters = [])
 #### TDbTableInfo Properties
 ```php
 public function getTableName()        // Table name
-public function getTableFullName()     // Full quoted table name
-public function getColumns()           // All columns
+public function getTableFullName()     // Full table name; driver dependent (drivers add schema and quoting)
+public function getColumns()           // TMap of column id => TDbTableColumn
+public function getColumn($name)       // One column
 public function getPrimaryKeys()       // Primary key column names
-public function getForeignKeys()       // Foreign key details
+public function getForeignKeys()       // Foreign key details (tuples of foreign table and column name)
 ```
 
 #### TDbMetaData Methods
 ```php
-public static function getInstance($conn)      // Factory to get provider-specific meta
-public function getTableInfo($tableName = null)  // Get table metadata
+public static function getInstance($connection): ?IDataMetaData  // Factory to get provider-specific meta
+public function getTableInfo($tableName = null)  // Get (cached) table metadata
+public function clearTableInfo(?string $tableName = null): void  // Evict one or all cached table infos (@since 4.3.3)
 public function createCommandBuilder($tableName = null)  // Create builder for table
+public function quoteTableName($name)           // Also quoteColumnName(), quoteColumnAlias(); drivers override
+abstract public function findTableNames($schema = '')
 ```
+
+`getTableInfo(null)` does not read the schema; it returns an empty table info keyed by the connection string. Pass a table name to introspect a table.
 
 ---
 
@@ -129,14 +137,8 @@ Patterns for building commands reliably and safely:
 
 ### Example: Basic Command Construction
 ```php
-// Using TDataSourceConfig to establish connection
-$config = new TDataSourceConfig();
-$config->setConnectionString('mysql:host=localhost;dbname=testdb');
-$config->setUsername('user');
-$config->setPassword('password');
-$config->setDriver('mysql');
-
-$connection = new TDbConnection($config);
+// Establish the connection
+$connection = new TDbConnection('mysql:host=localhost;dbname=testdb', 'user', 'password');
 $connection->setActive(true);
 
 // Get metadata and builder for a table
@@ -153,6 +155,10 @@ $command = $builder->createFindCommand(
 );
 // Parameters are bound to the TDbCommand using standard bindValue method
 ```
+
+Further `TDbCommandBuilder` methods: `createCommand($sql)`, `applyCriterias()`, `getSearchExpression($fields, $keywords)`, `createInsertOrIgnoreCommand()` and `createUpsertCommand()` (@since 4.4.0; the base class throws a `TDbException`, and the driver builders override them), `tableExists()`, and the criteria-based factories `createFindCommandFromCriteria()`, `createCountCommandFromCriteria()`, `createUpdateCommandFromCriteria()`, `createDeleteCommandFromCriteria()`, `createPrimaryKeyCriteria()`, `createIndexCriteria()` and `createIndexedFindCommand()` (@since 4.4.0).
+
+An empty `$where` string selects, updates, or deletes every row (no `WHERE` is emitted); the default `'1=1'` of the find and count commands is equivalent.
 
 ### Command Building Methods
 ```php
@@ -180,12 +186,12 @@ $deleteCommand = $builder->createDeleteCommand(
 $insertCommand = $builder->createInsertCommand([
     'name' => 'Alice',
     'email' => 'alice@example.com',
-    'created' => new DateTime()
+    'created' => date('Y-m-d H:i:s')
 ]);
 
 // Update command
 $updateCommand = $builder->createUpdateCommand(
-    ['name' => 'Alice Smith', 'updated' => new DateTime()],
+    ['name' => 'Alice Smith', 'updated' => date('Y-m-d H:i:s')],
     'id = :id',
     ['id' => 42]
 );
@@ -198,34 +204,37 @@ $updateCommand = $builder->createUpdateCommand(
 Parameters are integral to safe command execution. The Data.Common system supports both named and positional binding while leveraging PDO's native type handling.
 
 ### Binding Methods
-- `TDbCommand::bindValue($name, $value, $type)` - Binds a value with explicit type
-- `TDbCommand::bindParameter($name, $value, $type)` - Binds a variable reference as parameter
+- `TDbCommand::bindValue($name, $value, $dataType = null)` - Binds a value; with a null type the PDO default (`PARAM_STR`) applies
+- `TDbCommand::bindParameter($name, &$value, $dataType = null, $length = null)` - Binds a variable by reference
+- Named parameters use `:name`; positional parameters are 1-indexed. `TDbCommandBuilder::bindArrayValues()` accepts either an integer-keyed or a name-keyed array (a leading `:` on the name is optional).
 
 ### Parameter Types Mapping
 ```php
-// Direct PDO type mapping used by Data.Common
-PDO::PARAM_BOOL    // Boolean values
-PDO::PARAM_NULL    // NULL values  
-PDO::PARAM_INT     // Integer values
-PDO::PARAM_STR     // String values
-PDO::PARAM_LOB     // Blob values
+// TDbConnection::PARAM_* constants (equal to the PDO::PARAM_* values) used by Data.Common
+TDbConnection::PARAM_BOOL    // Boolean values
+TDbConnection::PARAM_NULL    // NULL values
+TDbConnection::PARAM_INT     // Integer values
+TDbConnection::PARAM_STR     // String values
+TDbConnection::PARAM_LOB     // Blob values
 ```
 
 ### Type Resolution Functions
 ```php
-// TDbCommandBuilder::getPdoType() - automatic type resolution
-class TDbCommandBuilder extends \Prado\TComponent {
-    public static function getPdoType($value) {
-        switch (gettype($value)) {
-            case 'boolean': return PDO::PARAM_BOOL;
-            case 'integer': return PDO::PARAM_INT;
-            case 'string': return PDO::PARAM_STR;
-            case 'NULL': return PDO::PARAM_NULL;
-        }
-        return null; // Default to PDO's automatic handling
+// TDbCommandBuilder::getParamType() - static type resolution (@since 4.3.3;
+// getPdoType() is deprecated and forwards to it)
+public static function getParamType($value)
+{
+    switch (gettype($value)) {
+        case 'boolean': return TDbConnection::PARAM_BOOL;
+        case 'integer': return TDbConnection::PARAM_INT;
+        case 'string': return TDbConnection::PARAM_STR;
+        case 'NULL': return TDbConnection::PARAM_NULL;
     }
+    return null; // floats, arrays and objects have no mapping
 }
 ```
+
+`TDbCommand::getColumnTypeFromValue($value)` (@since 4.4.0) supersedes the static helper: it applies the same mapping, but returns `null` for drivers that do not accept typed parameters (`TDbDriverCapabilities::requiresUntypedParameters()`, for example pdo_ibm). When the result is `null`, omit the type argument of `bindValue()`. `TDbCommandBuilder::bindArrayValues()` does this automatically, and `bindColumnValues()` binds with each column's `getParamType()`.
 
 ### Parameter Binding Examples
 ```php
@@ -236,9 +245,11 @@ $command = new TDbCommand($connection, "SELECT * FROM users WHERE id = :id");
 $command->bindValue(':id', 42, PDO::PARAM_INT);
 $command->bindValue(':name', 'Alice', PDO::PARAM_STR);
 
-// Auto-type binding (if you prefer)
-$command->bindValue(':active', true); // Automatically detects as boolean
-$command->bindValue(':score', 95.5);   // Automatically detects as float/string
+// No type: PDO's default applies (PARAM_STR)
+$command->bindValue(':score', 95.5);
+
+// Infer the type from the value (driver aware)
+$command->bindValue(':active', true, $command->getColumnTypeFromValue(true));
 ```
 
 ---
@@ -249,20 +260,20 @@ The Command Builder system is the core of how Data.Common translates abstract co
 
 ### Abstract Builder Interface
 ```php
-abstract class TDbCommandBuilder extends \Prado\TComponent {
+class TDbCommandBuilder extends \Prado\TComponent implements IDbCommandBuilder {
     // Base methods
-    public function createFindCommand()        // SELECT statements
-    public function createCountCommand()       // COUNT(*) statements  
-    public function createDeleteCommand()      // DELETE statements
-    public function createInsertCommand()      // INSERT statements
-    public function createUpdateCommand()      // UPDATE statements
-    
+    public function createFindCommand($where = '1=1', $parameters = [], $ordering = [], $limit = -1, $offset = -1, $select = '*')
+    public function createCountCommand($where = '1=1', $parameters = [], $ordering = [], $limit = -1, $offset = -1)
+    public function createDeleteCommand($where, $parameters = [])
+    public function createInsertCommand($data)
+    public function createUpdateCommand($data, $where, $parameters = [])
+
     // Utility methods
-    public function applyLimitOffset($sql, $limit, $offset)
+    public function applyLimitOffset($sql, $limit = -1, $offset = -1)   // drivers override the paging syntax
     public function applyOrdering($sql, $ordering)
     public function bindColumnValues($command, $values)
     public function bindArrayValues($command, $values)
-    public function getSelectFieldList($data = '*')
+    public function getSelectFieldList($data = '*')                     // returns an array of field expressions
 }
 ```
 
@@ -270,8 +281,9 @@ abstract class TDbCommandBuilder extends \Prado\TComponent {
 - `TMysqlCommandBuilder` - MySQL dialect and parameter conventions
 - `TSqlSrvCommandBuilder` - T-SQL nuances and parameter syntax
 - `TPgsqlCommandBuilder` - PostgreSQL specifics
-- `TOracleCommandBuilder` - Oracle quirks and bind variables  
+- `TOracleCommandBuilder` - Oracle quirks and bind variables
 - `TSqliteCommandBuilder` - SQLite specifics
+- `TIbmCommandBuilder` - IBM DB2; `TFirebirdCommandBuilder` - Firebird
 
 ---
 
@@ -280,9 +292,9 @@ abstract class TDbCommandBuilder extends \Prado\TComponent {
 The execution flow requires a data connection abstraction that can run commands and return results.
 
 ### Core Objects
-- `TDbConnection` — Manages connection lifecycle and PDO instances
+- `TDbConnection` — Manages connection lifecycle and the PDO instance
 - `TDbCommand` — Carries SQL text and parameters for execution
-- `TDbDataReader` — Handles result set traversal and mapping to PHP objects
+- `TDbDataReader` — Traverses a result set; rows are associative arrays by default (`PDO::FETCH_ASSOC`; change with `setFetchMode()`)
 
 ### Execution Flow
 ```php
@@ -294,11 +306,11 @@ $command = new TDbCommand($connection, "SELECT * FROM users WHERE active = :acti
 $command->bindValue(':active', true, PDO::PARAM_BOOL);
 
 // 3. Execute and fetch results
-$reader = $command->query(); // Returns TDbDataReader for result sets
-$count = $command->execute(); // Returns row count for non-query statements
+$reader = $command->query();  // Returns TDbDataReader for result sets
+// $count = $command->execute(); // Non-query statements: returns the number of affected rows
 
 // 4. Process results
-while ($row = $reader->read()) {
+while ($row = $reader->read()) {   // read() returns false when exhausted
     // Process each row...
 }
 
@@ -312,17 +324,20 @@ $reader->close();
 $command = new TDbCommand($connection, "SELECT id, name FROM users");
 $reader = $command->query();
 
-// Get all rows
-$rows = $reader->readAll();
-
 // Read single row
-$row = $reader->read(); // Single row as associative array
+$row = $reader->read(); // Single row as associative array, false when no row remains
 
-// Get scalar value (first column of first row)
-$value = $command->queryScalar();
+// Get all remaining rows
+$rows = $reader->readAll();
 
 // Close after use
 $reader->close();
+
+// Shortcuts on TDbCommand that return data directly:
+$all = $command->queryAll();                  // every row
+$one = $command->queryRow();                  // first row
+$ids = $command->queryColumn();               // first column of every row
+$count = (new TDbCommand($connection, 'SELECT COUNT(*) FROM users'))->queryScalar(); // first column of first row; false if no row
 ```
 
 ---
@@ -341,7 +356,7 @@ try {
     $command1->bindValue(':id', 42);
     $command1->execute();
     
-    $command2 = $connection->createCommand("INSERT INTO log VALUES (:msg)");
+    $command2 = $connection->createCommand("INSERT INTO log (msg) VALUES (:msg)");
     $command2->bindValue(':msg', 'User logged in');
     $command2->execute();
     
@@ -354,28 +369,21 @@ try {
 
 ### Batch Operations
 ```php
-// Example of batch inserting records
-$batchSize = 1000;
-$records = [];
-
-// Collect records
-for ($i = 0; $i < 5000; $i++) {
-    $records[] = [
-        'name' => 'User ' . $i,
-        'email' => 'user' . $i . '@example.com'
-    ];
-    
-    // When batch is full, execute
-    if (count($records) >= $batchSize) {
-        $builder = $metadata->createCommandBuilder('users');
-        
-        foreach ($records as $record) {
-            $command = $builder->createInsertCommand($record);
-            $command->execute();
-        }
-        
-        $records = []; // Reset batch
+// Batch inserting records: one transaction, one builder.
+// The builder creates one single-row INSERT per call; it does not emit multi-row INSERTs.
+$builder = $metadata->createCommandBuilder('users');
+$connection->beginTransaction();
+try {
+    for ($i = 0; $i < 5000; $i++) {
+        $builder->createInsertCommand([
+            'name' => 'User ' . $i,
+            'email' => 'user' . $i . '@example.com'
+        ])->execute();
     }
+    $connection->commit();
+} catch (Exception $e) {
+    $connection->rollback();
+    throw $e;
 }
 ```
 
@@ -385,17 +393,10 @@ for ($i = 0; $i < 5000; $i++) {
 
 The system automatically selects and routes to the correct database provider based on configuration.
 
-### TDataSourceConfig Based Routing
+### Connection Based Routing
 ```php
 // Configuration example
-$config = new TDataSourceConfig();
-$config->setConnectionString('mysql:host=localhost;dbname=testdb');
-$config->setDriver('mysql');
-$config->setUsername('user');
-$config->setPassword('pass');
-
-// The system automatically selects the correct provider
-$connection = new TDbConnection($config);
+$connection = new TDbConnection('mysql:host=localhost;dbname=testdb', 'user', 'password');
 $connection->setActive(true);
 
 // TDbMetaData::getInstance selects the correct provider
@@ -404,28 +405,24 @@ $metadata = TDbMetaData::getInstance($connection);
 ```
 
 ### Provider Selection Logic
-1. `TDataSourceConfig` specifies driver type in connection string
-2. `TDbMetaData::getInstance($connection)` examines PDO driver name
+1. The DSN names the driver
+2. `TDbMetaData::getInstance($connection)` activates the connection and asks `TDbDriverCapabilities::getMetaDataClass()` for the class of the driver name (`getDriverName()`, lower case)
 3. Driver name mapping:
-   - 'mysql', 'mysqli' → `TMysqlMetaData`
+   - 'mysql' → `TMysqlMetaData`
    - 'pgsql' → `TPgsqlMetaData`
    - 'sqlite', 'sqlite2' → `TSqliteMetaData`
-   - 'mssql', 'sqlsrv', 'dblib' → `TSqlSrvMetaData`
+   - 'sqlsrv', 'dblib' → `TSqlSrvMetaData`
    - 'oci' → `TOracleMetaData`
-4. Factory creates appropriate metadata subclass
-5. Metadata object's `createCommandBuilder()` creates builder for specific dialect
+   - 'ibm' → `TIbmMetaData`
+   - 'firebird', 'interbase' → `TFirebirdMetaData`
+4. For a `TDbConnection` the built-in mapping is consulted first and then the `fxDataGetMetaDataClass` event; for any other `IDataConnection` (a Prado Data plugin) the event is consulted first. A driver that neither answers raises a `TDbException` (`dbmetadata_invalid_database_driver`)
+5. Factory creates the metadata object (an `IDataMetaData`; a `TDbMetaData` subclass for the built-in drivers)
+6. Metadata object's `createCommandBuilder()` creates builder for specific dialect
 
 ### Complete Integration Example
 ```php
 // Setup data source
-$config = new TDataSourceConfig();
-$config->setConnectionString('mysql:host=localhost;dbname=testdb');
-$config->setDriver('mysql');
-$config->setUsername('user');
-$config->setPassword('pass');
-
-// Create connection
-$connection = new TDbConnection($config);
+$connection = new TDbConnection('mysql:host=localhost;dbname=testdb', 'user', 'password');
 $connection->setActive(true);
 
 // Get database-specific metadata  
@@ -442,7 +439,7 @@ $insertCommand = $builder->createInsertCommand([
 ]);
 
 // Execute with proper parameter handling
-$findCommand->execute();
+$findCommand->query();   // SELECT returns a reader
 $insertCommand->execute();
 ```
 
@@ -464,8 +461,8 @@ Tests ensure command builders produce correct SQL and parameters across provider
 $command = $builder->createFindCommand('id = :id', ['id' => 42]);
 echo $command->getText(); // View generated SQL
 
-// Enable debug output
-// In debug mode, TDbCommand can output detailed SQL traces
+// The prepared statement text, once the command has been prepared
+echo $command->getDebugStatementText();
 ```
 
 ### Quality Metrics
@@ -483,7 +480,7 @@ echo $command->getText(); // View generated SQL
 class UserManager {
     private $connection;
     private $builder;
-    
+
     public function __construct($connection) {
         $this->connection = $connection;
         $metadata = TDbMetaData::getInstance($connection);
@@ -517,7 +514,7 @@ class UserManager {
 ### Example B: Complex Search with Multiple Conditions
 ```php
 function advancedSearch($criteria) {
-    $connection = new TDbConnection($config);
+    $connection = new TDbConnection($dsn, $username, $password);
     $connection->setActive(true);
     
     $metadata = TDbMetaData::getInstance($connection);
@@ -556,22 +553,21 @@ function advancedSearch($criteria) {
 ### Example C: Data Migration Pattern
 ```php
 function migrateData($sourceTable, $targetTable) {
-    $connection = new TDbConnection($config);
+    $connection = new TDbConnection($dsn, $username, $password);
     $connection->setActive(true);
     
-    // Get source metadata and builder
-    $sourceMetadata = TDbMetaData::getInstance($connection);
-    $sourceBuilder = $sourceMetadata->createCommandBuilder($sourceTable);
+    // One metadata object serves both tables
+    $metadata = TDbMetaData::getInstance($connection);
+    $sourceBuilder = $metadata->createCommandBuilder($sourceTable);
     
     // Get all records from source
     $selectCommand = $sourceBuilder->createFindCommand('1=1');
     $reader = $selectCommand->query();
     
     // Create target builder for destination
-    $targetMetadata = TDbMetaData::getInstance($connection);
-    $targetBuilder = $targetMetadata->createCommandBuilder($targetTable);
+    $targetBuilder = $metadata->createCommandBuilder($targetTable);
     
-    // Process records in batches and insert into target
+    // Insert each source row into the target (column names must exist in the target table)
     while ($row = $reader->read()) {
         $insertCommand = $targetBuilder->createInsertCommand($row);
         $insertCommand->execute();
@@ -588,28 +584,31 @@ function migrateData($sourceTable, $targetTable) {
 ### Creating New Providers
 To add a new database provider:
 
-1. Create metadata class extending `TDbMetaData`
-2. Create table info class extending `TDbTableInfo` 
+1. Create metadata class extending `TDbMetaData` (or implementing `IDataMetaData` for a non-SQL plugin)
+2. Create table info class extending `TDbTableInfo`; override `createCommandBuilder($connection)` to return your builder
 3. Create table column class extending `TDbTableColumn`
-4. Create command builder class extending `TDbCommandBuilder`
-5. Add driver mapping in `TDbMetaData::getInstance`
+4. Create command builder class extending `TDbCommandBuilder` (override `applyLimitOffset()`, `createInsertOrIgnoreCommand()`, `createUpsertCommand()` as the dialect needs)
+5. Return the class from an `fxDataGetMetaDataClass` handler (or add a built-in mapping in `TDbDriverCapabilities::getBuiltInMetaDataClass()`)
 
 ### Code Implementation Example
 ```php
 class TNewDatabaseMetaData extends TDbMetaData {
+    // Fully qualified so that the Composer autoloader resolves it
     protected function getTableInfoClass() {
-        return 'TNewDatabaseTableInfo';
+        return \MyPackage\TNewDatabaseTableInfo::class;
     }
-    
+
+    // Convention of the built-in drivers (not declared by TDbMetaData): the column class
     protected function getTableColumnClass() {
-        return 'TNewDatabaseTableColumn';
+        return \MyPackage\TNewDatabaseTableColumn::class;
     }
-    
-    // Override database-specific methods
+
+    // Required: build and return the populated table info for $table
     protected function createTableInfo($table) {
         // Implementation specific to new database
     }
-    
+
+    // Required
     public function findTableNames($schema = '') {
         // Implementation specific to new database
     }
@@ -617,12 +616,11 @@ class TNewDatabaseMetaData extends TDbMetaData {
 ```
 
 ### Provider Registration
-In `TDbMetaData::getInstance()`, add mapping:
+Attach a handler for the global `fxDataGetMetaDataClass` event (a `TComponent` with `getAutoGlobalListen()` true, or a handler attached with `attachEventHandler`); it receives the connection and the lower-case driver name, and returns the class name of an `IDataMetaData` (the last non-null answer wins; a non-conforming class raises a `TDbException`):
 ```php
-switch (strtolower($driver)) {
-    case 'newdb':
-        return new TNewDatabaseMetaData($conn);
-    // ... other cases
+public function fxDataGetMetaDataClass($connection, $driver)
+{
+    return $driver === 'newdb' ? TNewDatabaseMetaData::class : null;
 }
 ```
 
@@ -689,9 +687,7 @@ $command = new TDbCommand($connection, "SELECT * FROM users WHERE active = " . $
 
 ## Appendix B: Change Log
 
-- 4.3.3: Added comprehensive Data.Common command-building manual.
-- 4.3.2: Minor adjustments and clarifications.
-- 4.3.1: Initial Data.Common command documentation release.
+- 4.3.3 — Added comprehensive Data.Common command-building manual; examples use `TDbConnection($dsn, $user, $password)`; the removed `Mssql` classes and the `mssql`/`mysqli` driver aliases are no longer listed.
 
 ---
 
@@ -703,7 +699,7 @@ The Data.Common framework ships with provider-specific implementations under the
 
 #### Core Provider Components
 
-- **MySQL Provider**
+- **MySQL Provider** (`Mysql/`)
   - `TMysqlCommandBuilder`: Extends `TDbCommandBuilder` to handle MySQL dialect
   - `TMysqlTableInfo`: Manages MySQL table metadata with quoted names and schema support 
   - `TMysqlTableColumn`: Maps MySQL column types to PHP types, handles auto-increment detection
@@ -721,11 +717,13 @@ The Data.Common framework ships with provider-specific implementations under the
   - `TSqliteTableColumn`: Maps SQLite column types to PHP types
   - `TSqliteMetaData`: Retrieves SQLite metadata
 
-- **MSSQL Provider**
+- **SQL Server Provider** (replaces the removed `Mssql` classes)
   - `TSqlSrvCommandBuilder`: Extends `TDbCommandBuilder` for T-SQL dialect
   - `TSqlSrvTableInfo`: Manages MSSQL table metadata
   - `TSqlSrvTableColumn`: Maps MSSQL column types to PHP types
   - `TSqlSrvMetaData`: Retrieves MSSQL metadata
+
+- **IBM DB2 Provider** (`Ibm/`) and **Firebird Provider** (`Firebird/`) follow the same four-class layout.
 
 - **Oracle Provider**
   - `TOracleCommandBuilder`: Extends `TDbCommandBuilder` for Oracle dialect
@@ -737,13 +735,15 @@ The Data.Common framework ships with provider-specific implementations under the
 
 The system automatically selects and maps to the correct provider based on the database driver in the connection string:
 
-1. Driver name extracted from `PDO::ATTR_DRIVER_NAME` 
-2. Mapping to metadata class:
-   - 'mysql', 'mysqli' → `TMysqlMetaData`
+1. Driver name read with `getDriverName()` (the PDO `ATTR_DRIVER_NAME`)
+2. `TDbDriverCapabilities::getMetaDataClass()` maps the driver to a metadata class; an unknown driver (and any non-PDO `IDataConnection`) raises `fxDataGetMetaDataClass` for a plugin to answer:
+   - 'mysql' → `TMysqlMetaData`
    - 'pgsql' → `TPgsqlMetaData`
    - 'sqlite', 'sqlite2' → `TSqliteMetaData`
-   - 'mssql', 'sqlsrv', 'dblib' → `TSqlSrvMetaData`
+   - 'sqlsrv', 'dblib' → `TSqlSrvMetaData`
    - 'oci' → `TOracleMetaData`
+   - 'ibm' → `TIbmMetaData`
+   - 'firebird', 'interbase' → `TFirebirdMetaData`
 3. Factory class `TDbMetaData::getInstance()` returns appropriate instance
 4. `createCommandBuilder()` creates specific provider builder
 
@@ -753,13 +753,7 @@ The framework completely abstracts provider differences:
 
 ```php
 // Configuration example
-$config = new TDataSourceConfig();
-$config->setConnectionString('mysql:host=localhost;dbname=mydb');
-$config->setDriver('mysql');
-$config->setUsername('user');
-$config->setPassword('pass');
-
-$connection = new TDbConnection($config);
+$connection = new TDbConnection('mysql:host=localhost;dbname=testdb', 'user', 'password');
 $connection->setActive(true);
 
 // Framework automatically selects correct builder

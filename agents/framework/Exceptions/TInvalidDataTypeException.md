@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Represents an exception caused by passing data of an invalid type. Extends `TSystemException`.
+Represents an exception caused by passing data of an invalid type. Extends [TSystemException](./TSystemException.md). The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
 
 ## Hierarchy
 
@@ -22,10 +22,10 @@ TInvalidDataTypeException
 ## Usage
 
 ```php
-throw new TInvalidDataTypeException('invalid_datatype', gettype($value), expected_type);
+throw new TInvalidDataTypeException('component_not_a_behavior', $behavior::class);
 ```
 
-## Common Error Codes
+## Typical Causes
 
 - Passing array when object expected
 - Passing string when integer expected

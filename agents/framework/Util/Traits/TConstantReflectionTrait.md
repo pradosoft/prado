@@ -35,12 +35,15 @@ TTextAlign::constantOfValue('Left');          // 'Left'
 
 All four methods accept the same second/third parameters:
 
-| `$caseOrAffix` | `$caseSensitive` | Behaviour |
+| `$caseOrAffix` | `$caseSensitive` | Behavior |
 |----------------|------------------|-----------|
-| `true` (default) | ignored | Case-sensitive exact match |
-| `false` | ignored | Case-insensitive exact match |
-| `'Prefix'` (string starting with letter/digit) | `true`/`false` | Match names that start with `'Prefix'` |
-| `'*Suffix'` or `'-Suffix'` | `true`/`false` | Match names that end with `'Suffix'` |
+| `true` (default) | ignored | Case-sensitive match |
+| `false` | ignored | Case-insensitive match |
+| a string not starting with `*` or `-` (`'Prefix'`) | `true`/`false` | The constant name must also start with `'Prefix'`; the case flag applies to the name and the prefix |
+| `'*Suffix'` or `'-Suffix'` | `true`/`false` | The constant name must also end with `'Suffix'` |
+| `''`, `'*'`, or `'-'` | | No affix filter (case flag applies) |
+
+The affix always tests the constant **name**, in all four methods; the first argument is matched against the name (`hasConstant`, `valueOfConstant`) or against the value (`hasConstantValue`, `constantOfValue`). Any other type of `$caseOrAffix` is cast to a bool.
 
 ## Methods
 
@@ -73,6 +76,11 @@ TMyClass::hasConstant('BottomMargin', '-margin', false); // true (case-insensiti
 
 ## Patterns & Gotchas
 
-- **String constants only** — the trait works on any constant type, but `valueOfConstant` / `constantOfValue` return `?string`; non-string constant values may produce unexpected results when compared.
+- **String constants** — values are compared with `strcmp()`/`strcasecmp()` and `valueOfConstant()` returns `?string`, so keep constants scalar; an array constant throws `TypeError`.
 - **Inherited constants included** — `ReflectionClass::getConstants()` returns constants from the entire inheritance chain, not just the declaring class.
 - **Cache is per-class static** — the `$_reflection_cache` array lives in the trait, indexed by `static::class`, so each concrete class that uses the trait has its own cache slot.
+
+## Change Log
+
+- 4.3.3 — An affix of `'0'` filters; `empty('0')` applied no filter (#1618).
+- 4.3.3 — A blank affix (`''`) applies no filter.

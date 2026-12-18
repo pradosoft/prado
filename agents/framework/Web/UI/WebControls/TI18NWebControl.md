@@ -8,6 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `TWebControl`
 **Uses trait:** `TI18NControlTrait`
+**Since:** 4.3.3
 
 ## Overview
 TI18NWebControl is a base class for web controls that require internationalization (I18N) support. It extends [TWebControl](./TWebControl.md) and mixes in `TI18NControlTrait`, which adds locale and charset awareness.
@@ -42,5 +43,3 @@ class MyFormattedOutput extends TI18NWebControl
 ## See Also
 
 - [TWebControl](./TWebControl.md)
-
-**@since 4.3.3**

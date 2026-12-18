@@ -16,19 +16,23 @@ TNull implements the Null Object pattern, providing a reusable singleton that re
 - Implements `ISingleton` (see `framework/ISingleton.php`), `JsonSerializable`, `Stringable`
 - JSON encodes as `null`
 - `__toString()` returns empty string
+- Cannot be cloned: `__clone()` throws [TInvalidOperationException](../Exceptions/TInvalidOperationException.md) (`tnull_clone_disallowed`); `__sleep()` returns no properties
+- The constructor is private; `TNull::init()` creates the singleton eagerly
+- `@since 4.3.3`
 
 ## Factory Methods
 
 ```php
 $n = TNull::null();      // Preferred factory method
-$n = TNull::singleton(); // ISingleton-compliant alternative
+$n = TNull::singleton(); // ISingleton-compliant alternative (the $create argument is ignored)
 ```
 
 ## Static Predicates
 
 ```php
 TNull::is_null($v);  // true when $v is PHP null or TNull
-TNull::empty($v);    // true when $v is TNull, null, false, 0, '', or []
+TNull::empty($v);    // true when empty($v) or $v is TNull
+TNull::is_null_object($v); // true only when $v is the TNull instance
 ```
 
 ## Wrap/Unwrap

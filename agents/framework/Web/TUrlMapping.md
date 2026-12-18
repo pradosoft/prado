@@ -36,9 +36,8 @@ TUrlMapping is a URL manager that allows PRADO to construct and recognize URLs b
 <modules>
     <module id="request" class="Prado\Web\THttpRequest" UrlManager="friendly-url" />
     <module id="friendly-url" class="Prado\Web\TUrlMapping" EnableCustomUrl="true">
-      <url ServiceParameter="Posts.ViewPost" pattern="post/{id}/" parameters.id="\d+" />
-      <url ServiceParameter="Posts.ListPost" pattern="archive/{time}/" parameters.time="\d{6}" />
-      <url ServiceParameter="Posts.ListPost" pattern="category/{cat}/" parameters.cat="\d+" />
+        <url ServiceParameter="Posts.ViewPost" pattern="post/{id}/" parameters.id="\d+" />
+        <url ServiceParameter="Posts.ListPost" pattern="archive/{time}/" parameters.time="\d{6}" />
     </module>
 </modules>
 ```
@@ -47,10 +46,16 @@ TUrlMapping is a URL manager that allows PRADO to construct and recognize URLs b
 ```php
 return [
     'modules' => [
-        'url' => [
+        'request' => [
+            'class' => 'Prado\Web\THttpRequest',
+            'properties' => ['UrlManager' => 'friendly-url'],
+        ],
+        'friendly-url' => [
             'class' => 'Prado\Web\TUrlMapping',
-            'patterns' => [
-                ['class' => 'Prado\Web\TUrlMappingPattern', 'properties' => ['ServiceParameter' => 'Home', 'Pattern' => '/^home\//i']],
+            'properties' => ['EnableCustomUrl' => 'true'],
+            'urls' => [
+                ['ServiceParameter' => 'Posts.ViewPost', 'Pattern' => 'post/{id}/', 'parameters.id' => '\d+'],
+                ['ServiceParameter' => 'Posts.ListPost', 'Pattern' => 'archive/{time}/', 'parameters.time' => '\d{6}'],
             ],
         ],
     ],
@@ -58,7 +63,7 @@ return [
 ```
 
 ### External Configuration File
-Can load patterns from external XML or PHP files using `setConfigFile()` method.
+Can load patterns from external XML or PHP files using `setConfigFile()` method. `getConfigFile()` returns the resolved file path; `setConfigFile()` throws `TConfigurationException` (`urlmapping_configfile_invalid`) for an unresolvable namespace and leaves a previously set valid path unchanged. `THttpRequest` caches the URL manager with a file dependency on this path outside Performance mode.
 
 ## Core Methods
 
@@ -77,15 +82,15 @@ Can load patterns from external XML or PHP files using `setConfigFile()` method.
   - Falls back to parent parsing when no pattern matches
 
 ### Pattern Management
-- `loadUrlMappings($config)`: Loads and configures URL patterns from configuration
-- `buildUrlMapping($class, $properties, $url)`: Internal method to create and configure pattern objects
+- `loadUrlMappings($config)` (protected): Loads and configures URL patterns from an array or `TXmlElement` configuration; a `null` configuration loads none
+- `buildUrlMapping($class, $properties, $url)` (private): Creates and configures one pattern object. Element text replaces the pattern's `RegularExpression` property; when both are set a `Prado::notice()` is logged (category: the manager class)
 - `getMatchingPattern()`: Returns the last matched pattern or null
 
 ### Configuration Properties
 - `EnableCustomUrl` (bool): Whether to enable custom URL construction, defaults to false
 - `ConfigFile` (string): External configuration file path, null by default  
 - `DefaultMappingClass` (string): Default class for URL patterns, defaults to [TUrlMappingPattern](./TUrlMappingPattern.md)
-- `UrlPrefix` (string): Prefix to be added to constructed URLs
+- `UrlPrefix` (string): Prefix to be added to constructed URLs. When empty it is the application URL, or its directory for `HiddenPath` (with backslashes normalized to `/`, so Windows paths do not leak into URLs)
 
 ## Pattern Matching Behavior
 1. **Exact Match**: Pattern matches the entire PATH_INFO exactly
@@ -117,3 +122,7 @@ $url = $request->constructUrl('page', 'Posts.ViewPost', ['id' => '123']);
 // Parse URL - will match the post/{id}/ pattern
 // $this->Request['id'] = '123'  
 ```
+
+## Change Log
+- 4.3.3 — `setConfigFile()` validates before assigning, so a failed assignment keeps the previous path.
+- 4.3.3 — `HiddenPath` `UrlPrefix` normalizes backslashes to `/`; a `null` pattern configuration no longer errors; a replaced `RegularExpression` is logged through `Prado::notice()` instead of `trigger_error()`.

@@ -7,6 +7,7 @@
 **Location:** `framework/Web/UI/WebControls/TFooter.php`
 **Namespace:** `Prado\Web\UI\WebControls`
 **Extends:** `THtmlElement`
+**Since:** 4.3.3
 
 ## Overview
 TFooter represents the HTML5 `<footer>` element — a footer for its nearest ancestor sectioning content or sectioning root element. Typically contains authorship information, copyright notices, or navigation links.
@@ -36,5 +37,3 @@ Inherits all properties from [TWebControl](./TWebControl.md) and [THtmlElement](
 - [THtmlElement](./THtmlElement.md)
 - [THeader](./THeader.md)
 - [TSection](./TSection.md)
-
-**@since 4.3.3**

@@ -14,7 +14,7 @@ Generates unique cache keys for statements.
 
 ## Description
 
-`TSqlMapCacheKey` generates a unique cache key from a statement ID and parameter object hash.
+`TSqlMapCacheKey` is a plain class that builds a cache key from any PHP value. The constructor serializes the value (`serialize($object)`) and stores the hexadecimal `crc32` of the result; `getHash()` returns that string. `TCachingStatement` passes `[clone($sqlCommand), $parameter]`, so the key depends on the generated SQL command and on the parameter object. `crc32` is not collision resistant, so two different queries can share a key in rare cases.
 
 ## See Also
 

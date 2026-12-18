@@ -12,9 +12,10 @@ TWizardNavigationEventParameter represents the parameter for TWizard navigation 
 
 ## Key Properties/Methods
 
-- `getCurrentStepIndex()` - Zero-based index of currently active step
-- `getNextStepIndex()` / `setNextStepIndex($index)` - Zero-based index of next step
-- `getCancelNavigation()` / `setCancelNavigation($value)` - Whether to cancel navigation
+- `__construct($currentStep)` - Sets the current step index; the next step index starts equal to it
+- `getCurrentStepIndex()` - Zero-based index of currently active step (read-only)
+- `getNextStepIndex()` / `setNextStepIndex($index)` - Zero-based index of next step; coerced to integer
+- `getCancelNavigation()` / `setCancelNavigation($value)` - Whether to cancel navigation; default `false`
 
 ## See Also
 

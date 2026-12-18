@@ -10,9 +10,9 @@
 **Since:** 4.3.3
 
 ## Overview
-`TFirebirdTableInfo` provides table metadata for Firebird databases. Firebird has no schema namespace; table names are unique within a database file. This class does **not** implement [`IDbHasSchema`](../IDbHasSchema.md), so `getSchemaName()` always returns `null`.
+`TFirebirdTableInfo` is the table metadata created by [`TFirebirdMetaData`](./TFirebirdMetaData.md). Firebird has no schema namespace; table names are unique within a database file. The class does **not** implement [`IDataHasSchema`](../IDataHasSchema.md) (formerly `IDbHasSchema`), so `getSchemaName()` always returns `null`.
 
-## Key Methods
+## Overrides
 
 | Method | Return | Description |
 |--------|--------|-------------|
@@ -23,5 +23,5 @@
 
 - [TFirebirdMetaData](./TFirebirdMetaData.md) - Creates instances of this class
 - [TFirebirdCommandBuilder](./TFirebirdCommandBuilder.md) - Builder created by this class
-- [IDbHasSchema](../IDbHasSchema.md) - Marker interface (not implemented — Firebird has no schema)
+- [IDataHasSchema](../IDataHasSchema.md) - Marker interface (not implemented — Firebird has no schema)
 - [TDbTableInfo](../TDbTableInfo.md) - Base class

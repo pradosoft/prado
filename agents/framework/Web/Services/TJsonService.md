@@ -34,7 +34,12 @@ Registered as a service (`<services>` tag, not `<modules>`).
 ```php
 return [
     'services' => [
-        'json' => ['class' => 'Prado\Web\Services\TJsonService'],
+        'json' => [
+            'class' => 'Prado\Web\Services\TJsonService',
+            'json' => [
+                'get_article' => ['class' => 'Path\To\JsonResponseClass1', 'properties' => []],
+            ],
+        ],
     ],
 ];
 ```
@@ -42,7 +47,7 @@ return [
 ## Methods
 
 ### Service Management
-- `init($xml)` - Initializes the service with configuration
+- `init($config)` - Initializes the service with configuration; a PHP configuration without a `json` key registers no responses
 - `run()` - Runs the service, handling JSON content requests
 - `loadJsonServices()` - Loads service definitions from configuration
 - `createJsonResponse()` - Renders content provided by TJsonResponse::getJsonContent() as JSON
@@ -52,6 +57,6 @@ return [
 - Supports URL format: `index.php?json=get_article`
 
 ## Response Requirements
-- JSON response classes must implement TJsonResponse interface
+- JSON response classes must extend [TJsonResponse](TJsonResponse.md)
 - Response classes must implement `getJsonContent()` method
 - Content is encoded using TJavaScript::jsonEncode before sending

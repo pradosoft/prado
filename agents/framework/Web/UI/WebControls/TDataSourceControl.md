@@ -15,8 +15,12 @@ TDataSourceControl is an abstract base class for data source controls. Implement
 - `getView()` - Returns a data view by name
 - `getViewNames()` - Returns available view names
 - `onDataSourceChanged()` - Raises OnDataSourceChanged event
-- `getVisible()` - Always returns false (not rendered)
+- `getVisible()` - Always returns false (not rendered); `focus()`, `EnableTheming`, `SkinID`, and setting `Visible` throw `TNotSupportedException`
 
 ## See Also
 
 - [IDataSource](./IDataSource.md)
+
+## Change Log
+
+- 4.3.3 — The unsupported-property exceptions (`focus`, `EnableTheming`, `SkinID`, `Visible`) now carry the control class.

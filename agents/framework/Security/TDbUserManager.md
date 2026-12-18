@@ -14,27 +14,27 @@
 
 - [IUserManager](./IUserManager.md)
 - [IDbModule](../Util/IDbModule.md) (provides `getDbConnection()` for use by the framework's DB-aware modules)
-- Extends [TModule](../TModule.md)
+- Extends [TDbModule](../Util/TDbModule.md); uses [TInitializedTrait](../Util/Traits/TInitializedTrait.md) to lock `UserClass` after `init()`
 
 ## Key Properties
 
 | Property | Type | Default | Notes |
 |---|---|---|---|
-| `UserClass` | `string` | `''` | **Required.** Namespace-format class name of the `TDbUser` subclass. |
+| `UserClass` | `string` | `''` | **Required.** Namespace-format class name of the `TDbUser` subclass. The setter throws `TInvalidOperationException` after `init()`; the getter is always readable. |
 | `GuestName` | `string` | `'Guest'` | Name for unauthenticated users. |
 | `ConnectionID` | `string` | `''` | **Required.** Module ID of a `TDataSourceConfig` that provides the DB connection. |
 
 ## Key Methods
 
 ```php
-public function validateUser(string $username, #[\SensitiveParameter] string $password): bool
+public function validateUser($username, #[\SensitiveParameter] $password)
 ```
 Delegates to `$_userFactory->validateUser($username, $password)`. The factory is the user instance created at `init()` time.
 
 ```php
-public function getUser(?string $username = null): ?TUser
+public function getUser($username = null)
 ```
-- `null` → creates a fresh [TDbUser](./TDbUser.md) instance and sets it as guest.
+- `null` → creates a fresh `UserClass` instance via `Prado::createComponent()` and marks it as guest.
 - Non-null → calls `$_userFactory->createUser($username)`. Returns `null` if user not found.
 
 ```php
@@ -79,7 +79,11 @@ return [
     'modules' => [
         'users' => [
             'class' => 'Prado\Security\TDbUserManager',
-            'properties' => ['ConnectionID' => 'db'],
+            'properties' => ['UserClass' => 'Application.Security.MyUser', 'ConnectionID' => 'db'],
+        ],
+        'auth' => [
+            'class' => 'Prado\Security\TAuthManager',
+            'properties' => ['UserManager' => 'users', 'LoginPage' => 'Pages.Login'],
         ],
     ],
 ];
@@ -92,7 +96,7 @@ During `init()`:
 2. Creates a prototype instance of `UserClass` via `Prado::createComponent($userClass, $this)`.
 3. Validates the prototype is a [TDbUser](./TDbUser.md); throws `TInvalidDataTypeException('dbusermanager_userclass_invalid')` otherwise.
 4. This prototype (`$_userFactory`) is reused for all `validateUser()` and `createUser()` calls.
-5. Marks initialization complete; configuration properties become read-only.
+5. Calls `parent::init()` and marks initialization complete; `UserClass` becomes read-only.
 
 ## Exception Message Keys (@since 4.3.3)
 
@@ -112,3 +116,7 @@ During `init()`:
 - **`IDbModule` conformance** — `TDbUserManager` registers itself as a DB module, which means other framework components (e.g., `TDbParameterModule`) can discover it as a connection source.
 - **Connection is shared** — the same `TDbConnection` instance (cached in `TDbModule`) is returned to all callers including the `TDbUser` instances.
 - **`validateUser()` uses `#[\SensitiveParameter]`** on the password argument, so it is redacted from stack traces.
+
+## Change Log
+
+- 4.3.3 — `getUserClass()` no longer throws after initialization; only `setUserClass()` asserts the module is uninitialized.

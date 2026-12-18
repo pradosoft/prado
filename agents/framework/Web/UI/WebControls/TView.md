@@ -10,7 +10,7 @@
 ## Overview
 TView is a container control used exclusively inside a `TMultiView`. It holds a group of child controls and is shown or hidden by toggling the `Active` property. Only one `TView` within a `TMultiView` should be active at a time (enforced by `TMultiView`, not by `TView` itself).
 
-TView extends `[TControl](../TControl.md)` directly (not `TWebControl`) — it renders no wrapping HTML element of its own; its children are rendered inline.
+TView extends [`TControl`](../TControl.md) directly (not `TWebControl`) — it renders no wrapping HTML element of its own; its children are rendered inline.
 
 ## Inheritance
 
@@ -31,7 +31,7 @@ None.
 
 | Method | Description |
 |---|---|
-| `getActive()` / `setActive($value)` | Get/set the active state. `setActive` calls `parent::setVisible($value)` to synchronise TControl's own visibility flag. |
+| `getActive()` / `setActive($value)` | Get/set the active state. `setActive` calls `parent::setVisible($value)` to synchronize TControl's own visibility flag. |
 | `getVisible($checkParents = true)` | Returns `true` when `Active=true` and (if `$checkParents=true`) the parent is also visible. Returns `false` if the parent is null and `Active=false`. |
 | `setVisible($value)` | Throws `TInvalidOperationException` — use `Active` instead. |
 | `onActivate($param)` | Raises the `OnActivate` event. |
@@ -46,8 +46,12 @@ None.
 
 ## Patterns & Gotchas
 
-- **Always used inside `TMultiView`** — TView has no meaningful standalone behaviour. `TMultiView` manages which view is active and raises `OnActivate`/`OnDeactivate` when switching.
+- **Always used inside `TMultiView`** — TView has no meaningful standalone behavior. `TMultiView` manages which view is active and raises `OnActivate`/`OnDeactivate` when switching.
 - **`Visible` is read-only** — Do not attempt to set `Visible` directly; it throws an exception. Set `Active` instead, or let `TMultiView::setActiveViewIndex()` / `TMultiView::setActiveView()` manage it.
 - **No wrapping element** — TView renders its child controls directly without a surrounding `<div>` or other tag. To add a container, place a `TPanel` as a child.
 - **Visibility check includes parent** — `getVisible(true)` checks the parent `TMultiView`'s visibility in addition to `Active`. If the parent multi-view itself is hidden, no view appears visible.
 - **Active vs Visible** — `Active` is the authoritative state flag. `getVisible()` derives from `Active` plus parent state; it is not independently settable.
+
+## Change Log
+
+- 4.3.3 — `getVisible(false)` returns the `Active` state without consulting the parent; `getVisible(true)` also requires every ancestor to be visible.

@@ -4,7 +4,7 @@ Exception hierarchy and error display for the Prado framework with multilingual 
 
 ## Classes
 
-- **`TException`** — Base exception class supporting old style (`throw new TException('error_code', $param1)`) and new style (`throw new TException($intCode, 'error_code', $param1)`); message parameters use `{0}`, `{1}` placeholders.
+- **`TException`** — Base exception class supporting old style (`throw new TException('error_code', $param1)`) and new style (`throw new TException($intCode, 'error_code', $param1)`); message parameters are the `{0}`, `{1}` arguments of an ICU MessageFormat pattern (@since 4.3.3).
 
 - **`TErrorHandler`** — Application module for rendering errors/exceptions using templates in `Exceptions/templates/`.
 
@@ -30,10 +30,14 @@ Exception hierarchy and error display for the Prado framework with multilingual 
 
 - **`TUserException`** — User-facing errors.
 
-- **`TPhpErrorException`** / **`TPhpFatalErrorException`** — Wrapped PHP errors.
+- **`TPhpErrorException`** / **`TPhpFatalErrorException`** — Wrapped PHP errors; the fatal variant comes from the shutdown handler.
 
 - **`TTemplateException`** — Template parsing/rendering errors.
 
 - **`TLogException`** — Logging subsystem errors.
 
 - **`TExitException`** — Controlled application exit.
+
+- **`TCancelledException`** — A wait cancelled by a cancellation token (@since 4.3.3).
+
+- **`TSystemException`** — Base of system-level exceptions.

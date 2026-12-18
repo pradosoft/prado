@@ -51,19 +51,21 @@ messages/
       messages.xml       # or in subdirectory
 ```
 
+Catalogue files with either the `.xml` or the `.xlf` extension are listed by `catalogues()`; an unreadable file loads as no data.
+
 ## Key Methods
 
 ### `save($catalogue = 'messages'): bool`
 
-Save untranslated messages as new `<trans-unit>` elements.
+Save untranslated messages as new `<trans-unit>` elements; clears the untranslated list after writing.
 
 ### `update($text, $target, $comments, $catalogue = 'messages'): bool`
 
-Update the `<target>` element of a trans-unit.
+Update the `<target>` element (and `<note>`, when comments are given) of the trans-unit whose `<source>` text equals `$text`; returns `false` and leaves the file unchanged when none matches. Target and note text are assigned as text, so markup characters are escaped.
 
 ### `delete($message, $catalogue = 'messages'): bool`
 
-Remove a trans-unit from the XLIFF file.
+Remove the trans-unit whose `<source>` text equals `$message` from the XLIFF file.
 
 ## See Also
 

@@ -50,15 +50,18 @@ $cache->remove('myid', 'mygroup');
 
 | Method | Description |
 |--------|-------------|
-| `get($id, $group, $doNotTestCacheValidity)` | Retrieve cached data |
+| `get($id, $group, $doNotTestCacheValidity)` | Retrieve cached data (`false` if none) |
 | `save($data, $id, $group)` | Store data |
 | `remove($id, $group)` | Remove specific entry |
-| `clean($group)` | Remove all in group |
+| `clean($group)` | Remove all entries whose file name contains the group (all when omitted); throws `Exception` when the cache directory cannot be opened |
 | `setLifeTime($seconds)` | Change TTL |
 
 ## Security
 
 File names are MD5-hashed by default to prevent injection issues.
+
+## Change Log
+- 4.3.3 — `clean()` matches the group anywhere in the file name (a match at offset 0 was missed) and closes the directory handle; `_read()` locks only an open file and tolerates an empty file; the memory cache updates an existing entry in place.
 
 ## See Also
 

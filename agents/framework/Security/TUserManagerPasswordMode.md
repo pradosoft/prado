@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Security`
 
 ## Overview
-Enumerable type defining how passwords are stored for [TUserManager](./TUserManager.md).
+Enumerable type (extends `TEnumerable`) defining how passwords are stored for [TUserManager](./TUserManager.md).
 
 ## Constants
 
@@ -17,6 +17,8 @@ Enumerable type defining how passwords are stored for [TUserManager](./TUserMana
 | `Clear` | `'Clear'` | Plain text password |
 | `MD5` | `'MD5'` | MD5 hash of password |
 | `SHA1` | `'SHA1'` | SHA1 hash of password |
+
+The `TUserManager` default is `MD5`; the mode is set through `PasswordMode` and validated with `TPropertyValue::ensureEnum()`.
 
 ## See Also
 

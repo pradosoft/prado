@@ -24,35 +24,35 @@ Inherits from `Prado\TComponent`.
 
 A unique identifier for the parameterMap.
 
-### `Properties`
+### `Properties` (read-only)
 
-Returns a `TList` of [`TParameterProperty`](./TParameterProperty.md) objects.
+Returns a `TList` of [`TParameterProperty`](./TParameterProperty.md) objects, in placeholder order.
 
 ### `Extends`
 
-Name of another parameterMap to extend.
+ID of another parameterMap to extend (the `extends` attribute). `TSqlMapXmlMappingConfiguration` copies the super map's properties to the front of this map.
 
 ## Key Methods
 
-### `addProperty($property)`
+### `addProperty(TParameterProperty $property)`
 
-Adds a `TParameterProperty` to the map.
+Appends a property to the list and registers it by its `Property` name.
 
-### `insertProperty($index, $property)`
+### `insertProperty($index, TParameterProperty $property)`
 
-Inserts a property at a specific index.
+Inserts a property at a specific list index (also registered by name).
 
 ### `getProperty($index)`
 
-Gets a property by name (string) or index (int).
+Gets a property by name (string) or list position (int). Any other type raises `TSqlMapException` (`sqlmap_index_must_be_string_or_int`).
 
 ### `getPropertyNames()`
 
-Returns an array of all property names.
+Returns the registered property names (the keys of the internal `TMap`).
 
 ### `getPropertyValue($registry, $property, $parameterValue)`
 
-Gets the value of a property from the parameter object, applying type handling and null value conversion.
+`$property` is a `TParameterProperty`. Reads the property value from `$parameterValue` with `TPropertyAccess::get()` (an inaccessible property raises `TSqlMapException`, `sqlmap_unable_to_get_property_for_parameter`), then applies the type handler's `getParameter()`, converts a value identical to `NullValue` to `null`, and finally converts to `Type` through `$registry->convertToType()`.
 
 ## Example XML
 

@@ -14,7 +14,11 @@ Handles `$propertyName$` direct string substitution in SQL.
 
 ## Description
 
-`TSimpleDynamicParser` handles `$propertyName$` direct string substitution (not parameterized) in SQL. **Warning:** This is unsafe with user input as it doesn't use parameter binding.
+`TSimpleDynamicParser` is a plain class (not a `TComponent`) that handles `$propertyName$` direct string substitution (not parameterized) in SQL. **Warning:** This is unsafe with user input as it doesn't use parameter binding.
+
+## Methods
+
+`parse($sqlText)` matches every `$name$` token (`PARAMETER_TOKEN_REGEXP`, `/\$([^\$]+)\$/`), replaces it with the placeholder `DYNAMIC_TOKEN` (`` `!` ``) and returns `['sql' => <rewritten SQL>, 'parameters' => <list of property names>]`. `TSqlMapXmlMappingConfiguration::prepareSql()` uses the result to build a `TSimpleDynamicSql`, which substitutes the values at execution time.
 
 ## Difference from Inline Parameters
 

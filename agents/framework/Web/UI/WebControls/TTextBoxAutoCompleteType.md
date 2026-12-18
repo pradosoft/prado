@@ -12,9 +12,9 @@ TTextBoxAutoCompleteType defines the possible AutoComplete types supported by TT
 
 ## Values
 
-- `Disabled` - AutoComplete disabled
-- `Enabled` - AutoComplete enabled
-- `None` - No specific type
+- `Disabled` - Renders `autocomplete="off"`
+- `Enabled` - Renders `autocomplete="on"`
+- `None` - Default; no `autocomplete` attribute is rendered
 
 ## See Also
 

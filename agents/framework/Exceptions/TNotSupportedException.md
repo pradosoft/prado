@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Represents an exception caused by using an unsupported PRADO feature. Extends `TSystemException`.
+Represents an exception caused by using an unsupported PRADO feature. Extends [TSystemException](./TSystemException.md). The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
 
 ## Hierarchy
 
@@ -22,10 +22,10 @@ TNotSupportedException
 ## Usage
 
 ```php
-throw new TNotSupportedException('feature_not_supported', 'SOAP extension');
+throw new TNotSupportedException('processhelper_no_forking');
 ```
 
-## Common Causes
+## Typical Causes
 
 - Missing PHP extension
 - Feature disabled in configuration

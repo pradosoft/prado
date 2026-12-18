@@ -13,9 +13,7 @@ TDataSourceView is an abstract base class for data views. Provides select, inser
 ## Key Properties/Methods
 
 - `select()` - Abstract method to perform data selection
-- `insertAt()` - Insert a record
-- `update()` - Update records with keys and values
-- `delete()` - Delete records by keys
+- `insertAt($values)` / `update($keys, $values)` / `delete($keys)` - Write operations; the base class throws `TNotSupportedException` (`datasourceview_*_unsupported`), so a subclass must override the ones its `getCan*()` flags enable
 - `getCanDelete()` / `getCanInsert()` / `getCanPage()` / etc. - Capability flags
 - `getName()` - View name
 - `getDataSource()` - Owner data source control
@@ -23,3 +21,7 @@ TDataSourceView is an abstract base class for data views. Provides select, inser
 ## See Also
 
 - [IDataSource](./IDataSource.md)
+
+## Change Log
+
+- 4.3.3 — The unsupported insert, update, and delete exceptions now carry the view class.

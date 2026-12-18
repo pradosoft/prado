@@ -12,7 +12,7 @@ TOutputCacheCalculateKeyEventParameter encapsulates the parameter data for the O
 
 ## Key Properties/Methods
 
-- `getCacheKey()` / `setCacheKey()` - Gets or sets cache key to append to default calculation scheme
+- `getCacheKey()` / `setCacheKey()` - Cache key to append to the default calculation scheme; string, default `''`
 
 ## See Also
 

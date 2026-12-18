@@ -9,7 +9,7 @@
 **Extends:** [`TComponent`](../../TComponent.md)
 
 ## Overview
-`TCronTaskInfo` is a value object that carries metadata for a cron task that a module wants to make available to [`TDbCronManager`](TDbCronManager.md). Modules return instances of this class from their `fxGetCronTaskInfos` global event handler so that the cron module can discover and register the task.
+`TCronTaskInfo` is a value object that carries metadata for a cron task that a module wants to make available to [`TDbCronManager`](TDbCronManager.md). Modules return instances of this class from their `fxGetCronTaskInfos` global event handler so that [`TCronModule::getTaskInfos()`](TCronModule.md) can list them (`prado-cli cron index`) and `TShellDbCronAction::actionAdd()` can resolve a task id.
 
 ## Constructor
 
@@ -30,14 +30,14 @@ new TCronTaskInfo(
 | `Name` | string | Short reference name |
 | `Task` | string | Task class or module method expression |
 | `ModuleId` | string | ID of the module that owns this task |
-| `Module` | TModule | Module instance (resolved from `ModuleId`) |
+| `Module` | ?TModule | Module instance resolved from `ModuleId` (read-only; null without one) |
 | `Title` | string | Human-readable title |
 | `Description` | string | Short description |
 
 ## Usage
 
 ```php
-public function fxGetCronTaskInfos($sender, $param): TCronTaskInfo
+public function fxGetCronTaskInfos($sender, $param)
 {
     return new TCronTaskInfo(
         'myclean',

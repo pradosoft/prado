@@ -12,13 +12,15 @@ TTemplatedWizardStep represents a wizard step whose content and navigation can b
 
 ## Key Properties/Methods
 
-- `getContentTemplate()` / `setContentTemplate($value)` - Template for step content
-- `getNavigationTemplate()` / `setNavigationTemplate($value)` - Template for navigation
-- `getNavigationContainer()` - Returns the navigation container control
-- `createChildControls()` - Creates child controls from content template
-- `instantiateNavigationTemplate()` - Creates navigation template
+- `getContentTemplate()` / `setContentTemplate($value)` - `ITemplate` for step content; default `null`
+- `getNavigationTemplate()` / `setNavigationTemplate($value)` - `ITemplate` for the step's custom navigation; default `null`
+- `getNavigationContainer()` - Returns the `TWizardNavigationContainer` created by `instantiateNavigationTemplate()`, or `null` before that
+- `createChildControls()` - Clears the controls and instantiates the content template into the step, then calls the parent
+- `onInit($param)` - Calls the parent, then `ensureChildControls()`
+- `instantiateNavigationTemplate()` - Creates the `TWizardNavigationContainer` and instantiates the navigation template in it; does nothing if the container exists or there is no navigation template
 
 ## See Also
 
 - [TWizardStep](./TWizardStep.md)
 - [TWizard](./TWizard.md)
+- [TWizardNavigationContainer](./TWizardNavigationContainer.md)

@@ -22,6 +22,12 @@ TDataGridColumn serves as the base class for all DataGrid column types. Defines 
 - `initializeCell()` - Initializes column cells
 - `formatDataValue()` - Formats cell data values
 
+A data-binding expression that throws any `\Throwable` is reported as `TInvalidDataValueException` (`datagridcolumn_expression_invalid`) with the original error as its previous exception.
+
+## Change Log
+
+- 4.3.3 — Expression failures catch `\Throwable` and chain the original error.
+
 ## See Also
 
 - [TBoundColumn](./TBoundColumn.md)

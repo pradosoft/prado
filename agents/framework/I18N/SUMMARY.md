@@ -4,20 +4,20 @@ Internationalization and localization covering culture-aware date/number formatt
 
 ## Classes
 
-- **`TGlobalization`** — `TModule` subclass managing culture, charset, and translation; properties: `Culture`, `Charset`, `DefaultCulture`, `DefaultCharset`, `TranslateDefaultCulture`.
+- **`TGlobalization`** — `TModule` subclass managing culture, charset, and translation; properties: `Culture`, `Charset`, `DefaultCulture`, `DefaultCharset`, `TranslateDefaultCulture`, `TranslationCatalogue`.
 
 - **`TGlobalizationAutoDetect`** — Extends `TGlobalization`; auto-sets `Culture` from HTTP `Accept-Language` header.
 
-- **`TDateFormat`** — Localized date/time formatting and parsing; methods: `format($date, $pattern, $culture)`, `parse($string, $pattern, $culture)`.
+- **`TDateFormat`** — Template control rendering a localized date/time (`Value`, `Pattern`, `Culture`).
 
-- **`TNumberFormat`** — Localized number formatting and parsing for currency, percentage, decimal patterns.
+- **`TNumberFormat`** — Template control rendering a localized number (`Type`, `Currency`, `Pattern`).
 
-- **`TChoiceFormat`** — Plural/choice selection mapping numeric values to localized strings.
+- **`TChoiceFormat`** — Template control selecting a plural/choice string for a numeric `Value` (`ChoiceFormat` notation).
 
 - **`TTranslate`** — Template control (`<com:TTranslate>`) rendering translated text with named parameter substitution.
 
 - **`TTranslateParameter`** — Named parameter `<Key>=<Value>` for use inside `<com:TTranslate>`.
 
-- **`TI18NControl`** — Base class for I18N-aware PRADO controls.
+- **`TI18NControl`** / **`TI18NControlTrait`** — Base class and trait giving a control `Culture` and `Charset` with globalization fallback.
 
-- **`Translation`** — Static helper for programmatic translation access outside templates.
+- **`Translation`** — Static helper holding one `MessageFormat` per catalogue; subdirectory `core/` (message sources, `MessageFormat`, `ChoiceFormat`, `CultureInfo`, caches, `Gettext/`) and `schema/` (SQL for `MessageSource_Database`).

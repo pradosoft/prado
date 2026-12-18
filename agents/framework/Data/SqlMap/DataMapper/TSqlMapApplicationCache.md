@@ -14,21 +14,29 @@ Delegates to the Prado application cache.
 
 ## Description
 
-`TSqlMapApplicationCache` delegates caching to the Prado application cache (`ICache`). It wraps `TCache::get()`, `set()`, and `delete()`.
+`TSqlMapApplicationCache` implements `ICache` by delegating to `Prado::getApplication()->getCache()`. It is the cache of the `Basic` implementation of [`TSqlMapCacheModel`](../Configuration/TSqlMapCacheModel.md). The constructor takes an optional `TSqlMapCacheModel`. Because the application cache has no flush-by-prefix, the class stores a `TList` of its keys in the application cache (the entry `keyList_<cacheModelId>`) so that `flush()` can delete them.
 
 ## Key Methods
 
 ### `get($key)`
 
-Retrieves a cached value from application cache.
+Returns the cached value, or `null` when it is absent (a missing key is also removed from the key list).
 
-### `put($key, $value)`
+### `set($key, $value, $expire = 0, $dependency = null)`
 
-Stores a value in the application cache.
+Stores a value in the application cache, records the key, and returns `true`.
+
+### `delete($key)`
+
+Removes one key from the cache and the key list; returns `true`.
 
 ### `flush()`
 
-Clears all cached entries.
+Deletes every recorded key and the key list.
+
+### `add($id, $value, $expire = 0, $dependency = null)`
+
+Not supported; throws `TSqlMapException` (`sqlmap_use_set_to_store_cache`).
 
 ## See Also
 

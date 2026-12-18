@@ -11,7 +11,7 @@ Cache backends and dependency system providing unified `ICache` interface over m
 
 ### Interfaces
 
-- **[`ICache`](ICache.md)** — Core cache contract. Methods: `get($id)`, `set($id, $value, $expire, $dependency)`, `add($id, $value, $expire, $dependency)`, `delete($id)`, `flush()`. All implementations must honour the `$expire` TTL (seconds; `0` = never) and invalidate entries when a dependency changes.
+- **[`ICache`](ICache.md)** — Core cache contract. Methods: `get($id)`, `set($id, $value, $expire, $dependency)`, `add($id, $value, $expire, $dependency)`, `delete($id)`, `flush()`. All implementations must honor the `$expire` TTL (seconds; `0` = never) and invalidate entries when a dependency changes.
 
 - **[`ICacheDependency`](ICacheDependency.md)** — Marker interface for dependency objects. Single method: `getHasChanged()` → bool. Must be serialisable (stored alongside the cached value).
 
@@ -19,8 +19,9 @@ Cache backends and dependency system providing unified `ICache` interface over m
 
 - **[`TCache`](TCache.md)** — Abstract base implementing [`ICache`](ICache.md) and `ArrayAccess`. Provides:
   - Unified `get()`/`set()`/`add()`/`delete()` with dependency checking and key prefixing.
-  - Key prefix defaults to an MD5 hash of the application unique ID (prevents collisions when multiple apps share one backend).
-  - `PrimaryCache` property — when `true`, registers this cache as `TApplication`'s primary cache.
+  - Keys are `md5($KeyPrefix . $id)`; `KeyPrefix` defaults to the application `UniqueID` (prevents collisions when multiple apps share one backend).
+  - `PrimaryCache` property (default `false`) — when `true`, registers this cache as `TApplication`'s primary cache; a second primary cache throws.
+  - `set()` with an empty value and `$expire = 0` deletes the key; `add()` of one returns `false`.
   - Subclasses implement four abstract methods: `getValue($key)`, `setValue($key, $value, $expire)`, `addValue($key, $value, $expire)`, `deleteValue($key)`.
   - `ArrayAccess` support: `$cache['key']` calls `get()`; `$cache['key'] = $value` calls `set()` with no TTL.
 
@@ -30,11 +31,11 @@ Cache backends and dependency system providing unified `ICache` interface over m
 
 - **[`TAPCCache`](TAPCCache.md)** — APCu in-memory cache. Requires `apcu` PHP extension. Fast but single-server only; data lost on PHP-FPM restart. Wraps `apcu_fetch()`, `apcu_store()`, `apcu_add()`, `apcu_delete()`.
 
-- **[`TMemCache`](TMemCache.md)** — Memcached distributed cache. Uses the `\Memcached` PHP extension. Supports multiple servers with `<server>` child elements in XML config (Host, Port, Weight). Property: `PersistentID` for cross-request connection pooling.
+- **[`TMemCache`](TMemCache.md)** — Memcached distributed cache. Uses the `\Memcached` PHP extension. Supports multiple servers with `<server>` child elements in XML config (Host, Port, Weight). Property: `PersistentID` for cross-request connection pooling. An expiry over 30 days is converted to a timestamp, as Memcached requires.
 
-- **[`TRedisCache`](TRedisCache.md)** — Redis distributed cache. Uses the `\Redis` PHP extension. Properties: `Host`, `Port` (default `6379`), `Socket` (Unix socket), `Index` (DB 0–15). Uses PHP serialiser (`Redis::SERIALIZER_PHP`).
+- **[`TRedisCache`](TRedisCache.md)** — Redis distributed cache. Uses the `\Redis` PHP extension. Properties: `Host`, `Port` (default `6379`), `Socket` (Unix socket), `Index` (DB 0–15). Uses PHP serializer (`Redis::SERIALIZER_PHP`).
 
-- **[`TDbCache`](TDbCache.md)** — PDO-backed persistent cache. Auto-creates a `pradocache` table if `AutoCreateCacheTable=true`. Supports MySQL, PostgreSQL, SQLite, Oracle, MSSQL, IBM DB2 (each with driver-specific upsert syntax). Properties: `ConnectionID`, `ConnectionString`, `CacheTableName`, `FlushInterval`. Registers a cron task via `fxGetCronTaskInfos()` for periodic expired-entry cleanup.
+- **[`TDbCache`](TDbCache.md)** — PDO-backed persistent cache. Auto-creates a `pradocache` table if `AutoCreateCacheTable=true`. Upserts with `REPLACE` (MySQL, SQLite), `ON CONFLICT` (PostgreSQL) or `MERGE` (Oracle, SQL Server, IBM DB2). Properties: `ConnectionID`, `ConnectionString`, `CacheTableName` (validated SQL identifier), `FlushInterval`; the `expire` index is named after the table. Registers a cron task via `fxGetCronTaskInfos()` for periodic expired-entry cleanup.
 
 - **[`TEtcdCache`](TEtcdCache.md)** — etcd distributed cache using the HTTP v2 API via cURL. Properties: `Host`, `Port` (default `2379`), `Dir` (etcd directory, default `'pradocache'`). Values stored as JSON with optional TTL.
 
@@ -50,8 +51,8 @@ On Prado 4.3 these classes require the `psr/cache` and `psr/simple-cache` packag
 
 ## Cache Dependencies
 
-- **[`TFileCacheDependency`](TFileCacheDependency.md)** — Invalidates when a file's `mtime` changes.
-- **[`TDirectoryCacheDependency`](TDirectoryCacheDependency.md)** — Invalidates when any file in a directory changes. Properties: `RecursiveCheck`, `RecursiveLevel`. Override `validateFile()`/`validateDirectory()` for custom filtering.
+- **[`TFileCacheDependency`](TFileCacheDependency.md)** — Invalidates when a file's `mtime` changes (the stat cache is cleared on every read).
+- **[`TDirectoryCacheDependency`](TDirectoryCacheDependency.md)** — Invalidates when any file in a directory changes or the directory is removed. Properties: `RecursiveCheck`, `RecursiveLevel`. Override `validateFile()`/`validateDirectory()` for custom filtering.
 - **[`TGlobalStateCacheDependency`](TGlobalStateCacheDependency.md)** — Invalidates when a named Prado global state variable changes.
 - **[`TApplicationStateCacheDependency`](TApplicationStateCacheDependency.md)** — Invalidates unless the application is in `Performance` mode (useful for cache bypass in `Debug` mode).
 - **[`TChainedCacheDependency`](TChainedCacheDependency.md)** — Composite dependency: invalidates if **any** child dependency reports changed (OR logic). Child list is a [`TCacheDependencyList`](TCacheDependencyList.md).
@@ -60,7 +61,7 @@ On Prado 4.3 these classes require the `psr/cache` and `psr/simple-cache` packag
 ## Patterns & Gotchas
 
 - **Template Method pattern** — [`TCache`](TCache.md) defines the public API flow; subclasses only implement the four backend-specific protected methods.
-- **Serialisation** — Values and dependencies are serialised together before storage. Ensure all objects stored in cache are serialisable.
+- **Serialization** — Values and dependencies are serialized together before storage. Ensure all objects stored in cache are serialisable.
 - **`add()` vs `set()`** — `add()` is a conditional set (no-op if the key already exists); `set()` always overwrites.
 - **Key prefix** — Two apps sharing the same Memcached/Redis instance are isolated by default via the key prefix. Override `KeyPrefix` if intentional sharing is needed.
 - **`TDbCache` cleanup** — Expired entries are cleaned on a configurable interval (`FlushInterval`), not on every read. For aggressive cleanup, register the cron task explicitly.

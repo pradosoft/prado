@@ -12,8 +12,10 @@ THttpRequestResolveMethod defines the enumerable type for determining which serv
 
 ## Key Properties/Methods
 
-- `ServiceOrder` - Uses the first service matching a request parameter (legacy behavior before 4.2.2)
+- `ServiceOrder` - Uses the first service matching a request parameter (the behavior before 4.2.2)
 - `ParameterOrder` - Uses the first request parameter matching a configured service (default since 4.2.2)
+
+Both constants are strings equal to their names. The class extends `\Prado\TEnumerable` and has existed since 4.2.2. `ParameterOrder` identifies the correct service better with the `Path` and `HiddenPath` URL formats ([THttpRequestUrlFormat](./THttpRequestUrlFormat.md)).
 
 ## See Also
 

@@ -8,11 +8,11 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-THeader2 is a simple control for rendering h2 elements with theme support. It extends THtmlElement and allows themes to redefine the TagName via TWebControlDecorator.
+THeader2 is a simple control for rendering h2 elements with theme support. It extends THtmlElement (since 3.2a) and allows themes to redefine the TagName via TWebControlDecorator.
 
 ## Key Properties/Methods
 
-- `getDefaultTagName()` - Returns 'h2'
+- `getDefaultTagName()` - Returns 'h2' (`TagName` can still be set, for example by a skin)
 
 ## See Also
 

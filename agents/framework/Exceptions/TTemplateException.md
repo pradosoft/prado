@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Represents an exception caused by invalid template syntax. Extends `TConfigurationException`.
+Represents an exception caused by invalid template syntax. Extends [TConfigurationException](./TConfigurationException.md). `@since 3.1`. The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception. `TTemplate` raises it with `template_format_invalid` and then calls the setters below.
 
 ## Hierarchy
 
@@ -31,32 +31,32 @@ TTemplateException
 ### TemplateSource / TemplateFile
 
 ```php
-public function getTemplateSource(): string
-public function setTemplateSource(string $value): void
+public function getTemplateSource()
+public function setTemplateSource($value)
 ```
 
-The inline template source code (if no file).
+The inline template source code (default `''`), set when the template has no file.
 
 ```php
-public function getTemplateFile(): string
-public function setTemplateFile(string $value): void
+public function getTemplateFile()
+public function setTemplateFile($value)
 ```
 
-The template file path.
+The template file path (default `''`).
 
 ### LineNumber
 
 ```php
-public function getLineNumber(): int
-public function setLineNumber(int $value): void
+public function getLineNumber()
+public function setLineNumber($value)
 ```
 
-The line number where the error occurred.
+The line number where the error occurred (default `0`; `setLineNumber()` converts the value to an integer).
 
 ## Usage
 
 ```php
-$ex = new TTemplateException();
+$ex = new TTemplateException('template_format_invalid', 'unexpected closing tag');
 $ex->setTemplateFile('/path/to/template.page');
 $ex->setLineNumber(42);
 throw $ex;

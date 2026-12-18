@@ -29,7 +29,7 @@ First raises `fxActiveRecordScaffoldInputClass` on the connection with the drive
 | `ibm` | `TIbmScaffoldInput` |
 | `firebird`, `interbase` | `TFirebirdScaffoldInput` |
 
-**Extension hook:** handlers of `fxActiveRecordScaffoldInputClass` return a fully-qualified class name implementing [`IScaffoldInput`](./IScaffoldInput.md); the **first returned value** wins, before the built-in drivers. The class is instantiated with `new $class()`. Throws `TConfigurationException('ar_invalid_database_driver')` if no handler responds, or `TConfigurationException('ar_not_input_base')` if the returned class does not implement `IScaffoldInput`.
+**Extension hook:** handlers of `fxActiveRecordScaffoldInputClass` return a fully-qualified class name implementing [`IScaffoldInput`](./IScaffoldInput.md); the **first returned value** wins, before the built-in drivers. The class is instantiated with `new $class()`. Throws `TConfigurationException('ar_not_input_base')` if the returned value is not the name of a class implementing `IScaffoldInput`, and `TConfigurationException('ar_invalid_database_driver')` if no handler responds and the driver is not built in. Since 4.3.3 the event is raised before the built-in selection, so a handler can also replace a built-in builder.
 
 Built-in driver files are loaded via `require_once` (not PSR-4 autoload) because they live in the same directory without namespace registration.
 
@@ -70,3 +70,7 @@ $builder->createControlLabel($label, $column, $record)  // generates human-reada
 - [TSqlSrvScaffoldInput](./TSqlSrvScaffoldInput.md)
 - [TIbmScaffoldInput](./TIbmScaffoldInput.md)
 - [TFirebirdScaffoldInput](./TFirebirdScaffoldInput.md)
+
+## Change Log
+- 4.3.3 — `fxActiveRecordScaffoldInputClass` is raised before the built-in driver selection (it was only a fallback), and the event result is validated for every driver.
+- 4.3.3 — `TMssqlScaffoldInput` has been renamed `TSqlSrvScaffoldInput`.

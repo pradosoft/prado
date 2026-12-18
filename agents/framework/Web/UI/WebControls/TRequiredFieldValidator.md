@@ -13,8 +13,12 @@ TRequiredFieldValidator makes the associated input control a required field. Val
 ## Key Properties/Methods
 
 - `getInitialValue()` / `setInitialValue($value)` - Initial value that validation checks against
-- `evaluateIsValid()` - Returns true if input changed from initial value
+- `evaluateIsValid()` - Returns true if input changed from initial value; for a list control, true when a selected item's value is not exactly the initial value
 
 ## See Also
 
 - [TBaseValidator](./TBaseValidator.md)
+
+## Change Log
+
+- 4.3.3 — List selections are compared to `InitialValue` strictly, so `01` differs from `1`.

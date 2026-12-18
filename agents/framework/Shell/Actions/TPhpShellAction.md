@@ -8,17 +8,15 @@
 **Namespace:** `Prado\Shell\Actions`
 
 ## Overview
-Starts an interactive PHP shell (REPL) with the PRADO application bootstrapped.
+Starts an interactive PHP shell (REPL) with the PRADO application bootstrapped. Extends [TShellAction](../TShellAction.md); `@since 3.0.5`.
 
 ## Usage
 
 ```bash
-php prado-cli.php shell
+prado-cli shell
 ```
 
-This starts [PsySH](https://psysh.org/), a PHP interactive shell, with access to:
-- `$app` - The PRADO application
-- All application services and modules
+This starts [PsySH](https://psysh.org/), a PHP interactive shell, with the running `TApplication` set as the shell's bound object (`setBoundObject($app)`), so its methods and properties are reachable directly in the REPL. `actionIndex($args)` flushes the writer first and returns `true`.
 
 ## Action Definition
 
@@ -27,10 +25,11 @@ This starts [PsySH](https://psysh.org/), a PHP interactive shell, with access to
 | `action` | `'shell'` |
 | `methods` | `['index']` |
 | `parameters` | `[null]` |
+| `optional` | `[null]` |
 
 ## Requirements
 
-Requires `psy/psysh` package.
+Requires the `psy/psysh` package (a `require` dependency of the framework).
 
 ## See Also
 

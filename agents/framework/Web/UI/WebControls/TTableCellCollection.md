@@ -12,7 +12,7 @@ TTableCellCollection maintains a list of table cells belonging to a TTableRow. I
 
 ## Key Properties/Methods
 
-- `insertAt($index, $item)` - Inserts a TTableCell at specified position
+- `insertAt($index, $item)` - Inserts a TTableCell at specified position; throws `TInvalidDataTypeException` (`tablecellcollection_tablecell_required`) for any other item type
 
 ## See Also
 

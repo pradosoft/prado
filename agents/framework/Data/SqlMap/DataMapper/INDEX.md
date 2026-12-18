@@ -34,9 +34,9 @@ Runtime execution engine for SqlMap: type handling, caching, lazy loading, objec
 
 ### Lazy Loading
 
-- **`TLazyLoadList`** — Proxy list that defers loading of a nested collection until first access. Holds the statement ID, parameters, and target object/property. Implements `ArrayAccess` and `Countable`.
+- **`TLazyLoadList`** — Proxy list that defers loading of a nested collection until first access. Holds the statement, parameters, and target object/property; instantiated via `TLazyLoadList::newInstance()`, which returns a `TObjectProxy` around the statement's list class. Throws `TSqlMapExecutionException` (`sqlmap_invalid_lazyload_list`) when the statement's list class is not an object.
 
-- **`TObjectProxy`** — Generic proxy that intercepts property access on a result object to trigger lazy loads of nested selects.
+- **`TObjectProxy`** — Generic proxy that intercepts method calls on a proxied object and relays them to a handler (`TLazyLoadList`); unhandled methods fall through to the proxied object.
 
 ### Object/Property Utilities
 
@@ -53,11 +53,11 @@ Runtime execution engine for SqlMap: type handling, caching, lazy loading, objec
 
 ### Paged Results
 
-- **`TSqlMapPagedList`** — Paged result list for SqlMap queries. Properties: `PageSize`, `PageIndex`, `PageCount`. Wraps a `TSqlMapGateway` call and fetches pages on demand.
+- **`TSqlMapPagedList`** — Paged result list for SqlMap queries; extends `TPagedList` with custom paging forced on. Wraps an `IMappedStatement` call and fetches the previous, current, and next page on demand; throws `TSqlMapException` if `setCustomPaging()` is attempted.
 
 ## Patterns & Gotchas
 
 - **Lazy loading proxy** — `TLazyLoadList` and `TObjectProxy` are transparent proxies; they are returned in place of the actual collection/object until first access.
-- **Cache key collision** — `TSqlMapCacheKey` hashes statement ID + serialised parameter; ensure parameters are serialisable.
+- **Cache key collision** — `TSqlMapCacheKey` hashes statement ID + serialized parameter; ensure parameters are serialisable.
 - **Type handler registration order** — More-specific handlers (class name) take priority over JDBC-type handlers.
 - **`TPropertyAccess` reflection** — Uses PHP reflection for getter/setter lookup; prefer public properties in high-frequency result objects for performance.

@@ -7,22 +7,22 @@
 **Location:** `framework/Data/Common/Ibm/TIbmTableInfo.php`
 **Namespace:** `Prado\Data\Common\Ibm`
 **Extends:** [`TDbTableInfo`](../TDbTableInfo.md)
-**Implements:** [`IDbHasSchema`](../IDbHasSchema.md)
+**Implements:** [`IDataHasSchema`](../IDataHasSchema.md)
 **Since:** 4.3.3
 
 ## Overview
-`TIbmTableInfo` provides table metadata for IBM DB2 databases. Implements [`IDbHasSchema`](../IDbHasSchema.md), so `getSchemaName()` returns the DB2 schema (owner) name.
+`TIbmTableInfo` is the table metadata created by [`TIbmMetaData`](./TIbmMetaData.md). It implements [`IDataHasSchema`](../IDataHasSchema.md) (it was `IDbHasSchema` before 4.3.3), so `getSchemaName()` returns the upper-cased DB2 schema name.
 
-## Key Methods
+## Overrides
 
 | Method | Return | Description |
 |--------|--------|-------------|
-| `getTableFullName()` | `string` | Returns `"SCHEMA"."TABLE"` when schema is set, or `"TABLE"` if not. |
+| `getTableFullName()` | `string` | Returns `"SCHEMA"."TABLE"` when a schema is set, or `"TABLE"` if not (upper-case names). |
 | `createCommandBuilder($connection)` | [`TIbmCommandBuilder`](./TIbmCommandBuilder.md) | Creates a DB2-specific command builder for this table. |
 
 ## See Also
 
 - [TIbmMetaData](./TIbmMetaData.md) - Creates instances of this class
 - [TIbmCommandBuilder](./TIbmCommandBuilder.md) - Builder created by this class
-- [IDbHasSchema](../IDbHasSchema.md) - Marker interface (implemented — DB2 supports schemas)
+- [IDataHasSchema](../IDataHasSchema.md) - Marker interface (implemented — DB2 supports schemas)
 - [TDbTableInfo](../TDbTableInfo.md) - Base class

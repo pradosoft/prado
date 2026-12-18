@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Web\UI\WebControls`
 
 ## Overview
-Event parameter for TDataGrid onItemCreated events. Contains the datagrid item related to the event.
+Event parameter for TDataGrid onItemCreated and onItemDataBound events. Extends `\Prado\TEventParameter` (since 3.0). Contains the datagrid item related to the event.
 
 ## Key Properties/Methods
 

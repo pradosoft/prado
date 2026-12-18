@@ -1,6 +1,6 @@
 # ADR-001: Data Subsystem Abstraction — Completing the Interface Layer
 
-**Status:** Proposed
+**Status:** Accepted; Phase 1 largely implemented in 4.3.3 (items marked below), Phase 2 open
 **Date:** 2026-05-05
 **Deciders:** Brad Anderson
 
@@ -15,10 +15,15 @@ The Data subsystem already has a rich interface layer introduced in 4.3.3:
 | `IDataConnection` | `Data/` | Connection lifecycle + command/transaction factories |
 | `IDataCommand` | `Data/` | Query execution (execute, query, queryRow, …) |
 | `IDataReader` | `Data/` | Result-set iteration |
-| `IDataTransaction` | `Data/` | Nested transaction management |
+| `IDataTransaction` | `Data/` | Transaction token (one active transaction per connection; no nesting) |
 | `IDataMetaData` | `Data/Common/` | Schema introspection |
 | `IDataCommandBuilder` | `Data/Common/` | CRUD command factory |
 | `IDataTableInfo` | `Data/Common/` | Table/collection metadata |
+| `IDbConnection`, [`IDbCommand`](IDbCommand.md) | `Data/` | Optional SQL/PDO discovery markers (raw `PDO`; statement text and lifecycle) |
+| `IDataCriteria` | `Data/DataGateway/` | Portable query criteria; [`TTableGateway`](DataGateway/TTableGateway.md) accepts any implementation |
+| `IDataCriteriaBuilder`, `IDataSchemalessTableInfo` | `Data/Common/` | Criteria-driven command building; schemaless stores |
+
+Per-driver behavior is centralized in [`TDbDriverCapabilities`](TDbDriverCapabilities.md), which also resolves the metadata class of a non-PDO connection through the `fxDataGetMetaDataClass` event.
 
 These interfaces were designed with non-PDO back-ends in mind (the MongoDB plugin at `prado-mongo` is the first concrete example). Despite this, several subsystems still hard-wire themselves to the concrete `TDbConnection`/PDO stack, preventing non-SQL drivers from being plugged in cleanly.
 
@@ -54,7 +59,7 @@ Targeted, low-risk changes that fix the type-hint inconsistencies without touchi
 
 3. **`TDbMetaData`** — Change constructor and `getDbConnection()` to accept/return `IDataConnection` rather than `TDbConnection`. The internal `$_connection` field already calls only interface methods (`getDriverName()`, `setActive()`, `createCommand()`). This is a pure signature widening — backward compatible.
 
-4. **`TActiveRecord`** — Change `@var`, `@param`, and `@return` docblocks referencing `TDbConnection` to `IDataConnection`. The underlying code already works through the interface; only the docblocks are wrong.
+4. **[`TActiveRecord`](ActiveRecord/TActiveRecord.md)** — Change `@var`, `@param`, and `@return` docblocks referencing `TDbConnection` to `IDataConnection`. The underlying code already works through the interface; only the docblocks are wrong.
 
 5. **`TTableGateway`** — Same docblock-only fix.
 
@@ -153,14 +158,16 @@ The `IDataCommandBuilder` SQL-flavored methods (`applyLimitOffset`, `getSearchEx
 
 ### Phase 1 (4.3.3)
 
-1. [ ] **`IDataColumn` interface** — Add `framework/Data/Common/IDataColumn.php`. Minimal contract: `getColumnName(): string`, `getColumnId(): string`, `allowNull(): bool`, `getDbType(): string`. `TDbTableColumn` implements it.
-2. [ ] **`IDataTableInfo`** — Change `getColumns()` return type to `IDataColumn[]`; `getColumn()` to `?IDataColumn`.
+Status checked against the code: items 1, 2, 4, and 5 are done, and `TTableGateway` (item 8) already documents `IDataConnection`; `IMappedStatement` and `TActiveRecord` docblocks (items 6, 7) still say `TDbConnection`, and `TDbCommandBuilder::getPdoType()` remains as a deprecated wrapper over `getParamType()`.
+
+1. [x] **`IDataColumn` interface** (done) — Add `framework/Data/Common/IDataColumn.php`. Minimal contract: `getColumnName(): string`, `getColumnId(): string`, `allowNull(): bool`, `getDbType(): string`. `TDbTableColumn` implements it.
+2. [x] **`IDataTableInfo`** — Change `getColumns()` return type to `IDataColumn[]`; `getColumn()` to `?IDataColumn`.
 3. [ ] **`IDataCommandBuilder`** — Change `getTableInfo()` return type to `IDataTableInfo` (already is); `bindColumnValues()` parameter from `array` to `IDataColumn[]` (already is an untyped array — leave for Phase 2 to avoid churn).
-4. [ ] **`TDbCommandBuilder`** — Extract PDO integer constants to remove `use PDO;`. Keep `getPdoType()` public static for back-compat.
-5. [ ] **`TDbMetaData`** — Widen constructor and `getDbConnection()` to `IDataConnection`.
+4. [x] **`TDbCommandBuilder`** — Extract PDO integer constants to remove `use PDO;`. Keep `getPdoType()` public static for back-compat.
+5. [x] **`TDbMetaData`** — Widen constructor and `getDbConnection()` to `IDataConnection`.
 6. [ ] **`IMappedStatement`** — Update all five `execute*` docblock `@param` types to `IDataConnection`.
 7. [ ] **`TActiveRecord`** — Update `@var $_connection`, `@param $connection`, `@return` in `getDbConnection()` to `IDataConnection`.
-8. [ ] **`TTableGateway`** — Same docblock updates.
+8. [x] **`TTableGateway`** — Same docblock updates.
 9. [ ] **PHPStan extensions** — Verify `DynamicMethodsClassReflectionExtension` does not assume `TDbConnection` for connection-typed properties.
 10. [ ] **Tests** — Add `TDbDriverCapabilitiesTest`-style interface compliance tests: for each I* interface, assert that each concrete implementor satisfies the contract without triggering PDO-specific code paths.
 

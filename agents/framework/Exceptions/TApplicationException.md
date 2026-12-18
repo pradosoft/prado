@@ -8,7 +8,7 @@
 **Namespace:** `Prado\Exceptions`
 
 ## Overview
-Base class for all user application-level exceptions. Extends `[TException](./TException.md)`.
+Base class for all user application-level exceptions. Extends [TException](./TException.md) (not [TSystemException](./TSystemException.md)). Direct subclasses are [TUserException](./TUserException.md) and [TLogException](./TLogException.md). The constructor is inherited from [TException](./TException.md): `new X($messageCode, ...$args)` (or `new X($intCode, $messageCode, ...$args)`), where `$messageCode` is a key of `framework/Exceptions/messages/messages.txt`; a trailing `Throwable` argument becomes the previous exception.
 
 ## Hierarchy
 
@@ -21,7 +21,7 @@ TApplicationException
 ## Usage
 
 ```php
-throw new TApplicationException('app_error_code', $param1, $param2);
+throw new TApplicationException('callchain_bad_dynamic_event', $method, $expectedMethod);
 ```
 
 ## Related Exceptions
