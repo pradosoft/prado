@@ -8,7 +8,7 @@ Static utility classes for common low-level operations; all classes contain only
 
 - **`TBitHelper`** — Bitwise and numeric conversion utilities: color bit shifting, floating-point format conversions (FP16, BF16, FP8), bit mirroring, endian conversion, and exact platform-width bit counting.
 
-- **`TEscCharsetConverter`** — Character encoding conversion with escape/unescape sequence handling.
+- **`TEscCharsetConverter`** — Converts between ISO/IEC 2022 escape sequences that designate a character set and iconv encoding names.
 
 - **`TProcessHelper`** — All-static process utility class; capabilities: `fork()`, `sendSignal()`, `kill()`, `isRunning()`, `getProcessPriority()`, `setProcessPriority()`, `filterCommand()`, OS detection methods.
 

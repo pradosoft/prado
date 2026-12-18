@@ -19,7 +19,7 @@ Static utility classes for common low-level operations.
   - Negative-zero detection
   - All methods are static.
 
-- **`TEscCharsetConverter`** — Character encoding conversion with escape/unescape sequence handling. Multi-byte character support.
+- **`TEscCharsetConverter`** — Converts between ISO/IEC 2022 escape sequences that designate a character set (`ESC % G`, `ESC - A`) and iconv encoding names. Writes the G1 form of a 96-character set (ISO 8859).
 
 - **`TProcessHelper`** — All-static process utility class. Key capabilities:
   - **Forking**: `fork(bool $captureForkLog = false): int` — wraps `pcntl_fork()`, fires global `fxPrepareForFork` / `fxRestoreAfterFork` events before/after forking.
