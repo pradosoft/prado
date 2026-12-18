@@ -220,7 +220,7 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 			return '';
 		}
 		$data = $this->inflate($context, '', ZLIB_FINISH);
-		if (!$this->_streamEnded) {
+		if (inflate_get_status($context) !== ZLIB_STREAM_END) {
 			throw new TIOException('inflatestream_truncated', $this->_encoding);
 		}
 		return $data;
