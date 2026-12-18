@@ -4,6 +4,7 @@ namespace Prado\Test\Unit\IO;
 
 use Prado\Exceptions\TIOException;
 use Prado\IO\TStream;
+use Prado\Prado;
 use Prado\Test\Unit\Harness\IO\TTestFaultyStreamWrapper;
 use Prado\Test\Unit\Harness\IO\TTestIOEventLog;
 use Prado\Test\Unit\Harness\IO\TTestIOHelper;
@@ -338,5 +339,101 @@ class TStreamFaultTest extends \PHPUnit\Framework\TestCase
 		stream_filter_remove($second->getResource());
 		$stream->close();
 		$other->close();
+	}
+
+	// ---- Issue #1747: a failed fseek() or fread() throws the documented \RuntimeException ----
+
+	/**
+	 * Runs a callback under {@see Prado::phpErrorHandler()}, which throws for a warning or notice.
+	 * @param callable $callback The code to run.
+	 * @return mixed The callback's result.
+	 */
+	private function withThrowingErrorHandler(callable $callback): mixed
+	{
+		set_error_handler([Prado::class, 'phpErrorHandler']);
+		try {
+			return $callback();
+		} finally {
+			restore_error_handler();
+		}
+	}
+
+	public function testSeekEndOnAZlibStreamThrowsRuntimeException()
+	{
+		$file = TTestIOHelper::tempFile(gzencode('hello world'));
+		$stream = TStream::fromResource(fopen('compress.zlib://' . $file, 'rb'), true);
+		try {
+			$this->withThrowingErrorHandler(fn () => $stream->seek(0, SEEK_END));
+			self::fail('A \RuntimeException is thrown.');
+		} catch (\RuntimeException $e) {
+			self::assertStringContainsString('Unable to seek', $e->getMessage());
+		} finally {
+			$stream->close();
+		}
+	}
+
+	public function testSeekOnAWrapperWithoutStreamSeekThrowsRuntimeException()
+	{
+		stream_wrapper_register(TStreamFaultTestNoSeekWrapper::PROTOCOL, TStreamFaultTestNoSeekWrapper::class);
+		try {
+			$stream = TStream::fromResource(fopen(TStreamFaultTestNoSeekWrapper::PROTOCOL . '://x', 'rb'), true);
+			self::assertTrue($stream->isSeekable(), 'PHP reports a wrapper stream as seekable.');
+			try {
+				$this->withThrowingErrorHandler(fn () => $stream->seek(2));
+				self::fail('A \RuntimeException is thrown.');
+			} catch (\RuntimeException $e) {
+				self::assertStringContainsString('Unable to seek', $e->getMessage());
+			}
+			$stream->close();
+		} finally {
+			stream_wrapper_unregister(TStreamFaultTestNoSeekWrapper::PROTOCOL);
+		}
+	}
+
+	public function testReadOfADirectoryHandleThrowsRuntimeException()
+	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			self::markTestSkipped('Windows cannot open a directory as a file.');
+		}
+		$stream = TStream::fromResource(fopen(__DIR__, 'rb'), true);
+		try {
+			$this->withThrowingErrorHandler(fn () => $stream->read(10));
+			self::fail('A \RuntimeException is thrown.');
+		} catch (\RuntimeException $e) {
+			self::assertSame('Unable to read from stream', $e->getMessage());
+		} finally {
+			$stream->close();
+		}
+	}
+}
+
+/**
+ * A read-only stream wrapper without stream_seek, so PHP's fseek() warns
+ * "Stream does not support seeking".
+ */
+class TStreamFaultTestNoSeekWrapper
+{
+	public const PROTOCOL = 'prado-test-noseek';
+
+	/** @var mixed The stream context PHP assigns. */
+	public $context;
+
+	private string $_data = 'abcdef';
+
+	public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+	{
+		return true;
+	}
+
+	public function stream_read(int $count): string
+	{
+		$chunk = substr($this->_data, 0, $count);
+		$this->_data = substr($this->_data, strlen($chunk));
+		return $chunk;
+	}
+
+	public function stream_eof(): bool
+	{
+		return $this->_data === '';
 	}
 }

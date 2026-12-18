@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1747 - `TStream::seek()` and `read()` throw their documented `\RuntimeException` for a failed `fseek()` or `fread()`, such as `SEEK_END` on a `compress.zlib://` stream or a read of a directory; PHP's warning came first as a `TPhpErrorException`. (belisoful)
 NEW: `TDocumentPage` renders an HTML document from a template without a page service, with `PublishStyle` (`TDocumentPublishStyle`: `Url`, `Embed`), `AbsoluteUrl`, and `InlineStyles`; `TStyleSheetInliner` and `THtmlToText` are its helpers. (belisoful)
 ENH: `TPage`, `TTemplateControl`, and `TTemplateControlInheritable` use the application's theme and template managers and `TClientScriptManager` when the service has none. (belisoful)
 CHG: `TControl::publishFilePath()` publishes through the page, so a `TPage` override sees every control's files; a `TTemplate` subclass override of `publishFilePath()` no longer sees attribute assets. (belisoful)
