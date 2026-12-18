@@ -5,6 +5,7 @@ namespace Prado\Test\Unit\IO\Stream;
 use Prado\Exceptions\TIOException;
 use Prado\IO\Stream\IStreamDecoratorPooling;
 use Prado\IO\Stream\TDeflateStream;
+use Prado\IO\Stream\TFnStream;
 use Prado\IO\Stream\TInflateStream;
 use Prado\IO\TStream;
 
@@ -253,5 +254,82 @@ class TDeflateStreamTest extends \PHPUnit\Framework\TestCase
 		$s->write(random_bytes(256 * 1024));
 		self::assertGreaterThan(0, $buffered->getSize(), 'A buffered write that fills the deflate window emits output before close.');
 		$s->close();
+	}
+
+	// ---- Issue #1746: an inner stream that takes part of a write ----
+
+	/**
+	 * Returns a writable inner stream that takes at most $step bytes a call into $got, and
+	 * nothing on each call whose number is in $emptyWrites.
+	 */
+	private function shortWriter(string &$got, int $step, array $emptyWrites = []): TFnStream
+	{
+		$calls = 0;
+		return new TFnStream([
+			'isWritable' => fn () => true,
+			'isReadable' => fn () => false,
+			'isSeekable' => fn () => false,
+			'close' => function () {
+			},
+			'write' => function (string $string) use (&$got, $step, $emptyWrites, &$calls): int {
+				if (in_array(++$calls, $emptyWrites, true)) {
+					return 0;
+				}
+				$taken = substr($string, 0, $step);
+				$got .= $taken;
+				return strlen($taken);
+			},
+		]);
+	}
+
+	public function testAnInnerStreamThatTakesPartOfAWriteReceivesTheWholeOutput()
+	{
+		$data = random_bytes(5000);
+		foreach ([ZLIB_ENCODING_DEFLATE, ZLIB_ENCODING_GZIP, ZLIB_ENCODING_RAW] as $encoding) {
+			$got = '';
+			$d = new TDeflateStream($this->shortWriter($got, 100, [3, 4, 5]), $encoding);
+			self::assertSame(5000, $d->write($data));
+			$d->close();
+			self::assertSame($data, zlib_decode($got), 'The output inflates back to the input.');
+		}
+	}
+
+	public function testSyncFlushedWritesReachAShortInnerStreamWhole()
+	{
+		$got = '';
+		$d = new TDeflateStream($this->shortWriter($got, 7));
+		$d->setSyncFlush(true);
+		$d->write(str_repeat('abc', 500));
+		self::assertSame(str_repeat('abc', 500), (new TInflateStream(TStream::fromString($got . "\x03\x00")))->read(2000), 'A sync-flushed write is decodable before close.');
+		$d->write('tail');
+		$d->close();
+		self::assertSame(str_repeat('abc', 500) . 'tail', gzuncompress($got));
+	}
+
+	public function testAnInnerStreamThatTakesNothingThrowsOnWrite()
+	{
+		$got = '';
+		$d = new TDeflateStream($this->shortWriter($got, 0));
+		$d->setSyncFlush(true);
+		$this->expectException(\RuntimeException::class);
+		$d->write('abc');
+	}
+
+	public function testAnInnerStreamThatTakesNothingThrowsOnClose()
+	{
+		$got = '';
+		$d = new TDeflateStream($this->shortWriter($got, 0), ZLIB_ENCODING_RAW);
+		self::assertSame(3, $d->write('abc'), 'A buffered raw write emits nothing yet.');
+		$this->expectException(\RuntimeException::class);
+		$d->close();
+	}
+
+	public function testEmptyWritesBelowTheLimitAreRetried()
+	{
+		$got = '';
+		$d = new TDeflateStream($this->shortWriter($got, 1000, range(1, TDeflateStream::EMPTY_WRITE_LIMIT - 1)));
+		$d->write('payload');
+		$d->close();
+		self::assertSame('payload', gzuncompress($got));
 	}
 }
