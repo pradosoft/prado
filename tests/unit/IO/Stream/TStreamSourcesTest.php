@@ -469,6 +469,84 @@ class TStreamSourcesTest extends \PHPUnit\Framework\TestCase
 		self::assertNull((new TAppendStream())->detach());
 	}
 
+	/**
+	 * Returns a readable part over $data that gives at most $step bytes a read and gives ''
+	 * on each read whose number is in $emptyReads, without having ended.
+	 */
+	private function stallingPart(string $data, int $step, array $emptyReads): TFnStream
+	{
+		$at = 0;
+		$reads = 0;
+		return new TFnStream([
+			'isReadable' => fn () => true,
+			'isSeekable' => fn () => false,
+			'getSize' => fn () => strlen($data),
+			'eof' => function () use ($data, &$at) {
+				return $at >= strlen($data);
+			},
+			'read' => function (int $length) use ($data, $step, $emptyReads, &$at, &$reads) {
+				if (in_array(++$reads, $emptyReads, true)) {
+					return '';
+				}
+				$chunk = substr($data, $at, min($length, $step));
+				$at += strlen($chunk);
+				return $chunk;
+			},
+		]);
+	}
+
+	public function testAppendStreamKeepsAPartThatReturnsEmptyBeforeItsEnd()
+	{
+		$first = str_repeat('A', 1000);
+		$second = str_repeat('B', 1000);
+		$all = new TAppendStream([$this->stallingPart($first, 400, [2]), TStream::fromString($second)]);
+		$out = '';
+		$emptyReads = 0;
+		while (!$all->eof()) {
+			$chunk = $all->read(8192);
+			$emptyReads += $chunk === '' ? 1 : 0;
+			$out .= $chunk;
+			self::assertLessThan(10, $emptyReads, 'The read loop ends.');
+		}
+		self::assertSame($first . $second, $out, 'Every byte of every part is read, in order.');
+		self::assertSame(2000, $all->tell());
+	}
+
+	public function testAppendStreamReadReturnsTheGatheredBytesWhenAPartHasNothingYet()
+	{
+		$all = new TAppendStream([TStream::fromString('ab'), $this->stallingPart('cdef', 4, [1, 2]), TStream::fromString('gh')]);
+		self::assertSame('ab', $all->read(10), 'The read stops at the part that has nothing yet.');
+		self::assertFalse($all->eof());
+		self::assertSame('', $all->read(10), 'The part still has nothing.');
+		self::assertSame(2, $all->tell());
+		self::assertFalse($all->eof());
+		self::assertSame('cdefgh', $all->read(10), 'The part is read to its end, then the next part.');
+		self::assertTrue($all->eof());
+	}
+
+	public function testAppendStreamGetContentsEndsAtAnEmptyReadAndResumes()
+	{
+		$all = new TAppendStream([TStream::fromString('ab'), $this->stallingPart('cdef', 2, [2, 3]), TStream::fromString('gh')]);
+		self::assertSame('abcd', $all->getContents(), 'The contents end at a read that gives nothing.');
+		self::assertFalse($all->eof());
+		self::assertSame('efgh', $all->getContents());
+		self::assertTrue($all->eof());
+	}
+
+	public function testAppendStreamGetContentsOfAPartThatNeverEndsReturns()
+	{
+		$stalled = new TFnStream([
+			'isReadable' => fn () => true,
+			'eof' => fn () => false,
+			'read' => fn (int $length) => '',
+		]);
+		$all = new TAppendStream([TStream::fromString('ab'), $stalled, TStream::fromString('cd')]);
+		self::assertSame('ab', $all->getContents());
+		self::assertFalse($all->eof(), 'The stalled part is not skipped.');
+		self::assertSame('', $all->getContents());
+		self::assertSame(2, $all->tell());
+	}
+
 	public function testPumpStreamGetContentsAtTheEnd()
 	{
 		$pump = new TPumpStream(fn () => '');
