@@ -193,6 +193,59 @@ abstract class TStreamFilter extends \php_user_filter
 	}
 
 	/**
+	 * Attaches a registered filter to each filter chain that $mode names, with {@see attach()}.
+	 * For STREAM_FILTER_ALL, PHP puts one filter on the read chain and one on the write chain
+	 * and returns only the write filter's resource.  This attaches a STREAM_FILTER_READ filter,
+	 * then a STREAM_FILTER_WRITE filter, and returns both resources, so both can be removed.
+	 *
+	 * | $mode | Filters attached |
+	 * |---|---|
+	 * | STREAM_FILTER_READ | one, on the read chain |
+	 * | STREAM_FILTER_WRITE | one, on the write chain |
+	 * | STREAM_FILTER_ALL | two: read chain, then write chain |
+	 *
+	 * When a filter is not attached, the filters attached before it are removed.
+	 * @param resource $resource The stream resource.
+	 * @param string $name The registered filter name.
+	 * @param int $mode STREAM_FILTER_READ, STREAM_FILTER_WRITE or STREAM_FILTER_ALL.
+	 * @param mixed $params Optional parameters passed to the filter.
+	 * @param bool $prepend Whether to prepend the filters. Default false, which appends them.
+	 * @throws \Throwable The exception the filter's {@see create()} threw.
+	 * @return array<int, resource>|false The filter resources, read chain first, or false when
+	 *   the filter is not attached.
+	 */
+	public static function attachEach($resource, string $name, int $mode, mixed $params = null, bool $prepend = false): array|false
+	{
+		$modes = $mode === STREAM_FILTER_ALL ? [STREAM_FILTER_READ, STREAM_FILTER_WRITE] : [$mode];
+		$filters = [];
+		try {
+			foreach ($modes as $chainMode) {
+				$filter = self::attach($resource, $name, $chainMode, $params, $prepend);
+				if ($filter === false) {
+					self::removeEach($filters);
+					return false;
+				}
+				$filters[] = $filter;
+			}
+		} catch (\Throwable $e) {
+			self::removeEach($filters);
+			throw $e;
+		}
+		return $filters;
+	}
+
+	/**
+	 * Removes the filters {@see attachEach()} attached before one of its filters failed.
+	 * @param array<int, resource> $filters The filter resources.
+	 */
+	private static function removeEach(array $filters): void
+	{
+		foreach ($filters as $filter) {
+			@stream_filter_remove($filter);
+		}
+	}
+
+	/**
 	 * Appends the filter to a stream ({@see stream_filter_append()}).  When $stream is a
 	 * {@see TStream}, this registers the filter and delegates to {@see TStream::appendFilter()},
 	 * so the returned handle is owned by and tracked on that stream; a raw resource yields an
@@ -212,8 +265,8 @@ abstract class TStreamFilter extends \php_user_filter
 			static::registerOnce($name);
 			return $stream->appendFilter($name, $mode, $params);
 		}
-		$filter = static::attach($stream, $name, $mode, $params);
-		return $filter === false ? false : new TStreamFilterHandle($filter, $name);
+		$filters = static::attachEach($stream, $name, $mode, $params);
+		return $filters === false ? false : new TStreamFilterHandle($filters, $name);
 	}
 
 	/**
@@ -236,8 +289,8 @@ abstract class TStreamFilter extends \php_user_filter
 			static::registerOnce($name);
 			return $stream->prependFilter($name, $mode, $params);
 		}
-		$filter = static::attach($stream, $name, $mode, $params, true);
-		return $filter === false ? false : new TStreamFilterHandle($filter, $name);
+		$filters = static::attachEach($stream, $name, $mode, $params, true);
+		return $filters === false ? false : new TStreamFilterHandle($filters, $name);
 	}
 
 	/**

@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1743 - `TStream::appendFilter()`, `prependFilter()`, and `TStreamFilter::append()` and `prepend()` attach a `STREAM_FILTER_ALL` filter to each chain through the new `TStreamFilter::attachEach()`, and its `TStreamFilterHandle` holds both resources (`getResources()`) and removes both; PHP returned only the write filter, so `remove()` left the read filter on the stream. (belisoful)
 NEW: `TDocumentPage` renders an HTML document from a template without a page service, with `PublishStyle` (`TDocumentPublishStyle`: `Url`, `Embed`), `AbsoluteUrl`, and `InlineStyles`; `TStyleSheetInliner` and `THtmlToText` are its helpers. (belisoful)
 ENH: `TPage`, `TTemplateControl`, and `TTemplateControlInheritable` use the application's theme and template managers and `TClientScriptManager` when the service has none. (belisoful)
 CHG: `TControl::publishFilePath()` publishes through the page, so a `TPage` override sees every control's files; a `TTemplate` subclass override of `publishFilePath()` no longer sees attribute assets. (belisoful)
