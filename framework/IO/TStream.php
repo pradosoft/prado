@@ -443,7 +443,8 @@ class TStream extends TResource implements StreamInterface
 			$target += $from;
 			$whence = SEEK_SET;
 		}
-		if (fseek($resource, $target, $whence) === 0) {
+		// a wrapper that cannot seek, or a SEEK_END it does not support, warns; the failure is answered below
+		if (@fseek($resource, $target, $whence) === 0) {
 			$this->setPastEndPositionDirect(null);
 		} elseif (!$this->seekPastEnd($resource, $target, $whence, $from)) {
 			throw new \RuntimeException('Unable to seek to stream position ' . $offset);
@@ -605,7 +606,7 @@ class TStream extends TResource implements StreamInterface
 		if ($length === 0) {
 			return '';
 		}
-		$data = fread($resource, min($length, static::READ_CHUNK_SIZE));
+		$data = @fread($resource, min($length, static::READ_CHUNK_SIZE));   // a failed read notices; false is answered below
 		if ($data === false) {
 			$this->onError('read');
 			throw new \RuntimeException('Unable to read from stream');
@@ -658,7 +659,8 @@ class TStream extends TResource implements StreamInterface
 	 * Resolves a filter argument to a registered name and a concrete mode.  A {@see TStreamFilter}
 	 * subclass class-string is registered once and replaced by its {@see TStreamFilter::getFilterName()},
 	 * and its mode defaults to {@see TStreamFilter::getDefaultMode()}.  A plain filter-name string
-	 * passes through unchanged, and its mode defaults to STREAM_FILTER_ALL.
+	 * passes through unchanged, and its mode defaults to STREAM_FILTER_ALL, which attaches one
+	 * filter to the read chain and one to the write chain ({@see TStreamFilter::attachEach()}).
 	 * @param string $name A registered filter name or a {@see TStreamFilter} subclass.
 	 * @param ?int $mode The requested mode, or null for the default.
 	 * @return array{0: string, 1: int} The resolved [name, mode].
@@ -690,11 +692,11 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		[$name, $mode] = $this->resolveFilter($name, $mode);
-		$filter = TStreamFilter::attach($resource, $name, $mode, $params, true);
-		if ($filter === false) {
+		$attached = TStreamFilter::attachEach($resource, $name, $mode, $params, true);
+		if ($attached === false) {
 			return false;
 		}
-		$handle = Prado::createComponent(TStreamFilterHandle::class, $filter, $name, $this);
+		$handle = Prado::createComponent(TStreamFilterHandle::class, $attached, $name, $this);
 		$filters = $this->getFiltersDirect();
 		array_unshift($filters, $handle);
 		$this->setFiltersDirect($filters);
@@ -719,11 +721,11 @@ class TStream extends TResource implements StreamInterface
 			return false;
 		}
 		[$name, $mode] = $this->resolveFilter($name, $mode);
-		$filter = TStreamFilter::attach($resource, $name, $mode, $params);
-		if ($filter === false) {
+		$attached = TStreamFilter::attachEach($resource, $name, $mode, $params);
+		if ($attached === false) {
 			return false;
 		}
-		$handle = Prado::createComponent(TStreamFilterHandle::class, $filter, $name, $this);
+		$handle = Prado::createComponent(TStreamFilterHandle::class, $attached, $name, $this);
 		$filters = $this->getFiltersDirect();
 		$filters[] = $handle;
 		$this->setFiltersDirect($filters);
@@ -735,7 +737,8 @@ class TStream extends TResource implements StreamInterface
 	 * is the source of truth for removal, paired with {@see appendFilter()}/{@see prependFilter()};
 	 * {@see TStreamFilterHandle::remove()} routes here.  The filter is identified by
 	 * {@see TStreamFilterHandle}, by name (the first filter that bears it), or by raw resource.
-	 * PHP keeps a filter whose final flush fails attached; it stays tracked, its handle stays
+	 * Every resource of the filter is removed, so a filter on both chains leaves neither.  PHP
+	 * keeps a filter whose final flush fails attached; it stays tracked, its handle stays
 	 * active, and this returns false.
 	 * @param mixed $filter A {@see TStreamFilterHandle}, a filter name, or a raw filter resource.
 	 * @return bool Whether a live filter was detached.
@@ -746,9 +749,8 @@ class TStream extends TResource implements StreamInterface
 		if ($handle === null) {
 			return false;
 		}
-		$resource = $handle->getResource();
-		$live = is_resource($resource);
-		if ($live && !@stream_filter_remove($resource)) {
+		$live = $handle->isActive();
+		if ($live && !$handle->removeResources()) {
 			return false;
 		}
 		$handle->markRemoved();
@@ -819,7 +821,8 @@ class TStream extends TResource implements StreamInterface
 
 	/**
 	 * Returns the stack position of a filter, by handle, name, or raw resource.  Index 0 is the
-	 * front of the stack (the most-recently prepended); a name matches the first such filter.
+	 * front of the stack (the most-recently prepended); a name matches the first such filter, and
+	 * a raw resource matches the filter on either chain.
 	 * Distinct from the static {@see filterExists()}, which reports whether a filter is
 	 * registered in the process.
 	 * @param mixed $filter A {@see TStreamFilterHandle}, a filter name, or a raw filter resource.
@@ -831,7 +834,7 @@ class TStream extends TResource implements StreamInterface
 			$match = match (true) {
 				$filter instanceof TStreamFilterHandle => $handle === $filter,
 				is_string($filter) => $handle->getName() === $filter,
-				default => is_resource($filter) && $handle->getResource() === $filter,
+				default => is_resource($filter) && in_array($filter, $handle->getResources(), true),
 			};
 			if ($match) {
 				return $index;
