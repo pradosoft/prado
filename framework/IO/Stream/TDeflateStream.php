@@ -32,6 +32,10 @@ use Psr\Http\Message\StreamInterface;
  * decode.  The stream is write-only and forward-only: {@see read()}/{@see seek()} throw and
  * {@see getSize()} is null.
  *
+ * The compressed bytes are written to the inner stream until it takes them all, so an inner
+ * stream that takes part of a write, such as a socket or a pipe, receives the whole output.
+ * {@see EMPTY_WRITE_LIMIT} writes in a row that take nothing throw a \RuntimeException.
+ *
  * ```php
  * $gz = new TDeflateStream(TStream::fromFile('page.gz', 'wb'), ZLIB_ENCODING_GZIP);
  * $gz->write($html);
@@ -43,6 +47,9 @@ use Psr\Http\Message\StreamInterface;
  */
 class TDeflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 {
+	/** @var int The number of writes in a row that take no bytes before a write fails. */
+	public const EMPTY_WRITE_LIMIT = 100;
+
 	/** @var int The zlib encoding (a ZLIB_ENCODING_* constant). */
 	private int $_encoding;
 
@@ -107,7 +114,8 @@ class TDeflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 	 * Compresses the bytes and writes the compressed output to the inner stream.
 	 * @param string $string The plain bytes to compress.
 	 * @throws TIOException When the encoding is invalid or the deflate context cannot be created.
-	 * @throws \RuntimeException When called after the stream is closed.
+	 * @throws \RuntimeException When called after the stream is closed, or the inner stream stops
+	 *   taking the compressed bytes.
 	 * @return int The number of plain bytes accepted.
 	 */
 	public function write(string $string): int
@@ -118,10 +126,28 @@ class TDeflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 		// NO_FLUSH buffers across writes for the best ratio (emitted on close); SyncFlush makes each
 		// write self-contained and decodable now, at a cost to ratio.
 		$out = deflate_add($this->context(), $string, $this->_syncFlush ? ZLIB_SYNC_FLUSH : ZLIB_NO_FLUSH);
-		if ($out !== '') {
-			$this->getStream()->write($out);
-		}
+		$this->writeInner($out);
 		return strlen($string);
+	}
+
+	/**
+	 * Writes compressed bytes to the inner stream until it takes them all.
+	 * @param string $data The compressed bytes.
+	 * @throws \RuntimeException When {@see EMPTY_WRITE_LIMIT} writes in a row take no bytes.
+	 */
+	protected function writeInner(string $data): void
+	{
+		$stream = $this->getStream();
+		$emptyWrites = 0;
+		while ($data !== '') {
+			$written = $stream->write($data);
+			if ($written > 0) {
+				$data = substr($data, $written);
+				$emptyWrites = 0;
+			} elseif (++$emptyWrites >= static::EMPTY_WRITE_LIMIT) {
+				throw new \RuntimeException('The inner stream of a deflate stream takes no more bytes; ' . strlen($data) . ' compressed bytes are not written');
+			}
+		}
 	}
 
 	/**
@@ -167,6 +193,7 @@ class TDeflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 
 	/**
 	 * Flushes the final deflate block and closes the inner stream.
+	 * @throws \RuntimeException When the inner stream stops taking the compressed bytes.
 	 */
 	public function close(): void
 	{
@@ -188,6 +215,7 @@ class TDeflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 	 * Writes the final deflate block (and, for gzip, the trailer) to the inner stream, once.  It runs
 	 * even when nothing was written, so closing an empty deflate stream emits a valid, decodable
 	 * (empty) compressed stream rather than no bytes at all.
+	 * @throws \RuntimeException When the inner stream stops taking the compressed bytes.
 	 */
 	protected function finish(): void
 	{
@@ -195,7 +223,7 @@ class TDeflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 			return;
 		}
 		$this->_finished = true;
-		$this->getStream()->write(deflate_add($this->context(), '', ZLIB_FINISH));
+		$this->writeInner(deflate_add($this->context(), '', ZLIB_FINISH));
 		$this->_context = null;
 	}
 
