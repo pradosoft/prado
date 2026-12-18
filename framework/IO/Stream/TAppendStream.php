@@ -18,7 +18,9 @@ use Psr\Http\Message\StreamInterface;
  *
  * Reads several streams in sequence as if they were one, moving to the next stream when
  * the current one ends.  It is read-only and useful for joining parts (a header stream
- * and a body stream) without copying them into a single buffer.
+ * and a body stream) without copying them into a single buffer.  A part that returns ''
+ * before its end, such as a non-blocking socket, keeps its place: {@see read()} returns
+ * what it has and a later read continues in that part.
  *
  * The combined stream is seekable only when every appended stream is seekable; in that
  * case a seek is supported to the absolute start (offset 0), which rewinds each part.
@@ -189,10 +191,18 @@ class TAppendStream extends TComponent implements StreamInterface
 	}
 
 	/**
-	 * Reads up to $length bytes, crossing from one part to the next at its end.
+	 * Reads up to $length bytes, crossing from one part to the next at its end.  A part ends
+	 * when its {@see StreamInterface::eof()} is true.
+	 *
+	 * | the current part's read | result |
+	 * |---|---|
+	 * | bytes | gathered; the read goes on while $length is not reached |
+	 * | '' and the part has ended | the next part is read |
+	 * | '' and the part has not ended | the read returns the bytes gathered so far |
 	 * @param int $length The maximum number of bytes to read.
 	 * @throws \RuntimeException When the stream is closed or detached.
-	 * @return string The bytes read; '' at the end of the last stream.
+	 * @return string The bytes read; '' at the end of the last stream, and when the current
+	 *   part has no bytes to give yet.
 	 */
 	public function read(int $length): string
 	{
@@ -206,6 +216,9 @@ class TAppendStream extends TComponent implements StreamInterface
 			$stream = $streams[$this->getCurrentDirect()];
 			$chunk = $stream->read($remaining);
 			if ($chunk === '') {
+				if (!$stream->eof()) {
+					break;
+				}
 				$this->setCurrentDirect($this->getCurrentDirect() + 1);
 				continue;
 			}
@@ -217,7 +230,8 @@ class TAppendStream extends TComponent implements StreamInterface
 	}
 
 	/**
-	 * Returns the remaining contents across all parts.
+	 * Returns the remaining contents across all parts.  An empty {@see read()} ends the
+	 * contents, so a part that has no bytes to give yet leaves the rest to a later read.
 	 * @throws \RuntimeException When the stream is closed or detached.
 	 * @return string The remaining contents.
 	 */
@@ -228,7 +242,11 @@ class TAppendStream extends TComponent implements StreamInterface
 		}
 		$contents = '';
 		while (!$this->eof()) {
-			$contents .= $this->read(static::CHUNK_SIZE);
+			$chunk = $this->read(static::CHUNK_SIZE);
+			if ($chunk === '') {
+				break;
+			}
+			$contents .= $chunk;
 		}
 		return $contents;
 	}

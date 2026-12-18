@@ -443,7 +443,8 @@ class TStream extends TResource implements StreamInterface
 			$target += $from;
 			$whence = SEEK_SET;
 		}
-		if (fseek($resource, $target, $whence) === 0) {
+		// a wrapper that cannot seek, or a SEEK_END it does not support, warns; the failure is answered below
+		if (@fseek($resource, $target, $whence) === 0) {
 			$this->setPastEndPositionDirect(null);
 		} elseif (!$this->seekPastEnd($resource, $target, $whence, $from)) {
 			throw new \RuntimeException('Unable to seek to stream position ' . $offset);
@@ -605,7 +606,7 @@ class TStream extends TResource implements StreamInterface
 		if ($length === 0) {
 			return '';
 		}
-		$data = fread($resource, min($length, static::READ_CHUNK_SIZE));
+		$data = @fread($resource, min($length, static::READ_CHUNK_SIZE));   // a failed read notices; false is answered below
 		if ($data === false) {
 			$this->onError('read');
 			throw new \RuntimeException('Unable to read from stream');
