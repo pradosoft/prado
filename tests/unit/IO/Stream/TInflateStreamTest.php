@@ -8,6 +8,7 @@ use Prado\IO\Stream\TDeflateStream;
 use Prado\IO\Stream\TInflateStream;
 use Prado\IO\Stream\TFnStream;
 use Prado\IO\TStream;
+use Prado\Prado;
 
 class TInflateStreamTest extends \PHPUnit\Framework\TestCase
 {
@@ -186,6 +187,142 @@ class TInflateStreamTest extends \PHPUnit\Framework\TestCase
 		]);
 		$s = new TInflateStream($inner, ZLIB_ENCODING_RAW);
 		self::assertSame('', $s->read(10));
+		self::assertTrue($s->eof());
+	}
+
+	// ---- Issue #1744: damaged and truncated input ----
+
+	/** Returns 86,890 bytes of text that compress to several inflate chunks. */
+	private function longText(): string
+	{
+		$text = '';
+		for ($i = 0; $i < 2000; $i++) {
+			$text .= "line $i: " . md5((string) $i) . "\n";
+		}
+		return $text;
+	}
+
+	/**
+	 * Runs a callback under {@see Prado::phpErrorHandler()}, which throws for a warning.
+	 * @param callable $callback The code to run.
+	 * @return mixed The callback's result.
+	 */
+	private function withThrowingErrorHandler(callable $callback): mixed
+	{
+		set_error_handler([Prado::class, 'phpErrorHandler']);
+		try {
+			return $callback();
+		} finally {
+			restore_error_handler();
+		}
+	}
+
+	/** Asserts that reading $s to its end throws a TIOException with the error code $code. */
+	private function assertReadFails(TInflateStream $s, string $code): void
+	{
+		try {
+			$this->withThrowingErrorHandler(fn () => $s->getContents());
+			self::fail('A TIOException is thrown.');
+		} catch (TIOException $e) {
+			self::assertSame($code, $e->getErrorCode());
+		}
+	}
+
+	public function testDamagedDataThrowsTIOException()
+	{
+		$z = gzcompress($this->longText());
+		$bad = substr_replace($z, str_repeat("\xFF", 40), 100, 40);
+		$this->assertReadFails(new TInflateStream(TStream::fromString($bad), ZLIB_ENCODING_DEFLATE), 'inflatestream_data_error');
+	}
+
+	public function testDataAfterTheEndOfTheStreamInALaterChunkThrows()
+	{
+		$parts = [gzcompress('abc'), 'not compressed'];
+		$inner = new TFnStream([
+			'isReadable' => fn () => true,
+			'eof' => function () use (&$parts) {
+				return $parts === [];
+			},
+			'read' => function (int $length) use (&$parts) {
+				return array_shift($parts) ?? '';
+			},
+		]);
+		$this->assertReadFails(new TInflateStream($inner), 'inflatestream_data_error');
+	}
+
+	public function testTruncatedDataThrowsAtItsEnd()
+	{
+		$z = gzcompress($this->longText());
+		foreach ([1, 2, 10, 100, intdiv(strlen($z), 2), strlen($z) - 4, strlen($z) - 1] as $cut) {
+			$this->assertReadFails(new TInflateStream(TStream::fromString(substr($z, 0, $cut))), 'inflatestream_truncated');
+		}
+		$gz = gzencode($this->longText());
+		foreach ([5, intdiv(strlen($gz), 2), strlen($gz) - 8, strlen($gz) - 1] as $cut) {
+			$this->assertReadFails(new TInflateStream(TStream::fromString(substr($gz, 0, $cut)), ZLIB_ENCODING_GZIP), 'inflatestream_truncated');
+		}
+		$raw = gzdeflate($this->longText());
+		$this->assertReadFails(new TInflateStream(TStream::fromString(substr($raw, 0, intdiv(strlen($raw), 2))), ZLIB_ENCODING_RAW), 'inflatestream_truncated');
+	}
+
+	public function testTheBytesBeforeAFaultAreReadFirst()
+	{
+		$text = $this->longText();
+		$z = gzcompress($text);
+		$s = new TInflateStream(TStream::fromString(substr($z, 0, intdiv(strlen($z), 2))));
+		$out = '';
+		try {
+			$this->withThrowingErrorHandler(function () use ($s, &$out) {
+				while (!$s->eof()) {
+					$out .= $s->read(1000);
+				}
+			});
+			self::fail('A TIOException is thrown.');
+		} catch (TIOException $e) {
+			self::assertSame('inflatestream_truncated', $e->getErrorCode());
+		}
+		self::assertGreaterThan(0, strlen($out));
+		self::assertStringStartsWith($out, $text, 'The bytes before the fault are the plain bytes.');
+		self::assertSame(strlen($out), $s->tell());
+		self::assertFalse($s->eof(), 'A stream a fault ended is not at its end.');
+		$this->expectException(TIOException::class);
+		$s->read(10);
+	}
+
+	public function testAWholeStreamReadsToItsEndWithoutAnException()
+	{
+		$text = $this->longText();
+		foreach ([ZLIB_ENCODING_DEFLATE => gzcompress($text), ZLIB_ENCODING_GZIP => gzencode($text), ZLIB_ENCODING_RAW => gzdeflate($text)] as $encoding => $z) {
+			$s = new TInflateStream(TStream::fromString($z), $encoding);
+			self::assertSame($text, $this->withThrowingErrorHandler(fn () => $s->getContents()));
+			self::assertTrue($s->eof());
+			self::assertSame('', $s->read(10));
+		}
+	}
+
+	public function testGzipMembersInSeparateChunksReadAsOne()
+	{
+		$parts = [gzencode('first '), gzencode('second')];
+		$inner = new TFnStream([
+			'isReadable' => fn () => true,
+			'eof' => function () use (&$parts) {
+				return $parts === [];
+			},
+			'read' => function (int $length) use (&$parts) {
+				return array_shift($parts) ?? '';
+			},
+		]);
+		$s = new TInflateStream($inner, ZLIB_ENCODING_GZIP);
+		self::assertSame('first second', $s->getContents());
+		self::assertTrue($s->eof());
+	}
+
+	public function testRecycleClearsAFault()
+	{
+		$z = gzcompress($this->plain);
+		$s = new TInflateStream(TStream::fromString(substr($z, 0, 5)));
+		$this->assertReadFails($s, 'inflatestream_truncated');
+		$s->recycle(TStream::fromString($z));
+		self::assertSame($this->plain, $s->getContents());
 		self::assertTrue($s->eof());
 	}
 }

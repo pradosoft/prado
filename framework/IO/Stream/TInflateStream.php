@@ -28,6 +28,16 @@ use Psr\Http\Message\StreamInterface;
  * is forward-only: {@see getSize()} is null and {@see seek()}/{@see write()} throw.  {@see recycle()}
  * returns it to a fresh state (optionally over a new inner stream) so it can be reused from a pool.
  *
+ * Damaged or truncated input throws a {@see TIOException} at the point of the fault, after the
+ * bytes inflated before it are read.
+ *
+ * | Input | Result |
+ * |---|---|
+ * | a whole compressed stream, or gzip members one after another | the plain bytes, then {@see eof()} |
+ * | no bytes | '', then {@see eof()} |
+ * | damaged data | `inflatestream_data_error` |
+ * | ends before the end of the compressed stream | `inflatestream_truncated` |
+ *
  * ```php
  * $plain = (new TInflateStream(TStream::fromFile('page.gz', 'rb'), ZLIB_ENCODING_GZIP))->getContents();
  * ```
@@ -54,6 +64,15 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 
 	/** @var bool Whether the transform has produced its final bytes. */
 	private bool $_finished = false;
+
+	/** @var bool Whether any compressed bytes have been read from the inner stream. */
+	private bool $_inputRead = false;
+
+	/** @var bool Whether the bytes inflated so far end at the end of a compressed stream. */
+	private bool $_streamEnded = false;
+
+	/** @var ?TIOException The fault that ended the input, thrown once the buffer is read. */
+	private ?TIOException $_failure = null;
 
 	/** @var int The number of decompressed bytes read so far. */
 	private int $_position = 0;
@@ -104,11 +123,17 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 		$this->_bufferPos = 0;
 		$this->_finished = false;
 		$this->_position = 0;
+		$this->_inputRead = false;
+		$this->_streamEnded = false;
+		$this->_failure = null;
 	}
 
 	/**
-	 * Reads up to $length decompressed bytes, pulling and inflating inner data as needed.
+	 * Reads up to $length decompressed bytes, pulling and inflating inner data as needed.  The
+	 * bytes inflated before a fault are returned first; the next read throws the fault.
 	 * @param int $length The maximum number of bytes to read.
+	 * @throws TIOException When the input is damaged or truncated, or the inflate context
+	 *   cannot be created.
 	 * @return string The decompressed bytes; '' once the input is exhausted.
 	 */
 	public function read(int $length): string
@@ -116,13 +141,25 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 		if ($length <= 0) {
 			return '';
 		}
+		if ($this->_failure !== null && strlen($this->_buffer) <= $this->_bufferPos) {
+			throw $this->_failure;
+		}
 		// Read from a moving offset rather than re-slicing the remainder on every read; that drain
 		// is O(n) per call and goes quadratic when reads are smaller than the inflated chunks.
 		$buffer = $this->_buffer;
 		$pos = $this->_bufferPos;
 		$available = strlen($buffer) - $pos;
 		while (!$this->_finished && $available < $length) {
-			$chunk = $this->inflateChunk();
+			try {
+				$chunk = $this->inflateChunk();
+			} catch (TIOException $e) {
+				$this->_failure = $e;
+				$this->_finished = true;
+				if ($available === 0) {
+					throw $e;
+				}
+				break;
+			}
 			if ($chunk === null) {
 				$this->_finished = true;
 				break;
@@ -145,7 +182,8 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 
 	/**
 	 * Reads the next inner chunk and inflates it, finishing the stream at the inner end.
-	 * @throws TIOException When the encoding is invalid or the inflate context cannot be created.
+	 * @throws TIOException When the encoding is invalid, the inflate context cannot be created,
+	 *   or the input is damaged or truncated.
 	 * @return ?string The decompressed chunk, or null when the input is exhausted.
 	 */
 	private function inflateChunk(): ?string
@@ -158,9 +196,53 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 		$data = $inner->eof() ? '' : $inner->read(static::CHUNK_SIZE);
 		if ($data === '') {
 			$this->_inputDone = true;
-			return inflate_add($context, '', ZLIB_FINISH);
+			return $this->finishInflate($context);
 		}
-		return inflate_add($context, $data, ZLIB_SYNC_FLUSH);
+		$this->_inputRead = true;
+		return $this->inflate($context, $data, ZLIB_SYNC_FLUSH);
+	}
+
+	/**
+	 * Inflates the last of the input at the end of the inner stream.
+	 *
+	 * | Input read | Result |
+	 * |---|---|
+	 * | none | '' |
+	 * | ends at the end of a compressed stream | '' |
+	 * | ends inside a compressed stream | `inflatestream_truncated` |
+	 * @param \InflateContext $context The inflate context.
+	 * @throws TIOException When the input ends inside a compressed stream.
+	 * @return string The decompressed bytes that remain.
+	 */
+	private function finishInflate(\InflateContext $context): string
+	{
+		if (!$this->_inputRead || $this->_streamEnded) {
+			return '';
+		}
+		$data = $this->inflate($context, '', ZLIB_FINISH);
+		if (!$this->_streamEnded) {
+			throw new TIOException('inflatestream_truncated', $this->_encoding);
+		}
+		return $data;
+	}
+
+	/**
+	 * Inflates bytes and records whether they end a compressed stream.  {@see inflate_add()}
+	 * warns of damaged data and returns false; the warning is not raised.
+	 * @param \InflateContext $context The inflate context.
+	 * @param string $data The compressed bytes.
+	 * @param int $flush ZLIB_SYNC_FLUSH or ZLIB_FINISH.
+	 * @throws TIOException When the data is damaged.
+	 * @return string The decompressed bytes.
+	 */
+	private function inflate(\InflateContext $context, string $data, int $flush): string
+	{
+		$inflated = @inflate_add($context, $data, $flush);
+		if ($inflated === false) {
+			throw new TIOException('inflatestream_data_error', $this->_encoding);
+		}
+		$this->_streamEnded = inflate_get_status($context) === ZLIB_STREAM_END;
+		return $inflated;
 	}
 
 	/**
@@ -182,12 +264,13 @@ class TInflateStream extends TStreamDecorator implements IStreamDecoratorPooling
 	}
 
 	/**
-	 * Indicates whether the transform is exhausted (finished and the buffer is drained).
+	 * Indicates whether the transform is exhausted (finished and the buffer is drained).  A
+	 * stream that a fault ended is not at its end, so the next {@see read()} throws the fault.
 	 * @return bool Whether at the end of the decompressed stream.
 	 */
 	public function eof(): bool
 	{
-		return $this->_finished && strlen($this->_buffer) <= $this->_bufferPos;
+		return $this->_finished && $this->_failure === null && strlen($this->_buffer) <= $this->_bufferPos;
 	}
 
 	/**
