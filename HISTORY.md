@@ -1,4 +1,5 @@
 ## Version 4.3.3 - TBA
+BUG: `TEscCharsetConverter` knows ISO 8859-5 (`L`), 8859-9 (`M`), 8859-10, 8859-11, 8859-13, 8859-14, 8859-15, and 8859-16 by their ISO-IR final bytes, and `encodeEscapeCharset()` writes the G1 form of a 96-character set, `ESC - A` for ISO 8859-1, as in 4.4 (#1749); it wrote `ESC , A`, and `ESC - L` and `ESC - M` were not read. (belisoful)
 BUG: `TUrlMappingPattern` matches a `Verbs` list of only negations, such as `!DELETE`, against every other method and compares verbs without case, as in 4.4; such a list matched no request. (belisoful)
 BUG: `TAssetManager::copyDirectory()` honors its `atomic` option and the `Atomic` property and writes each file of a published directory through a temporary file; the files were always copied in place. (belisoful)
 BUG: `TTheme::applySkin()` applies a `<%! %>` init expression of a skin; it threw `theme_tag_unexpected`. (belisoful)
