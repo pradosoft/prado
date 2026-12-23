@@ -251,6 +251,88 @@ class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	/**
+	 * Every cut is rejected, whether the bytes end there or a complete stream follows.
+	 */
+	public function testBzip2RejectsAStreamTruncatedAnywhere(): void
+	{
+		$this->skipIfUnavailable(TBzip2Compressor::class);
+		$empty = bzcompress('', 1);
+		$hello = bzcompress('hello', 1);
+		$blocks = bzcompress(random_bytes(120000), 1);
+		foreach (['empty' => $empty, 'one block' => $hello, 'two blocks' => $blocks] as $name => $packed) {
+			for ($cut = 1; $cut < strlen($packed); $cut += $cut < 40 ? 1 : 1999) {
+				$truncated = substr($packed, 0, -$cut);
+				$this->assertBzip2Rejects($truncated, "The {$name} stream missing {$cut} bytes is rejected.");
+				$this->assertBzip2Rejects($truncated . $empty, "The {$name} stream missing {$cut} bytes is rejected before an empty stream.");
+				$this->assertBzip2Rejects($truncated . $hello, "The {$name} stream missing {$cut} bytes is rejected before another stream.");
+				$this->assertBzip2Rejects($hello . $truncated, "The {$name} stream missing {$cut} bytes is rejected after another stream.");
+			}
+		}
+	}
+
+	/**
+	 * Concatenated streams decode to the concatenated data, as bzip2 -d does.  An empty
+	 * stream at any position adds nothing and hides nothing after it.
+	 */
+	public function testBzip2DecodesEveryStream(): void
+	{
+		$this->skipIfUnavailable(TBzip2Compressor::class);
+		$blocks = random_bytes(120000);
+		$sequences = [
+			['hello', ' world'],
+			['', 'hello'],
+			['hello', ''],
+			['', '', 'hello', '', ' world', ''],
+			['', ''],
+			[$blocks, 'middle', $blocks],
+			range('a', 'z'),
+		];
+		foreach ($sequences as $i => $parts) {
+			$packed = implode('', array_map(fn (string $part): string => bzcompress($part, 1), $parts));
+			self::assertSame(implode('', $parts), TBzip2Compressor::decompress($packed), "Sequence {$i} decodes whole.");
+		}
+	}
+
+	/**
+	 * Every bit alignment of the end-of-stream marker ends a stream.
+	 */
+	public function testBzip2DecodesAcrossEveryEndAlignment(): void
+	{
+		$this->skipIfUnavailable(TBzip2Compressor::class);
+		$expected = '';
+		$packed = '';
+		for ($i = 0; $i < 200; $i++) {
+			$part = random_bytes(1 + $i);
+			$expected .= $part;
+			$packed .= bzcompress($part, 1) . bzcompress('', 1);
+		}
+		self::assertSame($expected, TBzip2Compressor::decompress($packed));
+	}
+
+	public function testBzip2RejectsTrailingData(): void
+	{
+		$this->skipIfUnavailable(TBzip2Compressor::class);
+		foreach (['', 'hello', random_bytes(120000)] as $data) {
+			$packed = bzcompress($data, 1);
+			foreach (['J', 'JUNK', "\0", "\0\0\0\0", 'B', 'BZh', 'BZh1', str_repeat('JUNK', 100)] as $trailer) {
+				$this->assertBzip2Rejects($packed . $trailer, 'The bytes ' . bin2hex($trailer) . ' after a stream of ' . strlen($data) . ' bytes are rejected.');
+			}
+		}
+	}
+
+	public function testBzip2RejectsACorruptHeaderOrChecksum(): void
+	{
+		$this->skipIfUnavailable(TBzip2Compressor::class);
+		$packed = bzcompress('hello', 1);
+		$end = strlen($packed) - 2;
+		foreach ([...range(0, 13), $end - 2, $end - 1, $end] as $i) {   // the header, block marker, and block CRC; the stream CRC
+			$corrupt = $packed;
+			$corrupt[$i] = chr(ord($corrupt[$i]) ^ 0x80);
+			$this->assertBzip2Rejects($corrupt, "A flipped bit in byte {$i} is rejected.");
+		}
+	}
+
 	public function testBzip2DecodesTheEmptyStream(): void
 	{
 		$this->skipIfUnavailable(TBzip2Compressor::class);
@@ -326,13 +408,33 @@ class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 		self::assertLessThan(48 * TTestCompressionBomb::MIB, memory_get_peak_usage() - $before, 'Decoding stops near the maximum.');
 	}
 
-	public function testBzip2ChecksTheMaxLengthAfterDecoding(): void
+	/**
+	 * A block of zeros decodes to about 46 MiB, so decoding stops within one block of the maximum.
+	 */
+	public function testBzip2MaxLengthStopsABombAfterABlock(): void
 	{
 		$this->skipIfUnavailable(TBzip2Compressor::class);
-		$packed = TBzip2Compressor::compress(str_repeat("\0", 2 * TTestCompressionBomb::MIB));
+		$packed = bzcompress(str_repeat("\0", 128 * TTestCompressionBomb::MIB), 9);
+		self::assertLessThan(1000, strlen($packed), 'The bomb is small.');
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
 		try {
 			TBzip2Compressor::decompress($packed, TTestCompressionBomb::MIB);
-			self::fail('bzip2 rejects data longer than the maximum.');
+			self::fail('The bomb is rejected.');
+		} catch (TIOException $e) {
+			self::assertSame('compression_output_too_large', $e->getErrorCode());
+		}
+		self::assertLessThan(96 * TTestCompressionBomb::MIB, memory_get_peak_usage() - $before, 'Decoding stops after one block.');
+	}
+
+	public function testBzip2MaxLengthCountsEveryStream(): void
+	{
+		$this->skipIfUnavailable(TBzip2Compressor::class);
+		$packed = TBzip2Compressor::compress('hello') . TBzip2Compressor::compress(' world');
+		self::assertSame('hello world', TBzip2Compressor::decompress($packed, 11));
+		try {
+			TBzip2Compressor::decompress($packed, 10);
+			self::fail('The streams together are longer than the maximum.');
 		} catch (TIOException $e) {
 			self::assertSame('compression_output_too_large', $e->getErrorCode());
 		}
@@ -471,6 +573,21 @@ class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 		} catch (TIOException $e) {
 			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode());
 		}
+	}
+
+	/**
+	 * @param string $data The bytes that are not whole bzip2 streams.
+	 * @param string $message The failure message.
+	 */
+	private function assertBzip2Rejects(string $data, string $message): void
+	{
+		try {
+			TBzip2Compressor::decompress($data);
+		} catch (TIOException $e) {
+			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode(), $message);
+			return;
+		}
+		self::fail($message);
 	}
 
 	/**

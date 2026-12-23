@@ -35,7 +35,7 @@ use Prado\Exceptions\TIOException;
  * |-------|--------------------------|------------------------------|
  * | gzip, zlib, deflate | {@see inflate()} in steps of {@see INFLATE_STEP} input bytes | one step, at most about 4 MiB |
  * | zstd, br | {@see measure()} counts the output in small steps, then decodes once | one step, discarded |
- * | bzip2 | whole, then the length is checked | the whole output |
+ * | bzip2 | a block at a time | one block, at most about 46 MiB |
  *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 4.4.0
