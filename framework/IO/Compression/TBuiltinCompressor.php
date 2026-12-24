@@ -160,12 +160,12 @@ abstract class TBuiltinCompressor implements ICompressor
 	 * @param int $maxLength The largest decompressed length in bytes.
 	 * @param int $step The compressed bytes decoded per step.
 	 * @param \Closure $add Decodes the next step: `fn (string $chunk): string|false`.
+	 * @param int $total The bytes already decoded, which count against the maximum.
 	 * @throws TIOException When the output passes $maxLength.
 	 * @return bool Whether the incremental decoder accepted the data.
 	 */
-	protected static function measure(string $data, int $maxLength, int $step, \Closure $add): bool
+	protected static function measure(string $data, int $maxLength, int $step, \Closure $add, int $total = 0): bool
 	{
-		$total = 0;
 		for ($offset = 0, $length = strlen($data); $offset < $length; $offset += $step) {
 			$output = $add(substr($data, $offset, $step));
 			if ($output === false) {
