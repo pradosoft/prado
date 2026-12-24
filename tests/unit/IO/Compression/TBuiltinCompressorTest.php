@@ -558,6 +558,156 @@ class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 		}
 	}
 
+	/** @return array<string, array{0: int}> The maximum lengths to decode under: none, and one the data fits. */
+	public static function zstdMaximumProvider(): array
+	{
+		return ['no maximum' => [0], 'a maximum' => [TTestCompressionBomb::MIB]];
+	}
+
+	/**
+	 * A frame cut off at any point is rejected, also before or after a whole frame.
+	 * @dataProvider zstdMaximumProvider
+	 */
+	public function testZstdRejectsATruncatedFrame(int $maxLength): void
+	{
+		$this->skipIfUnavailable(TZstdCompressor::class);
+		$hello = zstd_compress('hello');
+		$frames = [
+			'empty' => zstd_compress(''),
+			'raw' => $hello,
+			'compressed' => zstd_compress(str_repeat('abc def ', 40000)),
+			'several blocks' => zstd_compress(random_bytes(300000)),
+			'checksum' => self::zstdChecksumFrame(),
+			'skippable' => self::zstdSkippableFrame('ignored'),
+		];
+		foreach ($frames as $name => $frame) {
+			for ($cut = 1; $cut < strlen($frame); $cut += $cut < 60 ? 1 : 29989) {
+				$truncated = substr($frame, 0, -$cut);
+				$places = ['alone' => $truncated, 'after a frame' => $hello . $truncated];
+				if ($cut !== strlen($hello)) {   // a frame as long as the cut fills a raw block, which is then whole
+					$places['before a frame'] = $truncated . $hello;
+				}
+				foreach ($places as $place => $data) {
+					$this->assertRejects(TZstdCompressor::class, $data, $maxLength, "The {$name} frame missing {$cut} bytes, {$place}, is rejected.");
+				}
+			}
+		}
+	}
+
+	/**
+	 * Concatenated frames decode to the concatenated data and skippable frames to nothing,
+	 * as zstd -d does.
+	 * @dataProvider zstdMaximumProvider
+	 */
+	public function testZstdDecodesEveryFrame(int $maxLength): void
+	{
+		$this->skipIfUnavailable(TZstdCompressor::class);
+		$large = random_bytes(300000);
+		$skippable = self::zstdSkippableFrame('ignored');
+		$sequences = [
+			['hello world', zstd_compress('hello') . zstd_compress(' world')],
+			['hello', zstd_compress('') . zstd_compress('hello') . zstd_compress('')],
+			['hello', $skippable . zstd_compress('hello')],
+			['hello world', zstd_compress('hello') . $skippable . zstd_compress(' world') . $skippable],
+			['', $skippable],
+			['checksum' . 'hello', self::zstdChecksumFrame() . zstd_compress('hello')],
+			[$large . 'middle' . $large, zstd_compress($large) . zstd_compress('middle') . zstd_compress($large)],
+		];
+		foreach ($sequences as $i => [$expected, $packed]) {
+			self::assertSame($expected, TZstdCompressor::decompress($packed, $maxLength), "Sequence {$i} decodes whole.");
+		}
+	}
+
+	/**
+	 * A frame written as a stream does not declare its content size.
+	 * @dataProvider zstdMaximumProvider
+	 */
+	public function testZstdDecodesAStreamedFrame(int $maxLength): void
+	{
+		$this->skipIfUnavailable(TZstdCompressor::class);
+		$context = zstd_compress_init();
+		$data = random_bytes(200000);
+		$packed = zstd_compress_add($context, $data) . zstd_compress_add($context, 'end', true);
+		self::assertSame($data . 'end', TZstdCompressor::decompress($packed, $maxLength));
+		$this->assertRejects(TZstdCompressor::class, substr($packed, 0, -1), $maxLength, 'The streamed frame missing a byte is rejected.');
+	}
+
+	/**
+	 * @dataProvider zstdMaximumProvider
+	 */
+	public function testZstdRejectsDamagedData(int $maxLength): void
+	{
+		$this->skipIfUnavailable(TZstdCompressor::class);
+		$hello = zstd_compress('hello');
+		$checksum = self::zstdChecksumFrame();
+		$checksum[-1] = chr(ord($checksum[-1]) ^ 1);
+		$size = $hello;
+		$size[5] = "\x06";   // the declared content size, one more than the frame holds
+		$reserved = $hello;
+		$reserved[6] = chr(ord($reserved[6]) | 0x06);   // the reserved block type
+		$damaged = [
+			'trailing bytes' => $hello . 'JUNK',
+			'a trailing zero' => $hello . "\0",
+			'trailing junk past a header' => $hello . str_repeat('JUNK', 50),
+			'a wrong checksum' => $checksum,
+			'a wrong content size' => $size,
+			'a reserved block type' => $reserved,
+			'a damaged later frame' => $hello . $reserved,
+		];
+		foreach ($damaged as $name => $data) {
+			$this->assertRejects(TZstdCompressor::class, $data, $maxLength, "Data with {$name} is rejected.");
+		}
+	}
+
+	/**
+	 * The maximum counts the output of every frame, and a bomb behind a small frame stops early.
+	 */
+	public function testZstdMaxLengthCountsEveryFrame(): void
+	{
+		$this->skipIfUnavailable(TZstdCompressor::class);
+		$packed = zstd_compress('hello') . zstd_compress(' world');
+		self::assertSame('hello world', TZstdCompressor::decompress($packed, 11));
+		$bomb = zstd_compress('hello') . zstd_compress(str_repeat("\0", 128 * TTestCompressionBomb::MIB), 1);
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
+		foreach ([[$packed, 10], [$packed, 5], [$bomb, TTestCompressionBomb::MIB]] as [$data, $maxLength]) {
+			try {
+				TZstdCompressor::decompress($data, $maxLength);
+				self::fail('The frames together are longer than the maximum.');
+			} catch (TIOException $e) {
+				self::assertSame('compression_output_too_large', $e->getErrorCode());
+				self::assertStringContainsString((string) $maxLength, str_replace(',', '', $e->getMessage()), 'The message names the whole maximum.');
+			}
+		}
+		self::assertLessThan(48 * TTestCompressionBomb::MIB, memory_get_peak_usage() - $before, 'Decoding stops near the maximum.');
+	}
+
+	/**
+	 * zstd_uncompress allocates the content size a frame declares.  Under a maximum, a frame
+	 * that holds less is rejected before that.
+	 */
+	public function testZstdMaxLengthRejectsAFalseContentSizeBeforeAllocatingIt(): void
+	{
+		$this->skipIfUnavailable(TZstdCompressor::class);
+		$frame = "\x28\xb5\x2f\xfd\xe0" . pack('P', 512 * TTestCompressionBomb::MIB) . "\x29\x00\x00hello";
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
+		$this->assertRejects(TZstdCompressor::class, $frame, TTestCompressionBomb::MIB, 'The frame holds 5 bytes and declares 512 MiB.');
+		self::assertLessThan(48 * TTestCompressionBomb::MIB, memory_get_peak_usage() - $before);
+	}
+
+	/** @return string The zstd frame of 'checksum', a raw block with a content checksum, which the extension does not write. */
+	private static function zstdChecksumFrame(): string
+	{
+		return "\x28\xb5\x2f\xfd\x24\x08\x41\x00\x00checksum" . substr(strrev(hash('xxh64', 'checksum', true)), 0, 4);
+	}
+
+	/** @return string A skippable zstd frame, which holds user data and decodes to nothing. */
+	private static function zstdSkippableFrame(string $content): string
+	{
+		return "\x50\x2a\x4d\x18" . pack('V', strlen($content)) . $content;
+	}
+
 	/**
 	 * Empty data under a maximum measures nothing, and the whole-string decoder then
 	 * rejects it.
@@ -581,8 +731,19 @@ class TBuiltinCompressorTest extends \PHPUnit\Framework\TestCase
 	 */
 	private function assertBzip2Rejects(string $data, string $message): void
 	{
+		$this->assertRejects(TBzip2Compressor::class, $data, 0, $message);
+	}
+
+	/**
+	 * @param class-string<TBuiltinCompressor> $codec
+	 * @param string $data The bytes that do not decode.
+	 * @param int $maxLength The maximum length to decode under.
+	 * @param string $message The failure message.
+	 */
+	private function assertRejects(string $codec, string $data, int $maxLength, string $message): void
+	{
 		try {
-			TBzip2Compressor::decompress($data);
+			$codec::decompress($data, $maxLength);
 		} catch (TIOException $e) {
 			self::assertSame('builtincompressor_decompress_failed', $e->getErrorCode(), $message);
 			return;
