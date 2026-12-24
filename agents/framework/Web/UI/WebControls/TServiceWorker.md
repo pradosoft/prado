@@ -26,7 +26,7 @@ Registers the page's service worker of [TServiceWorkerModule](../../Services/Ser
 
 ## Rendering
 
-- `onPreRender()` registers when the control is enabled, the request is not a callback, the module and worker are enabled, and the worker's scope controls the request path (`getPageWorker()`).
+- `onPreRender()` registers when the control is enabled, the request is not a callback, the page's `ClientSupportsJavaScript` is true (false in a `TDocumentPage`), the module and worker are enabled, and the worker's scope controls the request path (`getPageWorker()`).
 - With a page form: end script under the key `prado:serviceworker` (`SCRIPT_KEY`); a second TServiceWorker replaces the first.
 - Without a form (no end scripts render): `render()` writes the pending script files and the registration block in place, in the head when the module added it.
 - `findModule($app, $id)` (static) is shared with [TWebManifest](TWebManifest.md).

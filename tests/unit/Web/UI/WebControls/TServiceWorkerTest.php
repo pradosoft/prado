@@ -10,6 +10,7 @@ use Prado\Test\Unit\PradoUnit;
 use Prado\Web\Services\ServiceWorker\TServiceWorkerModule;
 use Prado\Web\Services\TPageService;
 use Prado\Web\TAssetManager;
+use Prado\Web\UI\TDocumentPage;
 use Prado\Web\UI\THtmlWriter;
 use Prado\Web\UI\TPage;
 use Prado\Web\UI\TForm;
@@ -176,6 +177,30 @@ class TServiceWorkerTest extends TestCase
 		$control->onPreRender(null);
 		$this->assertArrayNotHasKey(TServiceWorker::SCRIPT_KEY, $this->endScripts($control));
 		$this->assertNull($control->getServiceWorkerDefinition());
+	}
+
+	public function testRegistersNothingWithoutClientJavaScript()
+	{
+		$this->createApp();
+		foreach ([true, false] as $withForm) {
+			$page = new TServiceWorkerTestPage();
+			$page->setClientSupportsJavaScript(false);
+			$control = $this->createControl($page, $withForm);
+			$control->onPreRender(null);
+			$this->assertArrayNotHasKey(TServiceWorker::SCRIPT_KEY, $this->endScripts($control));
+			$tw = new TTextWriter();
+			$control->render(new THtmlWriter($tw));
+			$this->assertSame('', $tw->flush());
+		}
+	}
+
+	public function testRendersNothingInADocumentPage()
+	{
+		$this->createApp();
+		$page = new TDocumentPage();
+		$page->getControls()->add('<p>Invoice</p>');
+		$page->getControls()->add(new TServiceWorker());
+		$this->assertSame('<p>Invoice</p>', $page->renderDocument());
 	}
 
 	public function testWithoutAModuleRegistersNothing()

@@ -35,8 +35,9 @@ use Prado\Web\Services\ServiceWorker\TServiceWorkerModule;
  * The worker is {@see setWorker Worker}, else the page's selection
  * ({@see TServiceWorkerModule::getPageWorkerName()}). It registers when the
  * module and the worker are enabled and the worker's scope controls the page's
- * URL. It registers once per page load, not in callbacks; a second
- * TServiceWorker of the page replaces the registration of the first.
+ * URL. It registers once per page load, not in callbacks and not in a page
+ * without client JavaScript; a second TServiceWorker of the page replaces the
+ * registration of the first.
  *
  * The registration runs at the end of the page form. A page without a
  * {@see TForm} renders no end scripts, so there the control renders the
@@ -114,7 +115,8 @@ class TServiceWorker extends \Prado\Web\UI\TControl
 
 	/**
 	 * Registers the worker of the page: at the end of the page form, or, on a
-	 * page without a form, for {@see render()}.
+	 * page without a form, for {@see render()}. A callback, and a page without
+	 * client JavaScript such as a {@see \Prado\Web\UI\TDocumentPage}, register none.
 	 * @param \Prado\TEventParameter $param event parameter
 	 */
 	public function onPreRender($param)
@@ -122,7 +124,7 @@ class TServiceWorker extends \Prado\Web\UI\TControl
 		parent::onPreRender($param);
 		$this->_script = null;
 		$page = $this->getPage();
-		if (!$this->getEnabled(true) || $page->getIsCallback() || ($worker = $this->getServiceWorkerDefinition()) === null) {
+		if (!$this->getEnabled(true) || $page->getIsCallback() || !$page->getClientSupportsJavaScript() || ($worker = $this->getServiceWorkerDefinition()) === null) {
 			return;
 		}
 		$module = $this->getServiceWorkerModule();
