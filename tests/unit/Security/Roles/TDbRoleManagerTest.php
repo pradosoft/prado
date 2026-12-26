@@ -661,7 +661,6 @@ class TDbRoleManagerTestable extends TDbRoleManager
 	public function injectGateway(TTableGateway $gateway): void
 	{
 		$prop = new \ReflectionProperty(TDbRoleManager::class, '_gateway');
-		$prop->setAccessible(true);
 		$prop->setValue($this, $gateway);
 	}
 
@@ -696,21 +695,18 @@ class TDbRoleManagerTestable extends TDbRoleManager
 	public function exposedBuildSearchCondition(string $pattern, string $mode, bool $caseSensitive): array
 	{
 		$refMethod = new \ReflectionMethod($this, 'buildSearchCondition');
-		$refMethod->setAccessible(true);
 		return $refMethod->invoke($this, $pattern, $mode, $caseSensitive);
 	}
 
 	public function exposedWildcardToSqlLike(string $pattern): string
 	{
 		$refMethod = new \ReflectionMethod($this, 'wildcardToSqlLike');
-		$refMethod->setAccessible(true);
 		return $refMethod->invoke($this, $pattern);
 	}
 
 	public function exposedEscapeLikeValue(string $value): string
 	{
 		$refMethod = new \ReflectionMethod($this, 'escapeLikeValue');
-		$refMethod->setAccessible(true);
 		return $refMethod->invoke($this, $value);
 	}
 

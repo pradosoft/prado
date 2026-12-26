@@ -261,7 +261,6 @@ class TDbUserManagerTestable extends TDbUserManager
 	public function injectFactory(TDbUser $factory): void
 	{
 		$prop = new \ReflectionProperty(TDbUserManager::class, '_userFactory');
-		$prop->setAccessible(true);
 		$prop->setValue($this, $factory);
 	}
 
@@ -286,7 +285,6 @@ class TDbUserManagerTestable extends TDbUserManager
 	private function setInitializedFlag(bool $value): void
 	{
 		$prop = new \ReflectionProperty(TDbUserManager::class, '_initialized');
-		$prop->setAccessible(true);
 		$prop->setValue($this, $value);
 	}
 

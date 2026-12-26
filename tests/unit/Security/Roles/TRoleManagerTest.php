@@ -626,7 +626,6 @@ class TRoleManagerTestable extends TRoleManager
 	public function exposedValidateSearchParams(string $mode, int $offset, ?int $limit): void
 	{
 		$refMethod = new \ReflectionMethod($this, 'validateSearchParams');
-		$refMethod->setAccessible(true);
 		$refMethod->invoke($this, $mode, $offset, $limit);
 	}
 
