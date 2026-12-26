@@ -15,6 +15,7 @@ use Prado\Exceptions\TInvalidDataTypeException;
 use Prado\Exceptions\TInvalidOperationException;
 use Prado\Prado;
 use Prado\Security\Behaviors\IDigestAuthUserManager;
+use Prado\Security\Traits\TUserManagerTrait;
 use Prado\TApplication;
 use Prado\TComponentReflection;
 use Prado\TPropertyValue;
@@ -108,6 +109,7 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 {
 	use TInitializedTrait;
 	use TModuleConfigurationFileTrait;
+	use TUserManagerTrait;
 
 	/** Default guest name. @since 4.4.0 */
 	public const DEFAULT_GUEST_NAME = 'Guest';
@@ -133,10 +135,6 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 	 * @since 4.4.0
 	 */
 	private $_userProperties = [];
-	/**
-	 * @var string guest name
-	 */
-	private $_guestName;
 	/**
 	 * @var list<string> guest-default role names stored lowercase (see
 	 *   {@see $_roles}); {@see getUser()} canonicalizes them before assignment
@@ -313,10 +311,10 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 					if ($guestName !== null) {
 						$this->setGuestName($guestName);
 					}
-					// `roles` accepts a CSV string or PHP array; ensureArrayOfType
+					// `roles` accepts a CSV string or PHP array; parseNameList
 					// normalizes both to a flat list of trimmed names.
 					$guestRoles = $this->getGuestRolesDirect();
-					foreach (TPropertyValue::ensureArrayOfType($lUser['roles'] ?? '', TPropertyValue::TYPE_STRING, $nameFlags) as $role) {
+					foreach ($this->parseNameList($lUser['roles'] ?? '') as $role) {
 						$lower = strtolower($role);
 						$canonical[$lower] ??= $role;
 						if (!in_array($lower, $guestRoles, true)) {
@@ -339,7 +337,7 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 				}
 				$lname = strtolower($name);
 				$users[$lname] = TPropertyValue::ensureString($lUser['password'] ?? '');
-				foreach (TPropertyValue::ensureArrayOfType($lUser['roles'] ?? '', TPropertyValue::TYPE_STRING, $nameFlags) as $role) {
+				foreach ($this->parseNameList($lUser['roles'] ?? '') as $role) {
 					$lower = strtolower($role);
 					$canonical[$lower] ??= $role;
 					if (!in_array($lower, $roles[$lname] ?? [], true)) {
@@ -367,7 +365,7 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 					continue;
 				}
 				$lowerRole = strtolower($name);
-				foreach (TPropertyValue::ensureArrayOfType($lRole['users'] ?? '', TPropertyValue::TYPE_STRING, $nameFlags) as $user) {
+				foreach ($this->parseNameList($lRole['users'] ?? '') as $user) {
 					$ulname = strtolower($user);
 					if (!in_array($lowerRole, $roles[$ulname] ?? [], true)) {
 						$roles[$ulname][] = $lowerRole;
@@ -383,6 +381,36 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 	}
 
 	/**
+	 * Returns the user entry keys that are directives. Every other key of a
+	 * user entry is an extra property of the user.
+	 * @return string[] the reserved keys in lower case.
+	 * @since 4.4.0
+	 */
+	protected function getReservedUserKeys(): array
+	{
+		return ['name', 'password', 'roles', 'isguest'];
+	}
+
+	/**
+	 * Splits a list of user or role names. A string is split at each comma and an
+	 * array is taken element by element. Names are trimmed and blank names are dropped.
+	 * @param mixed $value a comma-separated string or an array of names.
+	 * @return string[] the names in their given order and casing.
+	 * @since 4.4.0
+	 */
+	protected function parseNameList($value): array
+	{
+		if (is_string($value)) {
+			$value = explode(',', $value);
+		}
+		return array_values(TPropertyValue::ensureArrayOfType(
+			$value,
+			TPropertyValue::TYPE_STRING,
+			TPropertyValue::FILTER_TRIM_VALUE | TPropertyValue::FILTER_BLANK
+		));
+	}
+
+	/**
 	 * Returns the extra attributes from a raw user entry array, excluding the
 	 * built-in keys `name`, `password`, `roles`, and `isguest` in any casing.
 	 *
@@ -394,7 +422,7 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 	 */
 	private function _filterUserExtra(array $user): array
 	{
-		$skip = ['name' => true, 'password' => true, 'roles' => true, 'isguest' => true];
+		$skip = array_flip($this->getReservedUserKeys());
 		$extra = [];
 		foreach ($user as $key => $val) {
 			if (!isset($skip[strtolower($key)])) {
@@ -706,26 +734,6 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 	}
 
 	/**
-	 * Returns the name assigned to guest users.
-	 * @return string guest name, defaults to 'Guest'.
-	 */
-	public function getGuestName()
-	{
-		return $this->_guestName;
-	}
-
-	/**
-	 * Sets the name used for guest users.
-	 * @param string $value name to be used for guest users.
-	 * @return static this instance.
-	 */
-	public function setGuestName($value)
-	{
-		$this->_guestName = $value;
-		return $this;
-	}
-
-	/**
 	 * Returns the password storage mode.
 	 *
 	 * The value is the canonical constant NAME (`'SHA1'`, `'Bcrypt'`, …), not
@@ -839,7 +847,8 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 			foreach ($this->getGuestPropertiesDirect() as $prop => $value) {
 				$user->setSubProperty($prop, $value);
 			}
-			return $this->onFinalizeUser($user);
+			$this->onFinalizeUser($user);
+			return $user;
 		}
 
 		$username = strtolower($username);
@@ -858,19 +867,7 @@ class TUserManager extends \Prado\TModule implements IUserManager, IDigestAuthUs
 		foreach ($this->getUserProperties()[$username] ?? [] as $prop => $value) {
 			$user->setSubProperty($prop, $value);
 		}
-		return $this->onFinalizeUser($user);
-	}
-
-	/**
-	 * Raises the `onFinalizeUser` event so attached handlers can adjust a user
-	 * object after creation, before {@see getUser()} returns it.
-	 * @param TUser $user the user to finalize
-	 * @return TUser the finalized user
-	 * @since 4.4.0
-	 */
-	public function onFinalizeUser($user)
-	{
-		$this->raiseEvent('onFinalizeUser', $this, $user);
+		$this->onFinalizeUser($user);
 		return $user;
 	}
 
