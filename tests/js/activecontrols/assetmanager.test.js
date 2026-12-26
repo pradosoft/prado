@@ -55,7 +55,9 @@ function recordElementWrites() {
 
 beforeEach(() => {
 	scripts().loadedAssets = [];
+	scripts().loadingAssets = {};
 	styles().loadedAssets = [];
+	styles().loadingAssets = {};
 });
 
 afterEach(() => {
@@ -67,12 +69,26 @@ afterEach(() => {
 
 describe('Prado.AssetManagerClass.normalizeAsset', () => {
 	it('wraps a url in an object', () => {
-		expect(scripts().normalizeAsset('/a.js')).toEqual({ url: '/a.js' });
+		expect(scripts().normalizeAsset('/a.js')).toEqual({ url: '/a.js', async: false, defer: false });
 	});
 
 	it('keeps an object with a url', () => {
-		const asset = { url: '/a.js', defer: true };
-		expect(scripts().normalizeAsset(asset)).toBe(asset);
+		const asset = { url: ' /a.js ', defer: true, integrity: 'sha384-aaaa', media: 'print', timestamp: 'v' };
+		expect(scripts().normalizeAsset(asset)).toEqual({ url: '/a.js', async: false, defer: true, integrity: 'sha384-aaaa', media: 'print', timestamp: 'v' });
+	});
+
+	it('keeps only the known attributes, and async and defer only when true', () => {
+		const asset = JSON.parse('{"url":"/a.js","async":"false","defer":1,"onload":"x","innerHTML":"y","__proto__":{"polluted":true}}');
+		expect(scripts().normalizeAsset(asset)).toEqual({ url: '/a.js', async: false, defer: false });
+		expect({}.polluted).toBeUndefined();
+	});
+
+	it('refuses an entry whose integrity is no string, and a blank url', () => {
+		expect(scripts().normalizeAsset({ url: '/a.js', integrity: {} })).toBeNull();
+		expect(scripts().normalizeAsset({ url: '/a.js', integrity: '' })).toBeNull();
+		expect(scripts().normalizeAsset({ url: ' ' })).toBeNull();
+		expect(scripts().normalizeAsset({ url: '#top' })).toBeNull();
+		expect(scripts().normalizeAsset('?x=1')).toBeNull();
 	});
 
 	it('gives null for an entry without a string url', () => {
@@ -169,11 +185,50 @@ describe('Prado.StyleSheetManager.createAssetElement', () => {
 describe('Prado.AssetManagerClass.ensureAssetIsLoaded', () => {
 	it('adds the element of an object entry once', () => {
 		expect(scripts().ensureAssetIsLoaded({ url: 'https://cdn.example.com/a.js', integrity: 'sha384-aaaa' })).toBe(false);
-		expect(scripts().ensureAssetIsLoaded({ url: 'https://cdn.example.com/a.js', integrity: 'sha384-aaaa' })).toBe(true);
-		expect(scripts().ensureAssetIsLoaded('https://cdn.example.com/a.js')).toBe(true);
+		expect(scripts().ensureAssetIsLoaded({ url: 'https://cdn.example.com/a.js', integrity: 'sha384-aaaa' })).toBe(false);
 		const elements = added('script');
 		expect(elements).toHaveLength(1);
 		expect(elements[0].getAttribute('integrity')).toBe('sha384-aaaa');
+		elements[0].onload(new Event('load'));
+		expect(scripts().ensureAssetIsLoaded('https://cdn.example.com/a.js')).toBe(true);
+		expect(added('script')).toHaveLength(1);
+	});
+
+	it('makes a second caller wait for a script that is loading', () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		scripts().ensureAssetIsLoaded('/js/lib.js', first);
+		expect(scripts().isAssetLoaded('/js/lib.js')).toBe(false);
+		expect(scripts().ensureAssetIsLoaded({ url: '/js/lib.js?v=2', timestamp: 'v' }, second)).toBe(false);
+		expect(added('script')).toHaveLength(1);
+		expect(second).not.toHaveBeenCalled();
+		added('script')[0].onload(new Event('load'));
+		expect(first).toHaveBeenCalledTimes(1);
+		expect(second).toHaveBeenCalledTimes(1);
+		expect(scripts().isAssetLoaded('/js/lib.js')).toBe(true);
+		expect(scripts().loadingAssets).toEqual({});
+	});
+
+	it('requests a script again after it failed to load', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		scripts().ensureAssetIsLoaded('/js/gone.js', vi.fn());
+		added('script')[0].onerror(new Event('error'));
+		expect(scripts().isAssetLoaded('/js/gone.js')).toBe(false);
+		expect(scripts().ensureAssetIsLoaded('/js/gone.js', vi.fn())).toBe(false);
+		expect(added('script')).toHaveLength(2);
+	});
+
+	it('marks a stylesheet as loaded when its element is added', () => {
+		expect(styles().ensureAssetIsLoaded('/css/a.css')).toBe(false);
+		expect(styles().ensureAssetIsLoaded('/css/a.css')).toBe(true);
+		expect(added('link')).toHaveLength(1);
+	});
+
+	it('compares two spellings of one url as equal', () => {
+		scripts().markAssetAsLoaded('https://cdn.example.com/lib/a.js');
+		expect(scripts().ensureAssetIsLoaded('https://CDN.Example.com:443/lib/a.js')).toBe(true);
+		expect(scripts().ensureAssetIsLoaded('https://cdn.example.com/lib/x/../a.js')).toBe(true);
+		expect(added('script')).toHaveLength(0);
 	});
 
 	it('skips an entry without a url', () => {
@@ -242,6 +297,32 @@ describe('Prado.CallbackRequest.loadScripts', () => {
 		expect(added('script')).toHaveLength(2);
 		added('script')[1].onload();
 		expect(done).toHaveBeenCalledTimes(1);
+	});
+
+	it('makes a second callback wait for the script the first one is loading', () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		request(['/js/lib.js']).loadScripts(first);
+		request(['/js/lib.js']).loadScripts(second);
+		expect(added('script')).toHaveLength(1);
+		expect(second).not.toHaveBeenCalled();
+		added('script')[0].onload();
+		expect(first).toHaveBeenCalledTimes(1);
+		expect(second).toHaveBeenCalledTimes(1);
+	});
+
+	it('loads a long list of async scripts without recursion', () => {
+		const done = vi.fn();
+		const list = Array.from({ length: 20000 }, () => ({ url: '/js/same.js', async: true }));
+		request(list).loadScripts(done);
+		expect(added('script')).toHaveLength(1);
+		expect(done).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not treat an async value other than true as async', () => {
+		const done = vi.fn();
+		request([{ url: '/js/a.js', async: 'false' }, '/js/b.js']).loadScripts(done);
+		expect(added('script')).toHaveLength(1);
 	});
 });
 

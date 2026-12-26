@@ -20,7 +20,7 @@ TAssetPosition is where the scripts of a [TAssetBundle](TAssetBundle.md) render.
 ## Gotchas
 
 - Head scripts run before form scripts. The scripts of a bundle that a `Head` bundle requires render in the head too, and are not rendered again in the form.
-- A `Head` bundle is registered before the form renders. Registering one during the form render throws, as `registerHeadScriptFile()` does.
+- A `Head` bundle is registered before the head renders. One registered after the head scripts rendered, or while the form renders, registers its scripts in the form.
 - Stylesheets always render in the head.
 
 ## See Also

@@ -32,6 +32,23 @@ class TClientScriptManagerBundlesTestPage extends TPage
 	}
 }
 
+class TClientScriptManagerBundlesTestHooks extends TClientScriptManager
+{
+	public array $calls = [];
+
+	protected function getScriptPackageFolder($script)
+	{
+		$this->calls[] = $script;
+		return parent::getScriptPackageFolder($script);
+	}
+
+	protected function getStylePackageFolder($script)
+	{
+		$this->calls[] = $script;
+		return parent::getStylePackageFolder($script);
+	}
+}
+
 class TClientScriptManagerBundlesTest extends TestCase
 {
 	use TAssetBundleFixtureTrait;
@@ -153,6 +170,130 @@ class TClientScriptManagerBundlesTest extends TestCase
 			$replayed->$method(...$params);
 		}
 		$this->assertSame($cs->getScriptUrls(), $replayed->getScriptUrls());
+	}
+
+	public function testOutputCacheRecordsTheBundleAndNotItsFiles(): void
+	{
+		$this->add('core', [], [['path' => 'core.js', 'defer' => true]], ['core.css']);
+		$this->add('charts', 'core', [['path' => 'charts.js', 'defer' => true]]);
+		$page = new TClientScriptManagerBundlesTestPage();
+		$cs = $this->cs($page);
+		$cs->registerBundle('charts');
+		$cs->registerScriptFile('own', '/own.js');
+		$this->assertSame(['registerBundle', 'registerScriptFile'], array_column($page->actions, 1));
+
+		$replayed = $this->cs();
+		foreach ($page->actions as [, $method, $params]) {
+			$replayed->$method(...$params);
+		}
+		$this->assertSame($cs->getCallbackScriptList(), $replayed->getCallbackScriptList());
+		$this->assertSame($this->styleFiles($cs), $this->styleFiles($replayed));
+		$this->assertSame(
+			"<script src=\"/b/core/core.js\" defer></script>\n<script src=\"/b/charts/charts.js\" defer></script>\n<script src=\"/own.js\"></script>\n",
+			$this->render($replayed, 'renderScriptFilesBegin')
+		);
+	}
+
+	public function testFailedRegistrationRegistersNothingAndFailsAgain(): void
+	{
+		$this->add('core', [], ['core.js'], ['core.css']);
+		$typo = new TAssetBundle();
+		$typo->setID('typo');
+		$typo->setFolder($this->bundleFolderPath('nothere'));
+		$typo->addScript('a.js');
+		$this->manager()->addBundle($typo);
+		$this->add('page', ['core', 'typo'], ['page.js']);
+		$cs = $this->cs();
+		for ($i = 0; $i < 2; $i++) {
+			try {
+				$cs->registerBundle('page');
+				$this->fail('A bundle with a missing folder was registered');
+			} catch (TConfigurationException $e) {
+				$this->assertSame('assetbundle_folder_invalid', $e->getErrorCode());
+			}
+			$this->assertSame([], $cs->getScriptUrls());
+			$this->assertSame([], $this->styleFiles($cs));
+			$this->assertSame([], PradoUnit::getProp($cs, '_registeredBundles'));
+		}
+	}
+
+	#[DataProvider('modes')]
+	public function testMissingFileThrowsInEveryMode(string $mode): void
+	{
+		Prado::getApplication()->setMode($mode);
+		$bundle = new TAssetBundle();
+		$bundle->setID('charts');
+		$bundle->setFolder($this->bundleFolder('charts', ['charts.js' => 'var a;']));
+		$bundle->addScript('missing.js');
+		$this->manager()->addBundle($bundle);
+		try {
+			$this->cs()->registerBundle('charts');
+			$this->fail('A missing file was registered');
+		} catch (TConfigurationException $e) {
+			$this->assertSame('assetbundle_file_missing', $e->getErrorCode());
+		}
+	}
+
+	#[DataProvider('modes')]
+	public function testQueryAndFragmentOfAPathStayOnTheUrl(string $mode): void
+	{
+		Prado::getApplication()->setMode($mode);
+		$this->_assets->setAppendTimestamp(true);
+		$bundle = new TAssetBundle();
+		$bundle->setID('charts');
+		$bundle->setFolder($this->bundleFolder('charts', ['charts.js' => 'var a = 1;', 'charts.css' => 'a { color: red; }']));
+		$bundle->setScripts(['charts.js?x=2#main']);
+		$bundle->setStyleSheets(['charts.css#top']);
+		$this->manager()->addBundle($bundle);
+		$cs = $this->cs();
+		$cs->registerBundle('charts');
+		$name = $mode === TApplicationMode::Debug ? 'charts' : 'charts.min';
+		$published = $this->_assets->getPublishedPath($this->bundleFolderPath('charts'));
+		$url = $this->_assets->getPublishedUrl($this->bundleFolderPath('charts'));
+		$var = $this->_assets->getTimestampVar();
+		$script = $url . '/' . $name . '.js?' . $var . '=' . filemtime($published . '/' . $name . '.js') . '&x=2#main';
+		$this->assertSame([$script], $cs->getScriptUrls());
+		$this->assertSame([$url . '/' . $name . '.css?' . $var . '=' . filemtime($published . '/' . $name . '.css') . '#top'], $this->styleFiles($cs));
+		$this->assertSame([['url' => $script, 'timestamp' => $var]], $cs->getCallbackScriptList());
+		$this->assertSame([], glob(dirname($published) . '/*.js'));
+	}
+
+	public function testTimestampVarIsEncodedAndAnEmptyOneAddsNothing(): void
+	{
+		$this->_assets->setAppendTimestamp(true);
+		$this->_assets->setTimestampVar('t+s');
+		$folder = $this->bundleFolder('charts', ['a.js' => 'var a;', 'b.js' => 'var b;']);
+		foreach (['one' => 'a.js', 'two' => 'b.js'] as $id => $path) {
+			$bundle = new TAssetBundle();
+			$bundle->setID($id);
+			$bundle->setFolder($folder);
+			$bundle->addScript($path);
+			$this->manager()->addBundle($bundle);
+		}
+		$cs = $this->cs();
+		$cs->registerBundle('one');
+		$this->assertStringContainsString('/a.js?t%2Bs=', $cs->getScriptUrls()[0]);
+		$this->assertSame('t+s', $cs->getCallbackScriptList()[0]['timestamp']);
+		$this->_assets->setTimestampVar('');
+		$cs->registerBundle('two');
+		$this->assertStringEndsWith('/b.js', $cs->getScriptUrls()[1]);
+		$this->assertSame($cs->getScriptUrls()[1], $cs->getCallbackScriptList()[1]);
+	}
+
+	public function testPackageFoldersComeFromTheSubclassHooks(): void
+	{
+		$cs = new TClientScriptManagerBundlesTestHooks(new TPage());
+		$cs->registerPradoScript('prado');
+		$cs->registerPradoStyle('jquery-ui');
+		$this->assertContains('jquery/jquery.js', $cs->calls);
+		$this->assertContains('prado/prado.js', $cs->calls);
+		$this->assertContains('jquery-ui/themes/base/jquery-ui.css', $cs->calls);
+	}
+
+	public function testScriptPackageNameWithTheStylePrefixThrows(): void
+	{
+		$this->expectException(TInvalidOperationException::class);
+		$this->cs()->registerPradoScript('style:jquery-ui');
 	}
 
 	public function testPackageRegisteredInternallyIsRecorded(): void
@@ -427,6 +568,57 @@ class TClientScriptManagerBundlesTest extends TestCase
 
 	// ---- position ----
 
+	public function testHeadBundleRegisteredAfterTheHeadRendersInTheForm(): void
+	{
+		$this->add('late', [], ['late.js'], [], 'Head');
+		$cs = $this->cs();
+		$this->assertSame('', $this->render($cs, 'renderHeadScriptFiles'));
+		$cs->registerBundle('late');
+		$this->assertSame("<script src=\"/b/late/late.js\"></script>\n", $this->render($cs, 'renderScriptFilesBegin'));
+	}
+
+	public function testHeadPackageRegisteredWhileTheFormRendersGoesToTheForm(): void
+	{
+		$this->manager()->getBundle('jquery')->setPosition('Head');
+		$page = new TPage();
+		PradoUnit::setProp($page, '_inFormRender', true);
+		$cs = $this->cs($page);
+		$cs->registerPradoScript('prado');
+		$this->assertStringContainsString('jquery.js', $this->render($cs, 'renderScriptFilesBegin'));
+	}
+
+	public function testHeadScriptOfThePageIsTheScriptOfTheBundle(): void
+	{
+		$this->add('lib', [], ['lib.js'], [], 'Head');
+		$this->add('user', 'lib', ['user.js']);
+		$cs = $this->cs();
+		$cs->registerHeadScriptFile('mine', '/b/lib/lib.js', true);
+		$cs->registerBundle('user');
+		$this->assertSame("<script src=\"/b/lib/lib.js\"></script>\n", $this->render($cs, 'renderHeadScriptFiles'));
+		$this->assertSame("<script src=\"/b/user/user.js\"></script>\n", $this->render($cs, 'renderScriptFilesBegin'));
+	}
+
+	public function testRenderedScriptKeepsItsAttributes(): void
+	{
+		$this->add('an', [], [['path' => 'an.js', 'async' => true]], [], 'Head');
+		$this->add('dep', 'an', ['dep.js']);
+		$cs = $this->cs();
+		$cs->registerBundle('an');
+		$this->assertSame("<script src=\"/b/an/an.js\" async></script>\n", $this->render($cs, 'renderHeadScriptFiles'));
+		$cs->registerBundle('dep');
+		$this->assertSame([['url' => '/b/an/an.js', 'async' => true], '/b/dep/dep.js'], $cs->getCallbackScriptList());
+	}
+
+	public function testRequirementLosesDeferWhenItsDependentIsRegisteredWithoutIt(): void
+	{
+		$this->add('base', [], [['path' => 'base.js', 'defer' => true]]);
+		$this->add('widget', 'base', [['path' => 'widget.js', 'defer' => true]]);
+		$cs = $this->cs();
+		$cs->registerScriptFile('own', '/b/widget/widget.js');
+		$cs->registerBundle('widget');
+		$this->assertSame("<script src=\"/b/widget/widget.js\"></script>\n<script src=\"/b/base/base.js\"></script>\n", $this->render($cs, 'renderScriptFilesBegin'));
+	}
+
 	public function testHeadBundleRendersItsRequirementsInTheHead(): void
 	{
 		$this->add('core', [], ['core.js']);
@@ -582,6 +774,17 @@ class TClientScriptManagerBundlesTest extends TestCase
 			['url' => 'https://cdn.example.com/a.css', 'integrity' => 'sha384-bbbb'],
 		], $cs->getCallbackStyleSheetList());
 		$this->assertSame(['/b/core/core.js', 'https://cdn.example.com/a.js', '/b/page/b.js'], $cs->getScriptUrls());
+	}
+
+	public function testCallbackStyleSheetOfTwoKeysHasEveryMedia(): void
+	{
+		$cs = $this->cs();
+		$cs->registerStyleSheetFile('print', '/css/site.css', 'print');
+		$cs->registerStyleSheetFile('all', '/css/site.css');
+		$cs->registerStyleSheetFile('a', '/css/two.css', 'print');
+		$cs->registerStyleSheetFile('b', '/css/two.css', 'screen');
+		$cs->registerStyleSheetFile('c', '/css/two.css', 'print');
+		$this->assertSame(['/css/site.css', ['url' => '/css/two.css', 'media' => 'print, screen']], $cs->getCallbackStyleSheetList());
 	}
 
 	public function testCallbackListsOfPlainRegistrations(): void

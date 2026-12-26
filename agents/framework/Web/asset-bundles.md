@@ -64,6 +64,8 @@ For each script and stylesheet, in this order:
 3. With the bundle's `BaseUrl`, the URL is `BaseUrl` joined with `Path`.
 4. Otherwise the file's folder is published, and the URL is the published folder joined with `Path`. Outside Debug mode the file is its minified copy, `name.min.ext`. `AppendTimestamp` adds the file time.
 
+A query and fragment of a relative `Path` stay on the URL, after the timestamp, and take no part in finding the file. A folder that is no directory, or a file that is not in its folder, throws `TConfigurationException` in every application mode.
+
 A folder is published only when a bundle that uses it is registered or `getFileUrl()` is called.
 
 ## Callbacks
@@ -75,8 +77,9 @@ A callback can register a bundle that the page did not load. `TClientScriptManag
 | No attributes | The URL string |
 | Any attribute | An object: `url`, and those of `integrity`, `async`, `defer`, `media`, `timestamp` that apply |
 
-- `ajax3.js` accepts both forms, compares by `url`, and sets `crossorigin` and `integrity` before `src` or `href`.
-- Scripts load in list order, each after the one before it has loaded or failed. A script with `async` does not hold back the next one.
+- `ajax3.js` accepts both forms, compares by the `url` as the browser resolves it, and sets `crossorigin` and `integrity` before `src` or `href`. It reads only the known attributes of an entry, and refuses an entry whose `integrity` is no string.
+- Scripts load in list order, each after the one before it has loaded or failed. A script with `async` does not hold back the next one, nor the actions of the callback.
+- A script counts as loaded once it has loaded. A second callback that needs a script that is loading waits for it. A script that failed is requested again by the next callback that needs it.
 - `timestamp` names the `TimestampVar` parameter of the URL. A script whose URL differs from a loaded one only in that parameter is not loaded again: running a library twice in an open page resets its state.
 - A stylesheet with no `media` loads for all media, as in a page render.
 - `RequireIntegrity` and `RequireStyleIntegrity` apply to the lists: a remote file without integrity throws, as its tag does in a page render.

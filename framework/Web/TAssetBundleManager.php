@@ -127,10 +127,15 @@ class TAssetBundleManager extends TModule
 	/** @var array<string, string[]> the requirements each imported package had at import, by ID */
 	private array $_packageRequires = [];
 
-	/** @var array<string, \Throwable> the error of an imported package, thrown when it is resolved */
+	/** @var array<string, array{0: bool, 1: \Throwable}> the error of an imported package, thrown
+	 *   when it is resolved, with whether the error is in its stylesheets */
 	private array $_packageErrors = [];
 
-	/** @var ?array<string, array> the bundles using each folder: lists of `[id, only, except]` by directory */
+	/** @var array<int, array{0: bool, 1: string, 2: TAssetBundleFile}> by the object ID of each
+	 *   imported file: whether it is a stylesheet, its package path such as `prado/prado.js`, and the file */
+	private array $_packageFiles = [];
+
+	/** @var ?array<string, array> the bundles using each folder: lists of `[id, only, except]` by {@see folderKey()} */
 	private ?array $_folderUsers = null;
 
 	/**
@@ -152,12 +157,14 @@ class TAssetBundleManager extends TModule
 	/**
 	 * Returns the bundle manager of the application: the manager that initialized last,
 	 * else the first configured module of this class, else a new manager without
-	 * configuration.
+	 * configuration. Without an application each call returns a new manager.
 	 * @return TAssetBundleManager the manager of the application
 	 */
 	public static function getInstance(): TAssetBundleManager
 	{
-		$app = Prado::getApplication();
+		if (($app = Prado::getApplication()) === null) {
+			return new self();
+		}
 		$instances = self::getInstances();
 		if (!isset($instances[$app])) {
 			foreach ($app->getModulesByType(self::class) as $id => $module) {
@@ -182,50 +189,54 @@ class TAssetBundleManager extends TModule
 	/**
 	 * Converts a module configuration to the PHP form: bundle configurations by ID, each
 	 * with the optional keys `class`, `properties`, `scripts`, and `stylesheets`.
+	 *
+	 * | Form | Accepted |
+	 * |---|---|
+	 * | XML | `<bundle>` children with `<script>` and `<stylesheet>` children |
+	 * | PHP | the key `bundles`: bundle arrays by ID, or a list of bundle arrays with an `id` |
+	 *
 	 * @param mixed $config the module configuration, a PHP array or an XML element
-	 * @throws TConfigurationException when a bundle has no ID or is not an array
+	 * @throws TConfigurationException when the configuration has another element or key, a
+	 *   bundle is no array, or a bundle has no valid ID
 	 * @return array<string, array> the bundle configurations by ID
 	 */
 	protected function normalizeConfig($config): array
 	{
 		$bundles = [];
 		if ($config instanceof TXmlElement) {
-			foreach ($config->getElementsByTagName('bundle') as $element) {
-				$properties = $element->getAttributes()->toArray();
-				$bundle = [];
-				foreach (['id', 'class'] as $key) {
-					foreach ($properties as $name => $value) {
-						if (strcasecmp($name, $key) === 0) {
-							$bundle[$key] = $value;
-							unset($properties[$name]);
-						}
-					}
+			foreach ($config->getElements() as $element) {
+				$bundles[] = $this->normalizeBundleElement($element);
+			}
+		} elseif (is_array($config)) {
+			if (($unknown = array_diff(array_keys($config), ['bundles', 'class', 'properties'])) !== []) {
+				throw new TConfigurationException('assetbundle_config_invalid', '', "unknown key '" . reset($unknown) . "'; use 'bundles'.");
+			}
+			if (!is_array($config['bundles'] ?? [])) {
+				throw new TConfigurationException('assetbundle_config_invalid', '', "'bundles' is an array of bundle arrays by ID.");
+			}
+			foreach ($config['bundles'] ?? [] as $id => $bundle) {
+				if (!is_array($bundle)) {
+					throw new TConfigurationException('assetbundle_config_invalid', $id, 'a bundle is an array.');
 				}
-				$bundle['properties'] = $properties;
-				foreach (['script' => 'scripts', 'stylesheet' => 'stylesheets'] as $tag => $key) {
-					if (($files = $element->getElementsAttrArrayByTagName($tag)) !== []) {
-						$bundle[$key] = $files;
-					}
+				$bundle += isset($bundle['id']) || is_int($id) && array_is_list($config['bundles']) ? [] : ['id' => (string) $id];
+				if (($unknown = array_diff(array_keys($bundle), ['id', 'class', 'properties', 'scripts', 'stylesheets'])) !== []) {
+					throw new TConfigurationException('assetbundle_config_invalid', $bundle['id'] ?? $id, "unknown key '" . reset($unknown) . "'; use 'class', 'properties', 'scripts', or 'stylesheets'.");
 				}
 				$bundles[] = $bundle;
-			}
-		} elseif (is_array($config) && isset($config['bundles']) && is_array($config['bundles'])) {
-			foreach ($config['bundles'] as $id => $bundle) {
-				if (!is_array($bundle)) {
-					throw new TConfigurationException('assetbundle_config_invalid', $id);
-				}
-				$bundles[] = $bundle + (is_string($id) ? ['id' => $id] : []);
 			}
 		}
 		$result = [];
 		foreach ($bundles as $bundle) {
 			$id = $bundle['id'] ?? '';
 			if (!is_string($id) || !preg_match(TAssetBundle::ID_PATTERN, $id)) {
-				throw new TConfigurationException('assetbundle_id_invalid', is_scalar($id) ? $id : gettype($id));
+				throw new TConfigurationException('assetbundle_id_invalid', is_scalar($id) ? $id : get_debug_type($id));
 			}
 			unset($bundle['id']);
+			if (!is_array($bundle['properties'] ?? [])) {
+				throw new TConfigurationException('assetbundle_config_invalid', $id, "'properties' is an array.");
+			}
 			if (isset($result[$id])) {
-				$properties = array_merge((array) ($result[$id]['properties'] ?? []), (array) ($bundle['properties'] ?? []));
+				$properties = array_merge($result[$id]['properties'] ?? [], $bundle['properties'] ?? []);
 				$bundle = ['properties' => $properties] + $bundle + $result[$id];
 			}
 			$result[$id] = $bundle;
@@ -234,8 +245,42 @@ class TAssetBundleManager extends TModule
 	}
 
 	/**
+	 * Converts a `<bundle>` element to the PHP form of a bundle configuration.
+	 * @param TXmlElement $element a child element of the module configuration
+	 * @throws TConfigurationException when the element is no `<bundle>`, or has a child that
+	 *   is no `<script>` or `<stylesheet>`
+	 * @return array the bundle configuration, with its `id`
+	 */
+	private function normalizeBundleElement(TXmlElement $element): array
+	{
+		if ($element->getTagName() !== 'bundle') {
+			throw new TConfigurationException('assetbundle_config_invalid', '', "unknown element '" . $element->getTagName() . "'; use 'bundle'.");
+		}
+		$properties = $element->getAttributes()->toArray();
+		$bundle = [];
+		foreach (['id', 'class'] as $key) {
+			foreach ($properties as $name => $value) {
+				if (strcasecmp($name, $key) === 0) {
+					$bundle[$key] = $value;
+					unset($properties[$name]);
+				}
+			}
+		}
+		$bundle['properties'] = $properties;
+		foreach ($element->getElements() as $child) {
+			$key = ['script' => 'scripts', 'stylesheet' => 'stylesheets'][$child->getTagName()] ?? null;
+			if ($key === null) {
+				throw new TConfigurationException('assetbundle_config_invalid', $bundle['id'] ?? '', "unknown element '" . $child->getTagName() . "'; use 'script' or 'stylesheet'.");
+			}
+			$bundle[$key][] = $child->getAttributes()->toArray();
+		}
+		return $bundle;
+	}
+
+	/**
 	 * Loads the definitions on the first call: the packages, the bundles of the plugins,
-	 * then the configuration.
+	 * then the configuration. A load that throws leaves the manager without definitions, and
+	 * the next call loads again.
 	 */
 	protected function ensureLoaded(): void
 	{
@@ -243,10 +288,18 @@ class TAssetBundleManager extends TModule
 			return;
 		}
 		$this->_loaded = true;
-		$this->importPackages();
-		$this->raiseEvent('fxLoadAssetBundles', $this, null);
-		foreach ($this->_config as $id => $config) {
-			$this->configureBundle($id, $config);
+		try {
+			$this->importPackages();
+			$this->raiseEvent('fxLoadAssetBundles', $this, null);
+			foreach ($this->_config as $id => $config) {
+				$this->configureBundle($id, $config);
+			}
+		} catch (\Throwable $e) {
+			$this->_bundles = $this->_resolved = $this->_packageRequires = $this->_packageErrors = [];
+			$this->_packageFiles = [];
+			$this->_folderUsers = null;
+			$this->_loaded = false;
+			throw $e;
 		}
 	}
 
@@ -264,7 +317,8 @@ class TAssetBundleManager extends TModule
 	 * Imports one set of packages. Each name with files or a dependency list becomes a
 	 * bundle. Each file has the folder of its package as its own folder, since a package
 	 * takes files from several folders. A file with an unknown folder key or an invalid path
-	 * is left out, and its error is thrown when the package is resolved.
+	 * is left out, and its error is thrown when the package is resolved. A script package
+	 * whose name starts with the {@see STYLE_PREFIX} is not imported.
 	 * @param string $prefix the prefix of the bundle IDs
 	 * @param array $folders the namespaces of the package folders, by folder key
 	 * @param array $packages the file paths of each package, such as `prado/prado.js`
@@ -275,21 +329,22 @@ class TAssetBundleManager extends TModule
 	{
 		foreach (array_keys($packages + $dependencies) as $name) {
 			$id = $prefix . $name;
-			if (isset($this->_bundles[$id])) {
+			if (isset($this->_bundles[$id]) || (!$styles && str_starts_with((string) $name, self::STYLE_PREFIX))) {
 				continue;
 			}
 			$bundle = new TAssetBundle();
 			foreach ((array) ($packages[$name] ?? []) as $packageFile) {
 				[$base, $path] = explode('/', (string) $packageFile, 2) + [1 => ''];
 				if (!isset($folders[$base])) {
-					$this->_packageErrors[$id] = new TInvalidOperationException('csmanager_pradostyle_invalid', $base);
+					$this->_packageErrors[$id] = [$styles, new TInvalidOperationException('csmanager_pradostyle_invalid', $base)];
 					continue;
 				}
 				if (!TAssetBundleFile::isValidPath($path)) {
-					$this->_packageErrors[$id] = new TInvalidDataValueException('assetbundle_path_invalid', $packageFile);
+					$this->_packageErrors[$id] = [$styles, new TInvalidDataValueException('assetbundle_path_invalid', $packageFile)];
 					continue;
 				}
 				$file = new TAssetBundleFile(['Path' => $path, 'Folder' => $folders[$base]]);
+				$this->_packageFiles[spl_object_id($file)] = [$styles, (string) $packageFile, $file];
 				$styles ? $bundle->addStyleSheet($file) : $bundle->addScript($file);
 			}
 			$requires = [];
@@ -302,6 +357,19 @@ class TAssetBundleManager extends TModule
 			$this->_packageRequires[$id] = $bundle->getRequires();
 			$this->storeBundle($id, $bundle);
 		}
+	}
+
+	/**
+	 * Returns the package path an imported file has in the package arrays.
+	 * {@see TClientScriptManager} resolves the folder of such a file as it resolves a package file.
+	 * @param TAssetBundleFile $file a script or stylesheet
+	 * @return ?array{0: bool, 1: string} whether the file is a stylesheet and its package path,
+	 *   such as `prado/prado.js`; null for a file that was not imported
+	 */
+	public function getPackageFile(TAssetBundleFile $file): ?array
+	{
+		$package = $this->_packageFiles[spl_object_id($file)] ?? null;
+		return $package !== null && $package[2] === $file ? [$package[0], $package[1]] : null;
 	}
 
 	/**
@@ -327,33 +395,46 @@ class TAssetBundleManager extends TModule
 	 * @param string $id the bundle ID
 	 * @param array $config the bundle configuration, with the optional keys `class`,
 	 *   `properties`, `scripts`, and `stylesheets`
-	 * @throws TConfigurationException when the class is not a {@see TAssetBundle}, or the
-	 *   properties are not an array
+	 * @throws TConfigurationException when the class is not a {@see TAssetBundle}, or a
+	 *   property, script, or stylesheet has a value of the wrong type
+	 * @throws \Prado\Exceptions\TException when a value is invalid, as its setter documents
 	 */
 	protected function configureBundle(string $id, array $config): void
 	{
 		$class = $config['class'] ?? null;
-		$properties = $config['properties'] ?? [];
-		if (!is_array($properties)) {
-			throw new TConfigurationException('assetbundle_config_invalid', $id);
-		}
-		if (($bundle = $this->_bundles[$id] ?? null) === null || $class !== null) {
-			$bundle = Prado::createComponent($class ?? TAssetBundle::class);
-			if (!($bundle instanceof TAssetBundle)) {
-				throw new TConfigurationException('assetbundle_class_invalid', $id, $class);
+		try {
+			if (($bundle = $this->_bundles[$id] ?? null) === null || $class !== null) {
+				$bundle = Prado::createComponent($class ?? TAssetBundle::class);
+				if (!($bundle instanceof TAssetBundle)) {
+					throw new TConfigurationException('assetbundle_class_invalid', $id, $class);
+				}
+				unset($this->_packageRequires[$id], $this->_packageErrors[$id]);
+				$this->storeBundle($id, $bundle);
 			}
-			unset($this->_packageRequires[$id], $this->_packageErrors[$id]);
-			$this->storeBundle($id, $bundle);
+			foreach ($config['properties'] ?? [] as $name => $value) {
+				$bundle->setSubProperty($name, $value);
+			}
+			if (array_key_exists('scripts', $config)) {
+				$bundle->setScripts($config['scripts']);
+				$this->clearPackageError($id, false);
+			}
+			if (array_key_exists('stylesheets', $config)) {
+				$bundle->setStyleSheets($config['stylesheets']);
+				$this->clearPackageError($id, true);
+			}
+		} catch (\Prado\Exceptions\TPhpErrorException | \Error $e) {
+			throw new TConfigurationException('assetbundle_config_invalid', $id, $e->getMessage());
 		}
-		foreach ($properties as $name => $value) {
-			$bundle->setSubProperty($name, $value);
-		}
-		if (array_key_exists('scripts', $config)) {
-			$bundle->setScripts($config['scripts']);
-			unset($this->_packageErrors[$id]);
-		}
-		if (array_key_exists('stylesheets', $config)) {
-			$bundle->setStyleSheets($config['stylesheets']);
+	}
+
+	/**
+	 * Removes the error of an imported package when the file list that has it is replaced.
+	 * @param string $id the bundle ID
+	 * @param bool $styles whether the stylesheets are replaced, else the scripts
+	 */
+	private function clearPackageError(string $id, bool $styles): void
+	{
+		if (($this->_packageErrors[$id][0] ?? null) === $styles) {
 			unset($this->_packageErrors[$id]);
 		}
 	}
@@ -428,12 +509,12 @@ class TAssetBundleManager extends TModule
 
 	/**
 	 * Lists a bundle and the bundles it requires, in load order. Each requirement is
-	 * listed in its declared order, after its own requirements, and once. The listed
-	 * definitions are fixed.
+	 * listed in its declared order, after its own requirements, and once. The definitions
+	 * that were looked at are fixed, the disabled ones included.
 	 * @param string $id the bundle ID
 	 * @throws TInvalidOperationException when the manager has no bundle with the ID
 	 * @throws TConfigurationException when a bundle requires an unknown ID, the requirements
-	 *   form a cycle, or a relative file has neither a folder nor a base URL
+	 *   form a cycle, a file has no path, or a relative file has neither a folder nor a base URL
 	 * @return TAssetBundle[] the enabled bundles to load, the bundle itself last; empty when it is disabled
 	 */
 	public function resolve(string $id): array
@@ -443,11 +524,12 @@ class TAssetBundleManager extends TModule
 			if (!isset($this->_bundles[$id])) {
 				throw new TInvalidOperationException('assetbundle_unknown', $id);
 			}
-			$order = [];
-			$this->collect($id, [], $order);
-			foreach ($order as $bundle) {
+			$order = $path = $seen = [];
+			$this->collect($id, $path, $order, $seen);
+			foreach ($seen as $bundle) {
 				$bundle->markResolved();
 			}
+			$this->_folderUsers = null;
 			$this->_resolved[$id] = array_values($order);
 		}
 		return $this->_resolved[$id];
@@ -456,37 +538,41 @@ class TAssetBundleManager extends TModule
 	/**
 	 * Adds a bundle to the load order, after the bundles it requires.
 	 * @param string $id the bundle to add
-	 * @param string[] $path the bundles being added that led to this one
+	 * @param array<string, true> $path the bundles being added that led to this one, in order
 	 * @param array<string, TAssetBundle> $order the load order so far, by ID
+	 * @param array<string, TAssetBundle> $seen the bundles looked at so far, by ID
 	 * @throws TConfigurationException when the ID is unknown, the path is a cycle, or a
-	 *   file of the bundle has no source
+	 *   file of the bundle has no path or no source
 	 */
-	private function collect(string $id, array $path, array &$order): void
+	private function collect(string $id, array &$path, array &$order, array &$seen): void
 	{
 		if (isset($order[$id])) {
 			return;
 		}
-		if (($start = array_search($id, $path, true)) !== false) {
-			$cycle = array_slice($path, $start);
+		if (isset($path[$id])) {
+			$ids = array_keys($path);
+			$cycle = array_slice($ids, (int) array_search($id, $ids, true));
 			if ($this->isPackageCycle($cycle)) {
 				return;
 			}
 			throw new TConfigurationException('assetbundle_requires_cycle', implode(' > ', [...$cycle, $id]));
 		}
 		if (($bundle = $this->_bundles[$id] ?? null) === null) {
-			throw new TConfigurationException('assetbundle_requires_unknown', end($path), $id);
+			throw new TConfigurationException('assetbundle_requires_unknown', array_key_last($path), $id);
 		}
+		$seen[$id] = $bundle;
 		if (!$bundle->getEnabled()) {
 			return;
 		}
 		if (isset($this->_packageErrors[$id])) {
-			throw $this->_packageErrors[$id];
+			throw $this->_packageErrors[$id][1];
 		}
 		$this->assertFilesHaveSource($bundle);
-		$path[] = $id;
+		$path[$id] = true;
 		foreach ($bundle->getRequires() as $required) {
-			$this->collect($required, $path, $order);
+			$this->collect($required, $path, $order, $seen);
 		}
+		unset($path[$id]);
 		$order[$id] = $bundle;
 	}
 
@@ -507,17 +593,19 @@ class TAssetBundleManager extends TModule
 	}
 
 	/**
-	 * Checks that each relative file of a bundle has a folder or the base URL of the bundle.
+	 * Checks that each file of a bundle has a path, and that each relative file has a
+	 * folder or the base URL of the bundle.
 	 * @param TAssetBundle $bundle the bundle
-	 * @throws TConfigurationException when a relative file has no source
+	 * @throws TConfigurationException when a file has no path, or a relative file has no source
 	 */
 	private function assertFilesHaveSource(TAssetBundle $bundle): void
 	{
-		if ($bundle->getBaseUrl() !== '' || $bundle->getFolder() !== '') {
-			return;
-		}
+		$hasSource = $bundle->getBaseUrl() !== '' || $bundle->getFolder() !== '';
 		foreach ([...$bundle->getScripts(), ...$bundle->getStyleSheets()] as $file) {
-			if (!$file->getIsAbsolute() && $file->getFolder() === '') {
+			if ($file->getPath() === '') {
+				throw new TConfigurationException('assetbundle_config_invalid', $bundle->getID(), 'a script or stylesheet has no path.');
+			}
+			if (!$hasSource && !$file->getIsAbsolute() && $file->getFolder() === '') {
 				throw new TConfigurationException('assetbundle_source_missing', $bundle->getID(), $file->getPath());
 			}
 		}
@@ -525,15 +613,24 @@ class TAssetBundleManager extends TModule
 
 	/**
 	 * Returns the filters a folder is published with, from the enabled bundles that use it.
+	 * Two spellings of one directory are one folder.
 	 * @param string $folder the directory, as {@see TAssetBundle::getFolderPath()} gives it
+	 * @param ?TAssetBundle $for a bundle that uses the folder although it is disabled or the
+	 *   manager does not hold it, as in {@see TAssetBundle::getFileUrl()}
 	 * @throws TConfigurationException when two bundles give the folder different filters
 	 *   and no bundle uses it without filters
 	 * @return array the `only` and `except` options of {@see TAssetManager::publish()}; empty for no filter
 	 */
-	public function getFolderFilters(string $folder): array
+	public function getFolderFilters(string $folder, ?TAssetBundle $for = null): array
 	{
 		$this->ensureLoaded();
-		$users = $this->getFolderUsers()[$folder] ?? [];
+		if ($for !== null && !$for->getIsResolved()) {
+			$this->_folderUsers = null;
+		}
+		$users = $this->getFolderUsers()[static::folderKey($folder)] ?? [];
+		if ($for !== null && (!$for->getEnabled() || ($this->_bundles[$for->getID()] ?? null) !== $for)) {
+			$users = [...$users, ...($this->getBundleFolders($for)[static::folderKey($folder)] ?? [])];
+		}
 		foreach ($users as [, $only, $except]) {
 			if ($only === null && $except === null) {
 				return [];
@@ -544,7 +641,7 @@ class TAssetBundleManager extends TModule
 			$options = array_filter(['only' => $only, 'except' => $except], fn ($patterns) => $patterns !== null);
 			if ($filters === null) {
 				[$filters, $first] = [$options, $id];
-			} elseif ($filters != $options) {
+			} elseif ($filters !== $options) {
 				throw new TConfigurationException('assetbundle_filter_conflict', $folder, $first, $id);
 			}
 		}
@@ -552,31 +649,28 @@ class TAssetBundleManager extends TModule
 	}
 
 	/**
-	 * Returns the bundles using each folder. A bundle uses its folder with its filters when
-	 * it has no base URL. A file with a folder of its own uses that folder without filters.
-	 * @return array<string, array> lists of `[id, only, except]`, by directory
+	 * @param string $folder a directory
+	 * @return string the key of the directory in the table of folder users: its real path, or
+	 *   the directory as given when it does not exist
+	 */
+	protected static function folderKey(string $folder): string
+	{
+		return ($real = realpath($folder)) === false ? $folder : $real;
+	}
+
+	/**
+	 * Returns the bundles using each folder: the enabled bundles of the manager. The table
+	 * is built again after a definition is added or resolved.
+	 * @return array<string, array> lists of `[id, only, except]`, by {@see folderKey()}
 	 */
 	private function getFolderUsers(): array
 	{
 		if ($this->_folderUsers === null) {
 			$this->_folderUsers = [];
-			foreach ($this->_bundles as $id => $bundle) {
-				if (!$bundle->getEnabled() || $bundle->getBaseUrl() !== '') {
-					continue;
-				}
-				if (($folder = $bundle->getFolderPath()) !== null) {
-					[$only, $except] = [$bundle->getOnly(), $bundle->getExcept()];
-					if ($only !== null) {
-						sort($only);
-					}
-					if ($except !== null) {
-						sort($except);
-					}
-					$this->_folderUsers[$folder][] = [$id, $only, $except];
-				}
-				foreach ([...$bundle->getScripts(), ...$bundle->getStyleSheets()] as $file) {
-					if (($folder = $file->getFolderPath()) !== null) {
-						$this->_folderUsers[$folder][] = [$id, null, null];
+			foreach ($this->_bundles as $bundle) {
+				if ($bundle->getEnabled()) {
+					foreach ($this->getBundleFolders($bundle) as $key => $users) {
+						$this->_folderUsers[$key] = [...($this->_folderUsers[$key] ?? []), ...$users];
 					}
 				}
 			}
@@ -585,15 +679,52 @@ class TAssetBundleManager extends TModule
 	}
 
 	/**
+	 * Returns the folders one bundle uses. A bundle uses its folder with its filters when it
+	 * has no base URL. A file with a folder of its own uses that folder without filters.
+	 * @param TAssetBundle $bundle the bundle
+	 * @return array<string, array> lists of `[id, only, except]`, by {@see folderKey()}
+	 */
+	private function getBundleFolders(TAssetBundle $bundle): array
+	{
+		$folders = [];
+		if ($bundle->getBaseUrl() !== '') {
+			return $folders;
+		}
+		$id = $bundle->getID();
+		if (($folder = $bundle->getFolderPath()) !== null) {
+			[$only, $except] = [$bundle->getOnly(), $bundle->getExcept()];
+			if ($only !== null) {
+				sort($only, SORT_STRING);
+			}
+			if ($except !== null) {
+				sort($except, SORT_STRING);
+			}
+			$folders[static::folderKey($folder)][] = [$id, $only, $except];
+		}
+		foreach ([...$bundle->getScripts(), ...$bundle->getStyleSheets()] as $file) {
+			if (($folder = $file->getFolderPath()) !== null) {
+				$folders[static::folderKey($folder)][] = [$id, null, null];
+			}
+		}
+		return $folders;
+	}
+
+	/**
 	 * Publishes a bundle folder with the filters of the bundles that use it.
 	 * @param string $folder the directory, as {@see TAssetBundle::getFolderPath()} gives it
-	 * @throws TConfigurationException when the bundles sharing the folder have different filters
+	 * @param ?TAssetBundle $for a bundle that uses the folder although it is disabled or the
+	 *   manager does not hold it
+	 * @throws TConfigurationException when the folder is no directory, or the bundles sharing
+	 *   the folder have different filters
 	 * @return array{0: string, 1: string} the published directory and its URL
 	 */
-	public function publishFolder(string $folder): array
+	public function publishFolder(string $folder, ?TAssetBundle $for = null): array
 	{
+		if (!is_dir($folder)) {
+			throw new TConfigurationException('assetbundle_folder_invalid', $for?->getID() ?? '', $folder);
+		}
 		$assets = $this->getApplication()->getAssetManager();
-		$filters = $this->getFolderFilters($folder);
+		$filters = $this->getFolderFilters($folder, $for);
 		$url = $filters === [] ? $assets->publishFilePath($folder) : $assets->publish($folder, $filters);
 		return [$assets->getPublishedPath($folder), $url];
 	}

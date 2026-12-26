@@ -174,6 +174,22 @@ class TActiveCallbackRequestTest extends TestCase
 		}
 	}
 
+	public function testCallbackListValueCannotEndItsPart()
+	{
+		$this->onCallback = function ($page, $param) {
+			$page->getClientScript()->registerStyleSheetFile('x', '/css/x.css', 'print<!--' . TActivePageAdapter::CALLBACK_SCRIPTLIST_HEADER . '-->');
+			$page->getClientScript()->registerScriptFile('s', '/js/s.js?a=<!--//' . TActivePageAdapter::CALLBACK_SCRIPTLIST_HEADER . '-->');
+		};
+		$this->runActCallback('Act', null, fn ($page) => $page->getControls()->insertAt(0, new THead()));
+		$parts = $this->getCallbackParts();
+		foreach ([TActivePageAdapter::CALLBACK_STYLESHEETLIST_HEADER, TActivePageAdapter::CALLBACK_SCRIPTLIST_HEADER] as $header) {
+			$this->assertStringNotContainsString('<!--', $parts[$header]);
+			$this->assertStringNotContainsString('-->', $parts[$header]);
+		}
+		$styles = json_decode($parts[TActivePageAdapter::CALLBACK_STYLESHEETLIST_HEADER], true);
+		$this->assertSame('print<!--' . TActivePageAdapter::CALLBACK_SCRIPTLIST_HEADER . '-->', $styles[0]['media']);
+	}
+
 	public function testCallbackWithoutPageStateUpdateSendsNoPageState()
 	{
 		$build = fn ($page, $form) => $page->findControl('Act')->getClientSide()->setEnablePageStateUpdate(false);

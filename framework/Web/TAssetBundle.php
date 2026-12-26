@@ -60,7 +60,7 @@ class TAssetBundle extends \Prado\TApplicationComponent
 	 * The pattern of the ID of a bundle that is added or configured. The prefix is the one
 	 * of the imported style packages. An imported package keeps its name as its ID.
 	 */
-	public const ID_PATTERN = '/^(?:style:)?[A-Za-z0-9._\-]+$/';
+	public const ID_PATTERN = '/^(?:style:)?[A-Za-z0-9._\-]+$/D';
 
 	/** @var string the unique name of the bundle */
 	private string $_id = '';
@@ -171,17 +171,34 @@ class TAssetBundle extends \Prado\TApplicationComponent
 	 * Sets the URL the files are relative to, such as a CDN folder. With a base URL nothing
 	 * is published, and {@see getFolder Folder} is not used.
 	 * @param string $value the base URL: `http`, `https`, `//host`, or a path starting with `/`
-	 * @throws TInvalidDataValueException when the URL has another scheme, a backslash, or a control character
+	 * @throws TInvalidDataValueException when the URL has another scheme, no host, a query, a
+	 *   fragment, a `..` segment, a backslash, a space, or a control character
 	 */
 	public function setBaseUrl($value)
 	{
 		$this->assertUnresolved('BaseUrl');
 		$value = trim(TPropertyValue::ensureString($value));
-		$value = $value === '/' ? $value : rtrim($value, '/');
-		if ($value !== '' && (preg_match('/[\\\\\x00-\x20\x7f]/', $value) || !preg_match('#^(?:(?:https?:)?//[^/?\#]|/(?!/))#i', $value))) {
+		if ($value !== '' && !static::isValidBaseUrl($value)) {
 			throw new TInvalidDataValueException('assetbundle_baseurl_invalid', $value);
 		}
-		$this->_baseUrl = $value;
+		$this->_baseUrl = $value === '/' ? $value : rtrim($value, '/');
+	}
+
+	/**
+	 * @param string $url the base URL
+	 * @return bool whether the URL is an `http`, `https`, or `//` URL with a host, or a path
+	 *   starting with a single `/`, without a query or fragment
+	 */
+	protected static function isValidBaseUrl(string $url): bool
+	{
+		if (preg_match('/[\\\\?\#\x00-\x20\x7f]/', $url) || TAssetBundleFile::hasParentSegment($url)) {
+			return false;
+		}
+		if (preg_match('#^(?:https?:)?//#i', $url)) {
+			$host = parse_url(str_starts_with($url, '//') ? 'http:' . $url : $url, PHP_URL_HOST);
+			return is_string($host) && $host !== '';
+		}
+		return $url[0] === '/';
 	}
 
 	/**
@@ -245,7 +262,7 @@ class TAssetBundle extends \Prado\TApplicationComponent
 	public function setOnly($value)
 	{
 		$this->assertUnresolved('Only');
-		$this->_only = static::ensureList($value, '/\s*,\s*/') ?: null;
+		$this->_only = array_values(array_unique(static::ensureList($value, '/\s*,\s*/'))) ?: null;
 	}
 
 	/**
@@ -263,7 +280,7 @@ class TAssetBundle extends \Prado\TApplicationComponent
 	public function setExcept($value)
 	{
 		$this->assertUnresolved('Except');
-		$this->_except = static::ensureList($value, '/\s*,\s*/') ?: null;
+		$this->_except = array_values(array_unique(static::ensureList($value, '/\s*,\s*/'))) ?: null;
 	}
 
 	/**
@@ -293,12 +310,13 @@ class TAssetBundle extends \Prado\TApplicationComponent
 
 	/**
 	 * Replaces the scripts.
-	 * @param array $value the scripts: each a {@see TAssetBundleFile}, a path, or an array of file properties
+	 * @param array|string $value the scripts: each a {@see TAssetBundleFile}, a path, or an array of
+	 *   file properties; a string separates paths with commas
 	 */
 	public function setScripts($value)
 	{
 		$this->assertUnresolved('Scripts');
-		$this->_scripts = array_map([static::class, 'ensureFile'], array_values((array) $value));
+		$this->_scripts = static::ensureFiles($value);
 	}
 
 	/**
@@ -322,12 +340,13 @@ class TAssetBundle extends \Prado\TApplicationComponent
 
 	/**
 	 * Replaces the stylesheets.
-	 * @param array $value the stylesheets: each a {@see TAssetBundleFile}, a path, or an array of file properties
+	 * @param array|string $value the stylesheets: each a {@see TAssetBundleFile}, a path, or an array
+	 *   of file properties; a string separates paths with commas
 	 */
 	public function setStyleSheets($value)
 	{
 		$this->assertUnresolved('StyleSheets');
-		$this->_styleSheets = array_map([static::class, 'ensureFile'], array_values((array) $value));
+		$this->_styleSheets = static::ensureFiles($value);
 	}
 
 	/**
@@ -352,9 +371,13 @@ class TAssetBundle extends \Prado\TApplicationComponent
 	 * | the bundle has a {@see getBaseUrl BaseUrl} | the base URL and the path |
 	 * | otherwise | the published folder and the path |
 	 *
+	 * The folder is published with the filters of this bundle and of the bundles that share
+	 * it, also when this bundle is disabled or no manager holds it. A query and fragment of
+	 * the path stay on the URL and take no part in finding the file.
 	 * @param string $path the path relative to the bundle
-	 * @throws TInvalidDataValueException when the path is invalid, as in {@see TAssetBundleFile::setPath()}
-	 * @throws TConfigurationException when the bundle has neither a folder nor a base URL
+	 * @throws TInvalidDataValueException when the path is invalid, as in {@see TAssetBundleFile::isValidPath()}
+	 * @throws TConfigurationException when the bundle has neither a folder nor a base URL, the
+	 *   folder is no directory, or the bundles sharing the folder have different filters
 	 * @return string the URL of the file
 	 */
 	public function getFileUrl(string $path): string
@@ -365,8 +388,9 @@ class TAssetBundle extends \Prado\TApplicationComponent
 		if (preg_match('#^(https?:)?//#i', $path)) {
 			return $path;
 		}
+		[$name, $suffix] = TAssetBundleFile::splitPath($path);
 		$folder = $this->getFolderPath();
-		if (($url = $this->getApplication()->getAssetManager()->resolveAsset($path, $folder)) !== null) {
+		if (($url = $this->getApplication()->getAssetManager()->resolveAsset($name, $folder)) !== null) {
 			return $url;
 		}
 		if ($this->_baseUrl !== '') {
@@ -375,7 +399,7 @@ class TAssetBundle extends \Prado\TApplicationComponent
 		if ($folder === null) {
 			throw new TConfigurationException('assetbundle_source_missing', $this->_id, $path);
 		}
-		return $this->getManager()->publishFolder($folder)[1] . '/' . $path;
+		return $this->getManager()->publishFolder($folder, $this)[1] . '/' . $name . $suffix;
 	}
 
 	/**
@@ -454,9 +478,37 @@ class TAssetBundle extends \Prado\TApplicationComponent
 	}
 
 	/**
+	 * Converts the scripts or stylesheets given in configuration to files.
+	 * @param mixed $files the files: an array of files, paths, and arrays of file properties, one
+	 *   file, or a string of paths separated by commas
+	 * @throws TInvalidDataValueException when the value is no array or string, or an item is no
+	 *   file, path, or array
+	 * @return TAssetBundleFile[] the files
+	 */
+	protected static function ensureFiles($files): array
+	{
+		if (is_string($files)) {
+			$files = static::ensureList($files, '/\s*,\s*/');
+		} elseif ($files instanceof TAssetBundleFile) {
+			$files = [$files];
+		} elseif (!is_array($files)) {
+			throw new TInvalidDataValueException('assetbundle_file_invalid', get_debug_type($files));
+		}
+		$result = [];
+		foreach ($files as $file) {
+			if (!is_string($file) && !is_array($file) && !($file instanceof TAssetBundleFile)) {
+				throw new TInvalidDataValueException('assetbundle_file_invalid', get_debug_type($file));
+			}
+			$result[] = static::ensureFile($file);
+		}
+		return $result;
+	}
+
+	/**
 	 * Converts a list given as an array or a delimited string to an array of its non-empty items.
 	 * @param null|string|string[] $value the list
 	 * @param string $delimiter the pattern that separates the items of a string
+	 * @throws TInvalidDataValueException when the value or an item of the array is no string or number
 	 * @return string[] the items
 	 */
 	protected static function ensureList($value, string $delimiter): array
@@ -465,8 +517,20 @@ class TAssetBundle extends \Prado\TApplicationComponent
 			return [];
 		}
 		if (!is_array($value)) {
+			if (!is_scalar($value)) {
+				throw new TInvalidDataValueException('assetbundle_list_invalid', get_debug_type($value));
+			}
 			$value = preg_split($delimiter, trim((string) $value), -1, PREG_SPLIT_NO_EMPTY);
 		}
-		return array_values(array_filter(array_map(fn ($item) => trim((string) $item), $value), fn ($item) => $item !== ''));
+		$items = [];
+		foreach ($value as $item) {
+			if (!is_scalar($item)) {
+				throw new TInvalidDataValueException('assetbundle_list_invalid', get_debug_type($item));
+			}
+			if (($item = trim((string) $item)) !== '') {
+				$items[] = $item;
+			}
+		}
+		return $items;
 	}
 }

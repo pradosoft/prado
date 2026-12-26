@@ -68,6 +68,20 @@ class TAssetBundleFileTest extends TestCase
 		return [
 			'empty' => [''],
 			'parent' => ['../secret.js'],
+			'parent in the query' => ['charts.js?/../../private.js'],
+			'parent in a query value' => ['charts.js?next=../x'],
+			'parent in the fragment' => ['charts.js#/../x'],
+			'encoded parent' => ['%2e%2e/%2E%2e/other/evil.js'],
+			'half encoded parent' => ['sub/.%2e/x.js'],
+			'parent with an encoded slash' => ['..%2Fx.js'],
+			'parent with an encoded backslash' => ['a%5c..%5cx.js'],
+			'url with only a port' => ['https://:443/a.js'],
+			'url with only user info' => ['https://@/a.js'],
+			'url with a blank host' => ['// /a.js'],
+			'only a query' => ['?v=2'],
+			'parent with a trailing space' => ['a/.. /x.js'],
+			'colon in a later segment' => ['dir/a.js::$DATA'],
+			'colon in the first segment' => ['v1:a.js'],
 			'inner parent' => ['js/../../secret.js'],
 			'trailing parent' => ['js/..'],
 			'absolute url parent' => ['https://cdn.example.com/a/../b.js'],
@@ -93,6 +107,38 @@ class TAssetBundleFileTest extends TestCase
 		$this->assertFalse(TAssetBundleFile::isValidPath($path));
 		$this->expectException(TInvalidDataValueException::class);
 		(new TAssetBundleFile())->setPath($path);
+	}
+
+	public function testFilePathAndSuffix(): void
+	{
+		$cases = [
+			'js/a.js' => ['js/a.js', ''],
+			'js/a.js?v=2' => ['js/a.js', '?v=2'],
+			'a.js#main' => ['a.js', '#main'],
+			'a.js?v=2#main' => ['a.js', '?v=2#main'],
+			'a.js#x?y' => ['a.js', '#x?y'],
+		];
+		foreach ($cases as $path => $parts) {
+			$file = new TAssetBundleFile($path);
+			$this->assertSame($parts, [$file->getFilePath(), $file->getPathSuffix()], $path);
+			$this->assertSame($parts, TAssetBundleFile::splitPath($path), $path);
+		}
+	}
+
+	public function testHasParentSegment(): void
+	{
+		foreach (['..', 'a/../b', 'a?x=..', 'a?/../b', '%2E%2e/a', 'a%2f..%2fb', 'a/.. /b', 'a/.%20./b', '...', 'a/.../b'] as $path) {
+			$this->assertTrue(TAssetBundleFile::hasParentSegment($path), $path);
+		}
+		foreach (['a..b', 'a/..b', 'a/b../c', 'a.js?v=1..2', 'a/./b', 'a b/c'] as $path) {
+			$this->assertFalse(TAssetBundleFile::hasParentSegment($path), $path);
+		}
+	}
+
+	public function testIntegrityOfAnotherTypeThrows(): void
+	{
+		$this->expectException(\Prado\Exceptions\TInvalidDataTypeException::class);
+		(new TAssetBundleFile())->setIntegrity(['sha384-AAAA']);
 	}
 
 	public function testFolderPath(): void

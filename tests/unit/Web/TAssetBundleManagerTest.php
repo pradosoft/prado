@@ -565,7 +565,17 @@ XML;
 	{
 		$cases = [
 			'assetbundle_id_invalid' => [['bundles' => [['properties' => []]]], ['bundles' => ['a b' => []]], '<module><bundle Folder="x" /></module>'],
-			'assetbundle_config_invalid' => [['bundles' => ['charts' => 'Application.charts']], ['bundles' => ['charts' => ['properties' => 'x']]]],
+			'assetbundle_config_invalid' => [
+				['bundles' => ['charts' => 'Application.charts']], ['bundles' => ['charts' => ['properties' => 'x']]],
+				['bundles' => 'charts'], ['bundle' => ['charts' => []]],
+				['bundles' => ['charts' => ['Scripts' => ['a.js']]]], ['bundles' => ['charts' => ['script' => ['a.js']]]],
+				['bundles' => ['charts' => ['BaseUrl' => '/b']]],
+				['bundles' => ['charts' => ['class' => 'No\\Such\\Bundle']]],
+				'<module><bundles><bundle id="charts" /></bundles></module>', '<module><Bundle id="charts" /></module>',
+				'<module><bundle id="charts"><Script path="a.js" /></bundle></module>',
+				'<module><bundle id="charts"><scripts path="a.js" /></bundle></module>',
+				'<module><bundle id="charts"><style path="a.css" /></bundle></module>',
+			],
 			'assetbundle_class_invalid' => [['bundles' => ['charts' => ['class' => \Prado\TComponent::class]]]],
 		];
 		foreach ($cases as $code => $configs) {
@@ -578,6 +588,113 @@ XML;
 				}
 			}
 		}
+	}
+
+	public function testNumericConfigurationKeyIsTheId(): void
+	{
+		$manager = $this->manager(['bundles' => ['123' => ['properties' => ['BaseUrl' => '/b'], 'scripts' => 'a.js, b.js']]]);
+		$this->assertCount(2, $manager->getBundle('123')->getScripts());
+		$this->assertTrue($this->manager('<module><bundle id="123" BaseUrl="/b" /></module>')->hasBundle('123'));
+	}
+
+	public function testFileWithoutAPathThrowsWhenResolved(): void
+	{
+		foreach (['<script defer="true" />', '<stylesheet media="print" />'] as $file) {
+			$manager = $this->manager('<module><bundle id="x" BaseUrl="/b">' . $file . '</bundle></module>');
+			try {
+				$manager->resolve('x');
+				$this->fail('A file without a path resolved');
+			} catch (TConfigurationException $e) {
+				$this->assertSame('assetbundle_config_invalid', $e->getErrorCode());
+			}
+		}
+	}
+
+	public function testFailedLoadIsRepeated(): void
+	{
+		$manager = $this->manager(['bundles' => [
+			'jquery' => ['properties' => ['BaseUrl' => 'https://cdn.example.com/jquery']],
+			'broken' => ['properties' => ['Position' => 'Sideways']],
+			'after' => ['properties' => ['BaseUrl' => '/b']],
+		]]);
+		for ($i = 0; $i < 2; $i++) {
+			try {
+				$manager->hasBundle('after');
+				$this->fail('The configuration loaded');
+			} catch (TInvalidDataValueException $e) {
+				$this->assertSame([], PradoUnit::getProp($manager, '_bundles'));
+				$this->assertFalse(PradoUnit::getProp($manager, '_loaded'));
+			}
+		}
+	}
+
+	public function testDisabledBundleIsFixedByResolve(): void
+	{
+		$manager = $this->manager();
+		$off = $this->bundle('off', [], ['off.js']);
+		$off->setEnabled(false);
+		$manager->addBundle($off);
+		$manager->addBundle($this->bundle('page', 'off', ['page.js']));
+		$this->assertSame(['page'], $this->ids($manager->resolve('page')));
+		$this->assertTrue($off->getIsResolved());
+		$this->expectException(TInvalidOperationException::class);
+		$off->setEnabled(true);
+	}
+
+	public function testScriptPackageWithTheStylePrefixIsNotImported(): void
+	{
+		$this->withPackages(['tipfolder' => 'Prado\\Web'], ['style:tip' => ['tipfolder/tip.js']], ['style:tip' => ['style:tip']]);
+		PradoUnit::setStaticProp(TClientScriptManager::class, '_styles', null);
+		$manager = $this->manager();
+		$this->assertFalse($manager->hasBundle('style:tip'));
+		$this->assertTrue($manager->hasBundle('style:jquery-ui'));
+	}
+
+	public function testOverrideOfTheOtherListKeepsThePackageError(): void
+	{
+		$this->withPackages([], ['broken' => ['nofolder/x.js']], ['broken' => ['broken']]);
+		$manager = $this->manager(['bundles' => ['broken' => ['stylesheets' => ['https://cdn.example.com/a.css']]]]);
+		try {
+			$manager->resolve('broken');
+			$this->fail('The package error was dropped');
+		} catch (TInvalidOperationException $e) {
+			$this->assertSame('csmanager_pradostyle_invalid', $e->getErrorCode());
+		}
+		$this->withPackages([], ['broken' => ['nofolder/x.js']], ['broken' => ['broken']]);
+		$fixed = $this->manager(['bundles' => ['broken' => ['scripts' => ['https://cdn.example.com/x.js']]]]);
+		$this->assertSame(['broken'], $this->ids($fixed->resolve('broken')));
+	}
+
+	public function testDeepChainResolvesInLinearMemory(): void
+	{
+		$manager = $this->manager();
+		for ($i = 0; $i < 400; $i++) {
+			$manager->addBundle($this->bundle('b' . $i, $i > 0 ? 'b' . ($i - 1) : []));
+		}
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
+		$this->assertCount(400, $manager->resolve('b399'));
+		$used = memory_get_peak_usage() - $before;
+		$this->assertLessThan(1024 * 1024, $used);
+	}
+
+	public function testPackageFileKeepsItsPackagePath(): void
+	{
+		$manager = $this->manager();
+		$file = $manager->getBundle('prado')->getScripts()[0];
+		$this->assertSame([false, 'prado/prado.js'], $manager->getPackageFile($file));
+		$this->assertNull($manager->getPackageFile(new \Prado\Web\TAssetBundleFile('prado.js')));
+		$style = $manager->getBundle('style:jquery-ui')->getStyleSheets()[0];
+		$this->assertTrue($manager->getPackageFile($style)[0]);
+	}
+
+	public function testManagerIsSerializable(): void
+	{
+		$manager = $this->manager();
+		$manager->resolve('prado');
+		$copy = unserialize(serialize($manager));
+		$this->assertInstanceOf(TAssetBundleManager::class, $copy);
+		$this->assertTrue($copy->getBundle('prado')->getIsResolved());
 	}
 
 	public function testConfigurationWithUnknownPropertyThrows(): void
@@ -677,5 +794,72 @@ XML;
 		[$published] = $manager->publishFolder($this->bundleFolderPath('plain'));
 		$this->assertFileExists($published . '/a.js');
 		$this->assertFileExists($published . '/c.map');
+	}
+
+	public function testFoldersAreComparedByTheirRealPath(): void
+	{
+		$folder = $this->bundleFolder('shared', ['a.js' => 'a', 'b.css' => 'b']);
+		$path = $this->bundleFolderPath('shared');
+		$manager = $this->manager();
+		$manager->addBundle($this->folderBundle('one', $folder, '*.js'));
+		$manager->addBundle($this->folderBundle('two', $path . '/.', '*.css'));
+		$this->expectException(TConfigurationException::class);
+		$manager->getFolderFilters(dirname($path) . '/shared');
+	}
+
+	public function testSamePatternsInAnotherOrderAreOneFilter(): void
+	{
+		$folder = $this->bundleFolder('shared', ['a.js' => 'a']);
+		$manager = $this->manager();
+		$manager->addBundle($this->folderBundle('one', $folder, '*.js, *.css'));
+		$manager->addBundle($this->folderBundle('two', $folder, '*.css,*.js,*.js'));
+		$this->assertSame(['only' => ['*.css', '*.js']], $manager->getFolderFilters($this->bundleFolderPath('shared')));
+	}
+
+	public function testNumericPatternsAreComparedAsStrings(): void
+	{
+		$folder = $this->bundleFolder('shared', ['a.js' => 'a']);
+		$manager = $this->manager();
+		$manager->addBundle($this->folderBundle('one', $folder, '1e2'));
+		$manager->addBundle($this->folderBundle('two', $folder, '100'));
+		$this->expectException(TConfigurationException::class);
+		$manager->getFolderFilters($this->bundleFolderPath('shared'));
+	}
+
+	public function testChangeOfAnUnresolvedBundleReachesTheFolderFilters(): void
+	{
+		$shared = $this->bundleFolder('shared', ['a.js' => 'a', 'b.css' => 'b']);
+		$other = $this->bundleFolder('other', ['b.css' => 'b']);
+		$manager = $this->manager();
+		$manager->addBundle($this->folderBundle('scripts', $shared, '*.js'));
+		$styles = $this->folderBundle('styles', $other, '*.css');
+		$manager->addBundle($styles);
+		$this->assertSame(['only' => ['*.js']], $manager->getFolderFilters($this->bundleFolderPath('shared')));
+		$styles->setFolder($shared);
+		$manager->resolve('styles');
+		$this->expectException(TConfigurationException::class);
+		$manager->getFolderFilters($this->bundleFolderPath('shared'));
+	}
+
+	public function testPublishFolderThatIsNoDirectoryThrows(): void
+	{
+		$this->bundleFolder('shared', ['a.js' => 'a']);
+		try {
+			$this->manager()->publishFolder($this->bundleFolderPath('shared') . '/a.js');
+			$this->fail('A file was published as a folder');
+		} catch (TConfigurationException $e) {
+			$this->assertSame('assetbundle_folder_invalid', $e->getErrorCode());
+		}
+	}
+
+	public function testGetInstanceWithoutAnApplication(): void
+	{
+		$app = Prado::getApplication();
+		PradoUnit::setStaticProp(Prado::class, '_application', null);
+		try {
+			$this->assertInstanceOf(TAssetBundleManager::class, TAssetBundleManager::getInstance());
+		} finally {
+			PradoUnit::setStaticProp(Prado::class, '_application', $app);
+		}
 	}
 }

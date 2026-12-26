@@ -61,6 +61,27 @@ class TAssetBundleTest extends TestCase
 		$bundle->setExcept(null);
 		$this->assertNull($bundle->getOnly());
 		$this->assertNull($bundle->getExcept());
+		$bundle->setOnly('*.js, *.css,*.js');
+		$this->assertSame(['*.js', '*.css'], $bundle->getOnly());
+	}
+
+	public function testListOfAnotherTypeThrows(): void
+	{
+		foreach ([['setRequires', [['jquery']]], ['setOnly', [new \stdClass()]], ['setExcept', new \stdClass()]] as [$method, $value]) {
+			try {
+				(new TAssetBundle())->$method($value);
+				$this->fail($method . ' accepted a nested value');
+			} catch (TInvalidDataValueException $e) {
+				$this->assertSame('assetbundle_list_invalid', $e->getErrorCode());
+			}
+		}
+	}
+
+	public function testIdPatternRejectsATrailingLineFeed(): void
+	{
+		$this->assertSame(1, preg_match(TAssetBundle::ID_PATTERN, 'charts'));
+		$this->assertSame(0, preg_match(TAssetBundle::ID_PATTERN, "charts\n"));
+		$this->assertSame(0, preg_match(TAssetBundle::ID_PATTERN, "style:x\n"));
 	}
 
 	public function testPosition(): void
@@ -100,7 +121,11 @@ class TAssetBundleTest extends TestCase
 
 	public static function invalidBaseUrls(): array
 	{
-		return [['static/lib'], ['javascript:alert(1)'], ['https://'], ['/\\evil.example.com'], ["https://cdn.example.com/a\nb"], ['ftp://example.com/x']];
+		return [
+			['static/lib'], ['javascript:alert(1)'], ['https://'], ['/\\evil.example.com'], ["https://cdn.example.com/a\nb"], ['ftp://example.com/x'],
+			['//'], ['///'], ['https://:443'], ['https://@'], ['https://cdn.example.com/lib?v=3'], ['https://cdn.example.com/lib#x'], ['/static?ver=1'],
+			['/..'], ['https://cdn.example.com/a/../..'], ['/a/%2e%2e/b'],
+		];
 	}
 
 	#[DataProvider('invalidBaseUrls')]
@@ -127,6 +152,28 @@ class TAssetBundleTest extends TestCase
 		$bundle->addStyleSheet(['path' => 'print.css', 'media' => 'print']);
 		$bundle->setStyleSheets([['path' => 'a.css'], 'b.css']);
 		$this->assertSame(['a.css', 'b.css'], array_map(fn ($file) => $file->getPath(), $bundle->getStyleSheets()));
+	}
+
+	public function testFilesFromAStringOrOneFile(): void
+	{
+		$bundle = new TAssetBundle();
+		$bundle->setScripts('a.js, b.js');
+		$this->assertSame(['a.js', 'b.js'], array_map(fn ($file) => $file->getPath(), $bundle->getScripts()));
+		$file = new TAssetBundleFile('c.css');
+		$bundle->setStyleSheets($file);
+		$this->assertSame([$file], $bundle->getStyleSheets());
+	}
+
+	public function testFilesOfAnotherTypeThrow(): void
+	{
+		foreach ([[null], [7], [new \stdClass()], 7, null] as $value) {
+			try {
+				(new TAssetBundle())->setScripts($value);
+				$this->fail('setScripts accepted ' . get_debug_type($value));
+			} catch (TInvalidDataValueException $e) {
+				$this->assertSame('assetbundle_file_invalid', $e->getErrorCode());
+			}
+		}
 	}
 
 	public function testInvalidFilePathThrows(): void
@@ -230,6 +277,64 @@ class TAssetBundleTest extends TestCase
 		$bundle->setFolder($this->bundleFolder('charts', ['logo.png' => 'png']));
 		$this->expectException(TInvalidDataValueException::class);
 		$bundle->getFileUrl('../charts/logo.png');
+	}
+
+	public function testGetFileUrlKeepsTheQueryOffTheFileSystem(): void
+	{
+		$assets = $this->setUpBundles();
+		$assets->setAssetMap(['mapped.png' => '/static/mapped.png']);
+		$bundle = new TAssetBundle();
+		$bundle->setID('charts');
+		$bundle->setFolder($this->bundleFolder('charts', ['logo.png' => 'png', 'mapped.png' => 'png']));
+		$url = $bundle->getFileUrl('logo.png?v=2#top');
+		$this->assertStringEndsWith('/logo.png?v=2#top', $url);
+		$this->assertSame('/static/mapped.png', $bundle->getFileUrl('mapped.png?v=2'));
+		foreach (['logo.png?/../../x', 'logo.png?a=../x', '%2e%2e/x'] as $path) {
+			try {
+				$bundle->getFileUrl($path);
+				$this->fail('getFileUrl accepted ' . $path);
+			} catch (TInvalidDataValueException $e) {
+				$this->assertSame('assetbundle_path_invalid', $e->getErrorCode());
+			}
+		}
+	}
+
+	public function testGetFileUrlPublishesWithTheFiltersOfADisabledOrUnheldBundle(): void
+	{
+		$assets = $this->setUpBundles();
+		foreach (['disabled', 'unheld'] as $case) {
+			$bundle = new TAssetBundle();
+			$bundle->setID($case);
+			$bundle->setFolder($this->bundleFolder($case, ['app.js' => 'a', 'logo.png' => 'png', 'src/app.ts' => 'secret', 'notes.md' => 'secret']));
+			$bundle->setExcept('*.ts, *.md');
+			if ($case === 'disabled') {
+				$bundle->setEnabled(false);
+				TAssetBundleManager::getInstance()->addBundle($bundle);
+			}
+			$this->assertStringEndsWith('/logo.png', $bundle->getFileUrl('logo.png'));
+			$published = $assets->getPublishedPath($this->bundleFolderPath($case));
+			$this->assertFileExists($published . '/logo.png');
+			$this->assertFileDoesNotExist($published . '/notes.md', $case);
+			$this->assertFileDoesNotExist($published . '/src/app.ts', $case);
+		}
+	}
+
+	public function testGetFileUrlOfAFolderThatIsNoDirectory(): void
+	{
+		$this->setUpBundles();
+		$folder = $this->bundleFolder('charts', ['logo.png' => 'png']);
+		foreach ([$this->bundleFolderPath('charts') . '/logo.png', $this->bundleFolderPath('charts') . '/nope'] as $directory) {
+			$bundle = new TAssetBundle();
+			$bundle->setID('broken');
+			$bundle->setFolder($directory);
+			try {
+				$bundle->getFileUrl('logo.png');
+				$this->fail('A folder that is no directory gave a URL');
+			} catch (TConfigurationException $e) {
+				$this->assertSame('assetbundle_folder_invalid', $e->getErrorCode());
+			}
+		}
+		$this->assertNotSame('', $folder);
 	}
 
 	public function testGetFileUrlWithoutSource(): void

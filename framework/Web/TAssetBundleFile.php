@@ -80,8 +80,7 @@ class TAssetBundleFile extends \Prado\TComponent
 	 * Sets the path of the file. A relative path is below the folder or the base URL of the
 	 * bundle. An absolute URL starts with `http://`, `https://`, or `//`.
 	 * @param string $value the path or URL
-	 * @throws TInvalidDataValueException when the path is empty, starts with a single `/`, has a
-	 *   `..` segment, a backslash, a control character, or another URL scheme, or is a URL without a host
+	 * @throws TInvalidDataValueException when the path is not valid, as in {@see isValidPath()}
 	 */
 	public function setPath($value)
 	{
@@ -95,6 +94,15 @@ class TAssetBundleFile extends \Prado\TComponent
 
 	/**
 	 * Returns whether a path is one a bundle file accepts.
+	 *
+	 * | Path | Valid |
+	 * |---|---|
+	 * | empty, or with a backslash or a control character | no |
+	 * | an `http`, `https`, or `//` URL with a host, without a `..` segment before its query | yes |
+	 * | starts with `/`, or has a colon before its query, as another URL scheme has | no |
+	 * | relative, with a `..` segment anywhere, plain or percent-encoded | no |
+	 * | any other relative path, with an optional query and fragment | yes |
+	 *
 	 * @param string $path the path or URL
 	 * @return bool whether the path is a valid relative path or an `http`, `https`, or `//host` URL
 	 */
@@ -103,14 +111,52 @@ class TAssetBundleFile extends \Prado\TComponent
 		if ($path === '' || preg_match('/[\\\\\x00-\x1f\x7f]/', $path)) {
 			return false;
 		}
-		$name = substr($path, 0, strcspn($path, '?#'));
-		if (preg_match('#(^|/)\.\.(/|$)#', $name)) {
-			return false;
+		$name = static::splitPath($path)[0];
+		if (preg_match('#^(?:https?:)?//#i', $path)) {
+			$host = parse_url(str_starts_with($path, '//') ? 'http:' . $path : $path, PHP_URL_HOST);
+			return is_string($host) && trim($host) !== '' && !static::hasParentSegment($name);
 		}
-		if (preg_match('#^(https?:)?//#i', $path)) {
-			return preg_match('#^(https?:)?//[^/?\#]#i', $path) === 1;
-		}
-		return $name !== '' && $path[0] !== '/' && !preg_match('#^[a-z][a-z0-9+.\-]*:#i', $path);
+		return $name !== '' && $path[0] !== '/' && !str_contains($name, ':') && !static::hasParentSegment($path);
+	}
+
+	/**
+	 * Returns whether a path has a segment of two or more dots, in its file part, query, or
+	 * fragment. The dots, the separators, and spaces count plain and percent-encoded, and
+	 * spaces around the dots are ignored as Windows ignores them.
+	 * @param string $path a path or URL
+	 * @return bool whether the path has a `..` segment
+	 */
+	public static function hasParentSegment(string $path): bool
+	{
+		$path = str_ireplace(['%2e', '%20', '%2f', '%5c'], ['.', ' ', '/', '/'], $path);
+		return preg_match('#(?:^|[/?\#=&])[. ]*\.[. ]*\.[. ]*(?:[/?\#&]|$)#', $path) === 1;
+	}
+
+	/**
+	 * Splits a path into its file part and its query and fragment.
+	 * @param string $path the path
+	 * @return array{0: string, 1: string} the part before the first `?` or `#`, and the rest
+	 */
+	public static function splitPath(string $path): array
+	{
+		$length = strcspn($path, '?#');
+		return [substr($path, 0, $length), substr($path, $length)];
+	}
+
+	/**
+	 * @return string the path without its query and fragment: the file below the folder
+	 */
+	public function getFilePath(): string
+	{
+		return static::splitPath($this->_path)[0];
+	}
+
+	/**
+	 * @return string the query and fragment of the path, with the leading `?` or `#`, or empty
+	 */
+	public function getPathSuffix(): string
+	{
+		return static::splitPath($this->_path)[1];
 	}
 
 	/**
@@ -165,7 +211,7 @@ class TAssetBundleFile extends \Prado\TComponent
 	public function setIntegrity($value)
 	{
 		$this->assertUnresolved('Integrity');
-		$value = trim((string) $value);
+		$value = trim(TPropertyValue::ensureString($value));
 		if ($value === '') {
 			$this->_integrity = null;
 			return;

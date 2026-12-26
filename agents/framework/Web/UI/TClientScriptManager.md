@@ -17,7 +17,7 @@ TClientScriptManager manages JavaScript and CSS stylesheets for a page. It suppo
 - `registerPradoScript($name)` - Registers the bundle of a PRADO JavaScript library; a name without a dependency list throws `TInvalidOperationException` (`csmanager_pradoscript_invalid`)
 - `registerPradoStyle($name)` - Registers the bundle `style:<name>` of a PRADO CSS library; a name without a dependency list throws `TInvalidOperationException` (`csmanager_pradostyle_invalid`)
 - `getBundleManager()` - The [TAssetBundleManager](../TAssetBundleManager.md) of the application (4.4.0)
-- `getCallbackScriptList()` / `getCallbackStyleSheetList()` - The scripts and stylesheets of the page for a callback response: a URL, or an array with `url` and the attributes `integrity`, `async`, `defer`, `media`, `timestamp`; a remote file without integrity throws when integrity is required (4.4.0)
+- `getCallbackScriptList()` / `getCallbackStyleSheetList()` - The scripts and stylesheets of the page for a callback response: a URL, or an array with `url` and the attributes `integrity`, `async`, `defer`, `media`, `timestamp`; a remote file without integrity throws when integrity is required; a stylesheet URL registered under several keys has the media of all of them, and none when one has none (4.4.0)
 - Outside Debug mode both serve the minified copy of each package file, `name.min.js` or `name.min.css`, which `minifiedPackageFile()` writes once into the published folder with `TJavaScript::getMinifier()` or `TStyleSheetHelper::getMinifier()` (CSS since 4.4.0)
 - `registerScriptFile($key, $url)` - Registers a JavaScript file within the form
 - `registerHeadScriptFile($key, $url, $async)` - Registers a JavaScript file in the page head
@@ -43,12 +43,19 @@ TClientScriptManager manages JavaScript and CSS stylesheets for a page. It suppo
 | Step | Method | Result |
 |---|---|---|
 | Plan | `planBundleScripts()` | Per bundle: head or form, whether `async` is kept, whether `defer` is kept |
-| Stylesheets | `registerBundleStyleSheets()` | `registerStyleSheetFile($url, $url, $media)` per stylesheet |
+| URLs | `getBundleFiles()`, `getBundleFileUrl()` | Per file: absolute path, `AssetMap` URL, `BaseUrl`, or the published folder; outside Debug mode the minified copy; the timestamp of `AppendTimestamp`; then the query and fragment of the path |
+| Stylesheets | `registerBundleInternal()` | `registerStyleSheetFile($url, $url, $media)` per stylesheet |
 | Scripts | `registerBundleScripts()` | `registerScriptFile($url, $url)`, or a `TJavaScriptAsset` in the head list |
-| URL | `getBundleFileUrl()` | Absolute path, `AssetMap` URL, `BaseUrl`, or the published folder; outside Debug mode the minified copy; the timestamp of `AppendTimestamp` |
+
+- **All or nothing:** the URLs of every file are found before anything is registered. A bundle with a folder that is no directory (`assetbundle_folder_invalid`), a file that is not in its folder (`assetbundle_file_missing`), or a filter conflict throws `TConfigurationException`, registers nothing, and throws again on the next call.
+- **Output cache:** a bundle records the action `registerBundle` and not the files it registers, so a cache hit registers the files of the current request, with their attributes and timestamps.
+- **Registered scripts:** a script that is registered already, under any key, in the form or the head, keeps its place and is not registered twice. A script that is rendered already is left as it is.
+- **Late head bundle:** a `Head` bundle registered after the head scripts rendered, or while the form renders, registers its scripts in the form.
+- **Timestamp:** the `TimestampVar` name is URL-encoded in the URL. An empty name adds no timestamp.
+- **Package hooks:** the folder of an imported package file comes from `getScriptPackageFolder()` or `getStylePackageFolder()`, as before bundles.
 
 - **Head:** a bundle with `Position="Head"`, and each bundle it requires, registers its scripts in the head. A script rendered in the head is not rendered again in the form.
-- **Async and defer:** a script that another registered bundle requires renders without `async`. It keeps `defer` only when every script of its dependents is deferred and not `async`. A later registration removes attributes and never adds them. The inline scripts of the controls run while the page is parsed, so the framework packages have neither attribute.
+- **Async and defer:** a script that another registered bundle requires renders without `async`. It keeps `defer` only when every script of its dependents renders deferred and not `async`; a dependent script that the page registered itself renders with the attributes of that registration. A later registration removes attributes and never adds them. The inline scripts of the controls run while the page is parsed, so the framework packages have neither attribute.
 - **Integrity:** the `Integrity` of a remote file is registered in `TJavaScript` or `TStyleSheetHelper` for its URL, unless the URL has one registered.
 - **Folders:** a folder that bundles share with filters is published through `TAssetBundleManager::publishFolder()`; any other folder through `getPackagePathUrl()`, as the packages are.
 - `ensurePradoStyles()`, `loadPradoStyles()`, `getPradoStylePackages()`, `getPradoStyles()`, `getPradoStylesFolders()` are the static accessors of the style packages (4.4.0).
