@@ -317,7 +317,8 @@ authorizationrule_list_empty			= TAuthorizationRule {0} list ''{1}'' has no entr
 authorizationrulecollection_authorizationrule_required = TAuthorizationRuleCollection can only accept TAuthorizationRule objects.
 
 usermanager_userfile_invalid			= TUserManager.UserFile ''{0}'' is not a valid file.
-usermanager_userfile_unchangeable		= TUserManager.UserFile cannot be modified. The user module has been initialized already.
+usermanager_userclass_invalid			= TUserManager.UserClass ''{0}'' is not a valid user class. The class must extend TUser.
+usermanager_userclass_property_invalid	= TUserManager user property ''{0}'' is not a valid property of the user class ''{1}''.
 
 integritymanager_entry_invalid			= TIntegrityManager integrity entry for URL ''{0}'' requires a non-empty url and hash.
 integritymanager_algorithm_invalid		= TIntegrityManager algorithm ''{0}'' is not supported; use one of: {1}.
@@ -764,6 +765,21 @@ dbusermanager_userclass_required		= TDbUserManager.UserClass is required.
 dbusermanager_userclass_invalid			= TDbUserManager.UserClass ''{0}'' is not a valid user class. The class must extend TDbUser.
 dbusermanager_connectionid_invalid		= TDbUserManager.ConnectionID ''{0}'' does not point to a valid TDataSourceConfig module.
 dbusermanager_connectionid_required		= TDbUserManager.ConnectionID is required.
+dbusermanager_userfactory_required		= TDbUserManager user factory is not initialized; ensure the module has been initialized via init().
+dbusermanager_user_property_invalid		= TDbUserManager user property ''{0}'' is not a valid property of the user class ''{1}''.
+
+rolemanager_role_name_invalid			= {0}() requires a role name that is a string with at least one character.
+rolemanager_search_mode_unavailable		= The role manager does not support the search mode ''{0}''.
+rolemanager_search_offset_negative		= The role search offset must be zero or more, ''{0}'' given.
+rolemanager_search_limit_negative		= The role search limit must be zero or more, ''{0}'' given.
+rolemanager_property_unchangeable		= {1}.{0} cannot be modified after the module is initialized.
+paramrolemanager_property_unchangeable	= {1}.{0} cannot be modified after the module is initialized.
+configrolemanager_rolesfile_invalid		= TConfigRoleManager.RolesFile ''{0}'' is not a valid file.
+userrolemanager_usermanager_required	= TUserRoleManager.UserManager must be assigned a value.
+userrolemanager_usermanager_inexistent	= TUserRoleManager.UserManager ''{0}'' does not refer to an ID of application module.
+userrolemanager_usermanager_invalid		= TUserRoleManager.UserManager ''{0}'' does not refer to a valid IUserManager application module.
+dbrolemanager_table_nonexistent			= TDbRoleManager.TableName ''{0}'' does not exist and AutoCreateTable is false.
+dbrolemanager_property_unchangeable		= {1}.{0} cannot be modified after the module is initialized.
 
 feedservice_id_required					= TFeedService requires 'id' attribute in its feed elements.
 feedservice_feedtype_invalid			= The class feed ''{0}'' must implement IFeedContentProvider interface.

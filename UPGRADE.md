@@ -10,6 +10,11 @@ for both A and B.
 Upgrading from v4.3.3
 ---------------------
 - PHP 8.2 is now required. Applications running PHP 8.1 stay on Prado 4.3.
+- `IUserManager` has two more methods, `getUserClass()` and `onFinalizeUser($user)`. A class that implements
+  `IUserManager` adds both; `Prado\Security\Traits\TUserManagerTrait` supplies `onFinalizeUser()` and the
+  `GuestName` property. `TUserManager::getUser()` and `TDbUserManager::getUser()` raise `onFinalizeUser` on each user
+  they return. The error message `usermanager_userfile_unchangeable` is removed; setting `TUserManager::UserFile`
+  after `init()` throws `TInvalidOperationException` with `initialized_property_unchangeable`.
 - Issue #1612 - The separator between the IDs of a control `UniqueID` is `:`; in 4.3 it was `$`. A posted field is
   named `ctl0:Main:Note`, and `PRADO_POSTBACK_TARGET` and `PRADO_CALLBACK_TARGET` carry the same form. The OWASP Core
   Rule Set rule 942290 rejects `$` before an ID such as `Note`, `Order` or `TextBox1`, so a ModSecurity host refused

@@ -173,6 +173,16 @@ return [
 | `onLoginFailed` | `string $username` | Raised when `login()` fails validation |
 | `onLogout` | `TUser` | Raised at the start of `logout()`, before session destruction |
 | `onAuthExpire` | mixed | Raised when an auth session expires; default handler calls `logout()` |
+| `onAuthenticate` | mixed (pass-through `$param`) | Raised after the session/cookie pass so behaviors (e.g., `Behaviors\THttpAuthBehavior`) can authenticate by other means |
+
+## Dynamic (`dy-`) Seams (4.4.0)
+
+| Seam | Called from | Behavior returns `true` to… |
+|------|-------------|------------------------------|
+| `dyHandleUnauthorized(bool $handled)` | `leave()` when response is 401 | suppress the login-page redirect (keep 401 + `WWW-Authenticate`) |
+| `dySkipSessionUpdate(bool $skip, IUser $user)` | `updateSessionUser()` before the session write | skip the session write + ID regeneration (stateless HTTP auth) |
+
+`Behaviors\THttpAuthBehavior` implements both; behaviors must forward through the trailing `TCallChain`.
 
 ## Gotchas
 
