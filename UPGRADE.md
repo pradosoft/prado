@@ -10,6 +10,11 @@ for both A and B.
 Upgrading from v4.3.3
 ---------------------
 - PHP 8.2 is now required. Applications running PHP 8.1 stay on Prado 4.3.
+- Issue #971 - `TBehaviorsModule` addresses a behavior on a behavior through its owner: `AttachTo="Application@name"` or
+  `AttachTo="Module:id@name"`. The 4.3 form `AttachTo="behavior:name"` is removed. `AttachTo="Page"` behaviors are held
+  in the application's `#page` `TBehaviorCollection`, which `TPageService` applies to each page before the page
+  properties; `TBehaviorsModule::attachTPageServiceHandler()` and `attachTPageBehaviors()` are removed. Module and
+  service records in `TApplicationConfiguration::getModules()` and `getServices()` have a fourth element, the behaviors.
 - Issue #1612 - The separator between the IDs of a control `UniqueID` is `:`; in 4.3 it was `$`. A posted field is
   named `ctl0:Main:Note`, and `PRADO_POSTBACK_TARGET` and `PRADO_CALLBACK_TARGET` carry the same form. The OWASP Core
   Rule Set rule 942290 rejects `$` before an ID such as `Note`, `Order` or `TextBox1`, so a ModSecurity host refused

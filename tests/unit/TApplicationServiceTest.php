@@ -130,8 +130,8 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 
 	/**
 	 * Replace $_services entirely with a controlled map for the duration of
-	 * one test.  Each entry must be a three-element tuple matching the real
-	 * storage format: [$class, $initProperties, $configElement].
+	 * one test.  Each entry must be a four-element tuple matching the real
+	 * storage format: [$class, $initProperties, $configElement, $behaviors].
 	 */
 	private function setServices(array $services): void
 	{
@@ -165,7 +165,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	{
 		// old exists, new does not → rename fires.
 		$oldId = $this->_app->getPageServiceID();
-		$this->setServices([$oldId => [InitTrackingService::class, [], null]]);
+		$this->setServices([$oldId => [InitTrackingService::class, [], null, []]]);
 
 		$this->_app->setPageServiceID('newpage');
 
@@ -177,7 +177,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testPageServiceID_registryEntryPreservedAfterRename(): void
 	{
 		$oldId = $this->_app->getPageServiceID();
-		$entry = [InitTrackingService::class, [], null];
+		$entry = [InitTrackingService::class, [], null, []];
 		$this->setServices([$oldId => $entry]);
 
 		$this->_app->setPageServiceID('newpage');
@@ -198,8 +198,8 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 		// New ID already occupied → rename suppressed; both registry entries intact.
 		$oldId = $this->_app->getPageServiceID();
 		$this->setServices([
-			$oldId    => [InitTrackingService::class, [], null],
-			'newpage' => [TestBaseService::class, [], null],
+			$oldId    => [InitTrackingService::class, [], null, []],
+			'newpage' => [TestBaseService::class, [], null, []],
 		]);
 
 		$this->_app->setPageServiceID('newpage');
@@ -527,7 +527,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testHasRegisteredService_nullReturnsTrueWhenServicesExist(): void
 	{
 		$this->setServices([
-			'a' => [InitTrackingService::class, [], null],
+			'a' => [InitTrackingService::class, [], null, []],
 		]);
 		$this->assertTrue($this->_app->hasRegisteredService());
 	}
@@ -548,17 +548,18 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 		$this->assertNull($this->_app->getRegisteredService('ghost'));
 	}
 
-	public function testGetRegisteredService_returnsThreeElementArray(): void
+	public function testGetRegisteredService_returnsFourElementArray(): void
 	{
 		$this->setServices([
-			'svc' => [TestBaseService::class, ['k' => 'v'], null],
+			'svc' => [TestBaseService::class, ['k' => 'v'], null, []],
 		]);
 		$entry = $this->_app->getRegisteredService('svc');
 		$this->assertIsArray($entry);
-		$this->assertCount(3, $entry);
+		$this->assertCount(4, $entry);
 		$this->assertSame(TestBaseService::class, $entry[0]);
 		$this->assertSame(['k' => 'v'], $entry[1]);
 		$this->assertNull($entry[2]);
+		$this->assertSame([], $entry[3]);
 	}
 
 	// -----------------------------------------------------------------------
@@ -574,8 +575,8 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServices_returnsAllRegisteredServices(): void
 	{
 		$map = [
-			'a' => [TestBaseService::class, [], null],
-			'b' => [TestChildService::class, [], null],
+			'a' => [TestBaseService::class, [], null, []],
+			'b' => [TestChildService::class, [], null, []],
 		];
 		$this->setServices($map);
 		$this->assertSame($map, $this->_app->getRegisteredServices());
@@ -590,7 +591,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServices_returnsMap(): void
 	{
 		$this->setServices([
-			'x' => [TestBaseService::class, [], null],
+			'x' => [TestBaseService::class, [], null, []],
 		]);
 		$ids = $this->_app->getRegisteredServices();
 		$this->assertIsArray($ids);
@@ -629,7 +630,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServiceByClass_returnsNullWhenNoMatch(): void
 	{
 		$this->setServices([
-			'unrelated' => [TestUnrelatedService::class, [], null],
+			'unrelated' => [TestUnrelatedService::class, [], null, []],
 		]);
 		$this->assertNull($this->_app->getRegisteredServiceByClass(TestBaseService::class));
 	}
@@ -637,7 +638,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServiceByClass_exactMatch(): void
 	{
 		$this->setServices([
-			'base' => [TestBaseService::class, [], null],
+			'base' => [TestBaseService::class, [], null, []],
 		]);
 		$this->assertSame('base', $this->_app->getRegisteredServiceByClass(TestBaseService::class));
 	}
@@ -645,7 +646,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServiceByClass_subclassMatch(): void
 	{
 		$this->setServices([
-			'child' => [TestChildService::class, [], null],
+			'child' => [TestChildService::class, [], null, []],
 		]);
 		// TestChildService extends TestBaseService — should match by inheritance.
 		$this->assertSame('child', $this->_app->getRegisteredServiceByClass(TestBaseService::class));
@@ -654,8 +655,8 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServiceByClass_returnsFirstMatch(): void
 	{
 		$this->setServices([
-			'first'  => [TestBaseService::class, [], null],
-			'second' => [TestBaseService::class, [], null],
+			'first'  => [TestBaseService::class, [], null, []],
+			'second' => [TestBaseService::class, [], null, []],
 		]);
 		$this->assertSame('first', $this->_app->getRegisteredServiceByClass(TestBaseService::class));
 	}
@@ -669,9 +670,9 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServiceByClass_skipsNonMatchingBeforeMatch(): void
 	{
 		$this->setServices([
-			'skip1'  => [TestUnrelatedService::class, [], null],
-			'skip2'  => [TestUnrelatedService::class, [], null],
-			'target' => [TestBaseService::class, [], null],
+			'skip1'  => [TestUnrelatedService::class, [], null, []],
+			'skip2'  => [TestUnrelatedService::class, [], null, []],
+			'target' => [TestBaseService::class, [], null, []],
 		]);
 		$this->assertSame('target', $this->_app->getRegisteredServiceByClass(TestBaseService::class));
 	}
@@ -707,7 +708,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_returnsEmptyArrayWhenNoMatch(): void
 	{
 		$this->setServices([
-			'unrelated' => [TestUnrelatedService::class, [], null],
+			'unrelated' => [TestUnrelatedService::class, [], null, []],
 		]);
 		$this->assertSame([], $this->_app->getRegisteredServicesByClass(TestBaseService::class));
 	}
@@ -715,7 +716,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_singleExactMatch(): void
 	{
 		$this->setServices([
-			'base' => [TestBaseService::class, [], null],
+			'base' => [TestBaseService::class, [], null, []],
 		]);
 		$this->assertSame(['base'], $this->_app->getRegisteredServicesByClass(TestBaseService::class));
 	}
@@ -723,9 +724,9 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_multipleExactMatches(): void
 	{
 		$this->setServices([
-			'svc1'  => [TestBaseService::class, [], null],
-			'svc2'  => [TestBaseService::class, [], null],
-			'other' => [TestUnrelatedService::class, [], null],
+			'svc1'  => [TestBaseService::class, [], null, []],
+			'svc2'  => [TestBaseService::class, [], null, []],
+			'other' => [TestUnrelatedService::class, [], null, []],
 		]);
 		$this->assertSame(['svc1', 'svc2'], $this->_app->getRegisteredServicesByClass(TestBaseService::class));
 	}
@@ -733,10 +734,10 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_subclassesIncludedByDefault(): void
 	{
 		$this->setServices([
-			'base'    => [TestBaseService::class, [], null],
-			'child'   => [TestChildService::class, [], null],
-			'sibling' => [TestSiblingService::class, [], null],
-			'other'   => [TestUnrelatedService::class, [], null],
+			'base'    => [TestBaseService::class, [], null, []],
+			'child'   => [TestChildService::class, [], null, []],
+			'sibling' => [TestSiblingService::class, [], null, []],
+			'other'   => [TestUnrelatedService::class, [], null, []],
 		]);
 		$result = $this->_app->getRegisteredServicesByClass(TestBaseService::class);
 		$this->assertSame(['base', 'child', 'sibling'], $result);
@@ -745,9 +746,9 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_strictExcludesSubclasses(): void
 	{
 		$this->setServices([
-			'base'    => [TestBaseService::class, [], null],
-			'child'   => [TestChildService::class, [], null],
-			'sibling' => [TestSiblingService::class, [], null],
+			'base'    => [TestBaseService::class, [], null, []],
+			'child'   => [TestChildService::class, [], null, []],
+			'sibling' => [TestSiblingService::class, [], null, []],
 		]);
 		$result = $this->_app->getRegisteredServicesByClass(TestBaseService::class, strict: true);
 		$this->assertSame(['base'], $result);
@@ -756,8 +757,8 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_strictMatchesExactClassOnly(): void
 	{
 		$this->setServices([
-			'child'   => [TestChildService::class, [], null],
-			'sibling' => [TestSiblingService::class, [], null],
+			'child'   => [TestChildService::class, [], null, []],
+			'sibling' => [TestSiblingService::class, [], null, []],
 		]);
 		// No entry is exactly TestBaseService, so strict returns empty.
 		$result = $this->_app->getRegisteredServicesByClass(TestBaseService::class, strict: true);
@@ -767,7 +768,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_strictFalseMatchesSubclasses(): void
 	{
 		$this->setServices([
-			'child' => [TestChildService::class, [], null],
+			'child' => [TestChildService::class, [], null, []],
 		]);
 		$result = $this->_app->getRegisteredServicesByClass(TestBaseService::class, strict: false);
 		$this->assertSame(['child'], $result);
@@ -776,9 +777,9 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_preservesRegistrationOrder(): void
 	{
 		$this->setServices([
-			'z_svc' => [TestBaseService::class, [], null],
-			'a_svc' => [TestBaseService::class, [], null],
-			'm_svc' => [TestBaseService::class, [], null],
+			'z_svc' => [TestBaseService::class, [], null, []],
+			'a_svc' => [TestBaseService::class, [], null, []],
+			'm_svc' => [TestBaseService::class, [], null, []],
 		]);
 		// IDs must appear in the same order they were registered.
 		$this->assertSame(['z_svc', 'a_svc', 'm_svc'], $this->_app->getRegisteredServicesByClass(TestBaseService::class));
@@ -796,8 +797,8 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 		// PHP array keys that look like integers are stored as ints;
 		// the method must still cast them to strings.
 		$this->setServices([
-			0 => [TestBaseService::class, [], null],
-			1 => [TestBaseService::class, [], null],
+			0 => [TestBaseService::class, [], null, []],
+			1 => [TestBaseService::class, [], null, []],
 		]);
 		$result = $this->_app->getRegisteredServicesByClass(TestBaseService::class);
 		$this->assertSame(['0', '1'], $result);
@@ -809,7 +810,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testGetRegisteredServicesByClass_strictReturnStringIds(): void
 	{
 		$this->setServices([
-			0 => [TestBaseService::class, [], null],
+			0 => [TestBaseService::class, [], null, []],
 		]);
 		$result = $this->_app->getRegisteredServicesByClass(TestBaseService::class, strict: true);
 		$this->assertSame(['0'], $result);
@@ -838,8 +839,8 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testUnregisterService_doesNotAffectOtherServices(): void
 	{
 		$this->setServices([
-			'keep'   => [InitTrackingService::class, [], null],
-			'remove' => [TestBaseService::class, [], null],
+			'keep'   => [InitTrackingService::class, [], null, []],
+			'remove' => [TestBaseService::class, [], null, []],
 		]);
 		$this->_app->unregisterService('remove');
 		$this->assertTrue($this->_app->hasRegisteredService('keep'));
@@ -993,7 +994,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	{
 		// NotAService does not extend TService — startService must reject it.
 		$this->setServices([
-			'bad' => [NotAService::class, [], null],
+			'bad' => [NotAService::class, [], null, []],
 		]);
 		$this->expectException(TConfigurationException::class);
 		$this->_app->startService('bad');
@@ -1053,7 +1054,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testStartService_disabledServiceThrows(): void
 	{
 		$this->setServices([
-			'disabled' => [DisabledTestService::class, [], null],
+			'disabled' => [DisabledTestService::class, [], null, []],
 		]);
 		$this->expectException(TConfigurationException::class);
 		$this->_app->startService('disabled');
@@ -1062,7 +1063,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testStartService_setsCurrentService(): void
 	{
 		$this->setServices([
-			'tracker' => [InitTrackingService::class, [], null],
+			'tracker' => [InitTrackingService::class, [], null, []],
 		]);
 		$this->_app->startService('tracker');
 		$this->assertInstanceOf(InitTrackingService::class, $this->_app->getService());
@@ -1071,7 +1072,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testStartService_setsServiceId(): void
 	{
 		$this->setServices([
-			'tracker' => [InitTrackingService::class, [], null],
+			'tracker' => [InitTrackingService::class, [], null, []],
 		]);
 		$this->_app->startService('tracker');
 		$this->assertSame('tracker', $this->_app->getService()->getID());
@@ -1080,7 +1081,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testStartService_appliesInitProperties(): void
 	{
 		$this->setServices([
-			'tracker' => [InitTrackingService::class, ['TrackedProp' => 'hello'], null],
+			'tracker' => [InitTrackingService::class, ['TrackedProp' => 'hello'], null, []],
 		]);
 		$this->_app->startService('tracker');
 		/** @var InitTrackingService $service */
@@ -1091,7 +1092,7 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	public function testStartService_callsInit(): void
 	{
 		$this->setServices([
-			'tracker' => [InitTrackingService::class, [], null],
+			'tracker' => [InitTrackingService::class, [], null, []],
 		]);
 		$this->_app->startService('tracker');
 		/** @var InitTrackingService $service */
@@ -1117,8 +1118,8 @@ class TApplicationServiceTest extends \PHPUnit\Framework\TestCase
 	{
 		// Each call to startService() must replace the active service completely.
 		$this->setServices([
-			'first'  => [InitTrackingService::class, [], null],
-			'second' => [TestChildService::class, [], null],
+			'first'  => [InitTrackingService::class, [], null, []],
+			'second' => [TestChildService::class, [], null, []],
 		]);
 		$this->_app->startService('first');
 		$this->assertInstanceOf(InitTrackingService::class, $this->_app->getService());

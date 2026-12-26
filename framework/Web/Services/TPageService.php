@@ -592,6 +592,7 @@ class TPageService extends \Prado\TService
 	 */
 	protected function runPage($page, $properties)
 	{
+		$this->getApplication()?->applyBehaviorCollection('page', $page);
 		$page->setSubProperties($properties);
 		$this->onPreRunPage($page);
 		$page->run($this->getResponse()->createHtmlWriter());

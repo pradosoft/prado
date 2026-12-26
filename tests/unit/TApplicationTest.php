@@ -1505,7 +1505,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// A null slot with a matching lazy-module entry must appear with a null value.
 		PradoUnit::setProp($this->_app, '_modules', ['lazy_m' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'lazy_m' => [AppTestModule::class, [], null],
+			'lazy_m' => [AppTestModule::class, [], null, []],
 		]);
 
 		$result = $this->_app->getModulesByType(AppTestModule::class);
@@ -1517,7 +1517,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	{
 		PradoUnit::setProp($this->_app, '_modules', ['lazy_m' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'lazy_m' => [AppTestModule::class, [], null],
+			'lazy_m' => [AppTestModule::class, [], null, []],
 		]);
 
 		$result = $this->_app->getModulesByType(\Prado\Web\THttpSession::class);
@@ -1543,8 +1543,8 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 			'other'  => null,
 		]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'lazy_m' => [AppTestModule::class, [], null],
-			'other'  => [\Prado\Web\THttpSession::class, [], null],
+			'lazy_m' => [AppTestModule::class, [], null, []],
+			'other'  => [\Prado\Web\THttpSession::class, [], null, []],
 		]);
 
 		$result = $this->_app->getModulesByType(AppTestModule::class);
@@ -1570,7 +1570,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// before storage, so the value in _lazyModules is always the PHP FQN.
 		PradoUnit::setProp($this->_app, '_modules', ['lazy_m' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'lazy_m' => [\Prado\Web\THttpSession::class, [], null],
+			'lazy_m' => [\Prado\Web\THttpSession::class, [], null, []],
 		]);
 
 		$result = $this->_app->getModulesByType(\Prado\Web\THttpSession::class);
@@ -1584,7 +1584,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// before storage; the stored value is always the PHP FQN.
 		PradoUnit::setProp($this->_app, '_modules', ['lazy_m' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'lazy_m' => [\Prado\Web\THttpSession::class, [], null],
+			'lazy_m' => [\Prado\Web\THttpSession::class, [], null, []],
 		]);
 
 		$result = $this->_app->getModulesByType(\Prado\Web\THttpSession::class);
@@ -1597,7 +1597,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// Strict mode (===) works because the stored PHP FQN matches exactly.
 		PradoUnit::setProp($this->_app, '_modules', ['lazy_m' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'lazy_m' => [\Prado\Web\THttpSession::class, [], null],
+			'lazy_m' => [\Prado\Web\THttpSession::class, [], null, []],
 		]);
 
 		$result = $this->_app->getModulesByType(\Prado\Web\THttpSession::class, true);
@@ -1609,7 +1609,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// A lazy module must NOT appear in results for an unrelated type.
 		PradoUnit::setProp($this->_app, '_modules', ['lazy_m' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'lazy_m' => [\Prado\Web\THttpSession::class, [], null],
+			'lazy_m' => [\Prado\Web\THttpSession::class, [], null, []],
 		]);
 
 		$result = $this->_app->getModulesByType(\Prado\Caching\ICache::class);
@@ -1631,7 +1631,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// time by storing the raw Prado3 dot-notation via setLazyModuleDirect().
 		$acc = $this->newLazyAccessor();
 		$acc->setModule('lazy_m', null);
-		$acc->pubSetLazyModuleDirect('lazy_m', ['System.Web.THttpSession', [], null]);
+		$acc->pubSetLazyModuleDirect('lazy_m', ['System.Web.THttpSession', [], null, []]);
 
 		$result = $acc->getModulesByType(\Prado\Web\THttpSession::class);
 		$this->assertArrayHasKey('lazy_m', $result);
@@ -1644,7 +1644,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// updated to the PHP FQN so subsequent calls skip the resolution step.
 		$acc = $this->newLazyAccessor();
 		$acc->setModule('lazy_m', null);
-		$acc->pubSetLazyModuleDirect('lazy_m', ['Prado.Web.THttpSession', [], null]);
+		$acc->pubSetLazyModuleDirect('lazy_m', ['Prado.Web.THttpSession', [], null, []]);
 
 		$acc->getModulesByType(\Prado\Web\THttpSession::class);
 
@@ -1657,7 +1657,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// must not appear in results.
 		$acc = $this->newLazyAccessor();
 		$acc->setModule('lazy_m', null);
-		$acc->pubSetLazyModuleDirect('lazy_m', ['Prado\\Web\\UI\\*', [], null]);
+		$acc->pubSetLazyModuleDirect('lazy_m', ['Prado\\Web\\UI\\*', [], null, []]);
 
 		$result = $acc->getModulesByType(\Prado\Web\THttpSession::class);
 		$this->assertSame([], $result);
@@ -1669,7 +1669,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// appear in results.
 		$acc = $this->newLazyAccessor();
 		$acc->setModule('lazy_m', null);
-		$acc->pubSetLazyModuleDirect('lazy_m', ['TotallyFakeClassXYZ99999', [], null]);
+		$acc->pubSetLazyModuleDirect('lazy_m', ['TotallyFakeClassXYZ99999', [], null, []]);
 
 		$result = $acc->getModulesByType(\Prado\Web\THttpSession::class);
 		$this->assertSame([], $result);
@@ -1695,7 +1695,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// the Prado3 name, and return a live instance of the correct PHP class.
 		PradoUnit::setProp($this->_app, '_modules', ['prado3_mod' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'prado3_mod' => ['System.Security.TSecurityManager', [], null],
+			'prado3_mod' => ['System.Security.TSecurityManager', [], null, []],
 		]);
 
 		$module = $this->_app->getModule('prado3_mod');
@@ -1708,7 +1708,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// another valid Prado3 form; createComponent() must resolve it identically.
 		PradoUnit::setProp($this->_app, '_modules', ['prado3_mod' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'prado3_mod' => ['Prado.Security.TSecurityManager', [], null],
+			'prado3_mod' => ['Prado.Security.TSecurityManager', [], null, []],
 		]);
 
 		$module = $this->_app->getModule('prado3_mod');
@@ -1722,7 +1722,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// for this form too, as a regression guard.
 		PradoUnit::setProp($this->_app, '_modules', ['prado3_mod' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'prado3_mod' => ['TSecurityManager', [], null],
+			'prado3_mod' => ['TSecurityManager', [], null, []],
 		]);
 
 		$module = $this->_app->getModule('prado3_mod');
@@ -1735,7 +1735,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// live instance (not null), and under the same ID it was registered with.
 		PradoUnit::setProp($this->_app, '_modules', ['prado3_mod' => null]);
 		PradoUnit::setProp($this->_app, '_lazyModules', [
-			'prado3_mod' => ['System.Security.TSecurityManager', [], null],
+			'prado3_mod' => ['System.Security.TSecurityManager', [], null, []],
 		]);
 
 		$this->_app->getModule('prado3_mod');
@@ -2212,7 +2212,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	{
 		$acc    = $this->newLazyAccessor();
 		// setLazyModule() validates the class via usingClass() — must use a real class.
-		$config = [AppTestModule::class, ['prop' => 'val'], null];
+		$config = [AppTestModule::class, ['prop' => 'val'], null, []];
 		$acc->pubSetLazyModule('mymod', $config);
 		$this->assertSame($config, $acc->pubGetLazyModule('mymod'));
 	}
@@ -2232,7 +2232,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testHasLazyModule_trueAfterRegistration(): void
 	{
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('mymod', [AppTestModule::class, [], null]);
+		$acc->pubSetLazyModule('mymod', [AppTestModule::class, [], null, []]);
 		$this->assertTrue($acc->pubHasLazyModule('mymod'));
 	}
 
@@ -2245,7 +2245,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testSetLazyModule_nullMarksSlotConsumed(): void
 	{
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('consumed', [AppTestModule::class, [], null]);
+		$acc->pubSetLazyModule('consumed', [AppTestModule::class, [], null, []]);
 		// Nullify to mark as consumed (module has been loaded).
 		$acc->pubSetLazyModule('consumed', null);
 		$this->assertNull($acc->pubGetLazyModule('consumed'));
@@ -2255,7 +2255,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	{
 		// isset() on a null array value returns false.
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('mod', [AppTestModule::class, [], null]);
+		$acc->pubSetLazyModule('mod', [AppTestModule::class, [], null, []]);
 		$acc->pubSetLazyModule('mod', null);
 		$this->assertFalse($acc->pubHasLazyModule('mod'));
 	}
@@ -2269,8 +2269,8 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testGetLazyModuleCount_incrementsOnEachSet(): void
 	{
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('a', [AppTestModule::class, [], null]);
-		$acc->pubSetLazyModule('b', [AppTestModuleSubclass::class, [], null]);
+		$acc->pubSetLazyModule('a', [AppTestModule::class, [], null, []]);
+		$acc->pubSetLazyModule('b', [AppTestModuleSubclass::class, [], null, []]);
 		$this->assertSame(2, $acc->pubGetLazyModuleCount());
 	}
 
@@ -2279,7 +2279,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 		// Consumed (nulled) slots still contribute to the count — they are used
 		// as auto-ID seeds to prevent duplicate anonymous module IDs.
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('mod', [AppTestModule::class, [], null]);
+		$acc->pubSetLazyModule('mod', [AppTestModule::class, [], null, []]);
 		$acc->pubSetLazyModule('mod', null);  // consume
 		$this->assertSame(1, $acc->pubGetLazyModuleCount());
 	}
@@ -2287,8 +2287,8 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testSetLazyModule_overwritesExistingConfig(): void
 	{
 		$acc      = $this->newLazyAccessor();
-		$original = [AppTestModule::class, [], null];
-		$updated  = [AppTestModuleSubclass::class, ['x' => 1], null];
+		$original = [AppTestModule::class, [], null, []];
+		$updated  = [AppTestModuleSubclass::class, ['x' => 1], null, []];
 		$acc->pubSetLazyModule('mod', $original);
 		$acc->pubSetLazyModule('mod', $updated);
 		$this->assertSame($updated, $acc->pubGetLazyModule('mod'));
@@ -2305,7 +2305,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testSetLazyModule_withPrado3SystemDotNotation_storesResolvedFqn(): void
 	{
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('p3mod', ['System.Web.THttpSession', [], null]);
+		$acc->pubSetLazyModule('p3mod', ['System.Web.THttpSession', [], null, []]);
 		$stored = $acc->pubGetLazyModule('p3mod');
 		$this->assertSame(\Prado\Web\THttpSession::class, $stored[0]);
 	}
@@ -2316,7 +2316,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testSetLazyModule_withPrado3PradoDotNotation_storesResolvedFqn(): void
 	{
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('p3mod', ['Prado.Web.THttpSession', [], null]);
+		$acc->pubSetLazyModule('p3mod', ['Prado.Web.THttpSession', [], null, []]);
 		$stored = $acc->pubGetLazyModule('p3mod');
 		$this->assertSame(\Prado\Web\THttpSession::class, $stored[0]);
 	}
@@ -2328,7 +2328,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testSetLazyModule_withDirectoryNamespace_storesOriginal(): void
 	{
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('dirmod', ['Prado\\Web\\UI\\*', [], null]);
+		$acc->pubSetLazyModule('dirmod', ['Prado\\Web\\UI\\*', [], null, []]);
 		$stored = $acc->pubGetLazyModule('dirmod');
 		$this->assertSame('Prado\\Web\\UI\\*', $stored[0]);
 	}
@@ -2340,7 +2340,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testSetLazyModule_withPrado3DirectoryNotation_storesOriginal(): void
 	{
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('dirmod', ['System.Web.UI.*', [], null]);
+		$acc->pubSetLazyModule('dirmod', ['System.Web.UI.*', [], null, []]);
 		$stored = $acc->pubGetLazyModule('dirmod');
 		$this->assertSame('System.Web.UI.*', $stored[0]);
 	}
@@ -2352,7 +2352,7 @@ class TApplicationTest extends \PHPUnit\Framework\TestCase
 	public function testSetLazyModule_withUnknownClass_storesOriginal(): void
 	{
 		$acc = $this->newLazyAccessor();
-		$acc->pubSetLazyModule('badmod', ['TotallyFakeClassXYZ99999', [], null]);
+		$acc->pubSetLazyModule('badmod', ['TotallyFakeClassXYZ99999', [], null, []]);
 		$stored = $acc->pubGetLazyModule('badmod');
 		$this->assertSame('TotallyFakeClassXYZ99999', $stored[0]);
 	}

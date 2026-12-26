@@ -133,6 +133,9 @@ use Prado\Xml\TXmlElement;
 class TApplication extends TComponent implements ISingleton
 {
 	use TClockAwareTrait;
+	use TApplicationBehaviorTrait;
+	use TApplicationModuleBootstrapTrait;
+	use TApplicationModuleDependencyTrait;
 
 	/**
 	 * Page service ID
@@ -196,6 +199,11 @@ class TApplication extends TComponent implements ISingleton
 	 * @since 4.4.0
 	 */
 	public const USER_CONTEXT_KEY = 'user';
+	/**
+	 * Default Application Configuration Class
+	 * @since 4.4.0
+	 */
+	public const APPLICATION_CONFIGURATION_CLASS = TApplicationConfiguration::class;
 	/**
 	 * Key used within the dependency cache array to store sort results,
 	 * distinct from the integer spl_object_id keys used for per-instance data.
@@ -1280,10 +1288,13 @@ class TApplication extends TComponent implements ISingleton
 	 *   via {@see TComponent::setSubProperties()} before {@see TService::init()} is called.
 	 * @param null|array|TXmlElement $config optional extra configuration element passed to
 	 *   {@see TService::init()}. Pass `null` (the default) for no extra configuration.
+	 * @param array $behaviors normalized behavior entries to attach to the service after its
+	 *   properties are applied, before {@see TService::init()}; same schema as
+	 *   {@see TApplicationConfiguration::getConfiguredBehaviors()}. Empty by default.
 	 * @throws TConfigurationException if `$class` is empty, does not exist, or does not implement {@see IService}.
 	 * @since 4.3.3
 	 */
-	public function registerService(string $id, ?string $class = null, array $properties = [], $config = null): void
+	public function registerService(string $id, ?string $class = null, array $properties = [], $config = null, array $behaviors = []): void
 	{
 		if ($class === null || $class === '') {
 			throw new TConfigurationException('application_service_class_required', $id);
@@ -1299,7 +1310,7 @@ class TApplication extends TComponent implements ISingleton
 		if (!is_a($class, IService::class, true)) {
 			throw new TConfigurationException('application_service_class_not_service', $class);
 		}
-		$this->_services[$id] = [$class, $properties, $config];
+		$this->_services[$id] = [$class, $properties, $config, $behaviors];
 	}
 
 	/**
@@ -1345,13 +1356,15 @@ class TApplication extends TComponent implements ISingleton
 	/**
 	 * Returns the registry entry for the given service ID, or `null` if not registered.
 	 *
-	 * The returned array is a three-element tuple `[$class, $properties, $config]`:
+	 * The returned array is a four-element tuple `[$class, $properties, $config, $behaviors]`:
 	 * - `$class` (`string`) — fully-qualified class name of the service.
 	 * - `$properties` (`array`) — name → value map of initial properties applied before `init()`.
 	 * - `$config` (`null|array|TXmlElement`) — optional extra configuration element.
+	 * - `$behaviors` (`array`) — list of normalized behavior entries to attach
+	 *   after `$properties` are applied (always an array, possibly empty).
 	 *
 	 * @param string $id service ID to look for.
-	 * @return ?array the three-element registry tuple, or `null` if the ID is not registered.
+	 * @return ?array the four-element registry tuple, or `null` if the ID is not registered.
 	 * @since 4.3.3
 	 */
 	public function getRegisteredService(string $id): ?array
@@ -1362,8 +1375,8 @@ class TApplication extends TComponent implements ISingleton
 	/**
 	 * Returns the full service registry as an associative array keyed by service ID.
 	 *
-	 * Each value is a three-element tuple `[$class, $properties, $config]` as described
-	 * in {@see getRegisteredService()}. Entries appear in registration order.
+	 * Each value is a four-element tuple `[$class, $properties, $config, $behaviors]`
+	 * as described in {@see getRegisteredService()}. Entries appear in registration order.
 	 * Use {@see hasRegisteredService()} to test for a specific ID without fetching the
 	 * full map, or {@see getRegisteredServiceByClass()} /
 	 * {@see getRegisteredServicesByClass()} to search by class name.
@@ -1608,154 +1621,6 @@ class TApplication extends TComponent implements ISingleton
 			}
 		}
 		return $m;
-	}
-
-	/**
-	 * Runs the four post-construction lifecycle phases on `$module`:
-	 *  - `dyPreInit($config)`
-	 *  - dependency resolution via {@see resolveModuleDependencies()}
-	 *  - `init($config)`
-	 *  - `dyPostInit($config)`
-	 *
-	 * Single source of truth for both the lazy-load path in
-	 * {@see getModule()} and {@see bootstrapModule()}.
-	 * @param IModule $module the module to bring online.
-	 * @param mixed   $config configuration forwarded to every phase; `null`
-	 *   for default-bootstrapped modules.
-	 * @throws TConfigurationException when a required dependency is missing.
-	 * @since 4.4.0
-	 */
-	protected function runModuleLifecycle(IModule $module, mixed $config): void
-	{
-		$isComponent = $module instanceof TComponent;
-		if ($isComponent) {
-			$module->dyPreInit($config);
-		}
-		$this->resolveModuleDependencies($module);
-		$module->init($config);
-		if ($isComponent) {
-			$module->dyPostInit($config);
-		}
-	}
-
-	/**
-	 * Brings the init-pass dependencies of `$module` online before its
-	 * {@see IModule::init()}. Each dependency from
-	 * {@see collectModuleDependencies()} is handled by one rule:
-	 *  - registered → loaded through {@see getModule()}, which force-loads a lazy module
-	 *  - not registered and required → {@see TConfigurationException}
-	 *  - not registered and advisory → skipped
-	 *
-	 * {@see runModuleLifecycle()} applies the rule to lazy and default modules;
-	 * {@see applyConfiguration()} applies it to eagerly loaded modules.
-	 * @param IModule $module the module about to be initialized.
-	 * @throws TConfigurationException `application_module_required_dep_missing`
-	 *   when a required dependency is not registered.
-	 * @since 4.4.0
-	 */
-	protected function resolveModuleDependencies(IModule $module): void
-	{
-		foreach ($this->collectModuleDependencies($module, false)['deps'] as $dep) {
-			if (!array_key_exists($dep['id'], $this->_modules)) {
-				if ($dep['required']) {
-					throw new TConfigurationException(
-						'application_module_required_dep_missing',
-						$module->getID(),
-						$dep['id']
-					);
-				}
-				continue;
-			}
-			$this->getModule($dep['id']);
-		}
-	}
-
-	/**
-	 * Assigns the module's ID, runs its lifecycle via
-	 * {@see runModuleLifecycle()}, and, when `$register` is true, registers it
-	 * through {@see registerDefaultModule()}; a module already registered under
-	 * the ID keeps it.
-	 * @param IModule $module   freshly-constructed module instance.
-	 * @param string  $id       ID to assign.
-	 * @param bool    $register register after the lifecycle; `true` by default.
-	 * @throws TConfigurationException when a required dependency is missing.
-	 * @since 4.4.0
-	 */
-	protected function bootstrapModule(IModule $module, string $id, bool $register = true): void
-	{
-		$module->setID($id);
-		$this->runModuleLifecycle($module, null);
-		if ($register) {
-			$this->registerDefaultModule($module);
-		}
-	}
-
-	/**
-	 * Registers a default module in `$_modules` under its ID when the ID is free.
-	 * {@see setModule()} refuses a duplicate ID; a default yields instead. A module
-	 * the configuration registers under the ID, loaded or pending as lazy, keeps
-	 * the ID and stays the result of {@see getModule()}; the default remains
-	 * available through its accessor, such as {@see getSession()}.
-	 * @param IModule $module the default module to register.
-	 * @return bool whether the module was registered.
-	 * @since 4.4.0
-	 */
-	protected function registerDefaultModule(IModule $module): bool
-	{
-		$id = $module->getID();
-		if (array_key_exists($id, $this->_modules)) {
-			return false;
-		}
-		$this->_modules[$id] = $module;
-		return true;
-	}
-
-	/**
-	 * Returns true when {@see bootstrapModule()} should register a
-	 * default-core module of `$type`: the
-	 * {@see STATE_DEFAULT_MODULES_BOOTSTRAPPED} flag is set AND no
-	 * same-type module is already in `$_modules`. An ID collision is
-	 * resolved by {@see registerDefaultModule()}.
-	 * @param string $type FQN of the default's canonical class.
-	 * @since 4.4.0
-	 */
-	protected function shouldRegisterDefault(string $type): bool
-	{
-		return $this->hasStateFlag(static::STATE_DEFAULT_MODULES_BOOTSTRAPPED)
-			&& empty($this->getModulesByType($type));
-	}
-
-	/**
-	 * Registers each instanced default-core module through
-	 * {@see registerDefaultModule()} unless a same-type module is already
-	 * registered; never instantiates. Sets
-	 * {@see STATE_DEFAULT_MODULES_BOOTSTRAPPED} on completion so later
-	 * defaults register immediately via {@see bootstrapModule()}.
-	 * @since 4.4.0
-	 */
-	protected function bootstrapDefaultModules(): void
-	{
-		$defaults = [
-			static::DEFAULT_REQUEST_ID => [THttpRequest::class,    $this->getRequestDirect()],
-			static::DEFAULT_RESPONSE_ID => [THttpResponse::class,   $this->getResponseDirect()],
-			static::DEFAULT_SESSION_ID => [THttpSession::class,    $this->getSessionDirect()],
-			static::DEFAULT_ERROR_HANDLER_ID => [TErrorHandler::class,   $this->getErrorHandlerDirect()],
-			static::DEFAULT_SECURITY_MANAGER_ID => [TSecurityManager::class, $this->getSecurityManagerDirect()],
-			static::DEFAULT_ASSET_MANAGER_ID => [TAssetManager::class,   $this->getAssetManagerDirect()],
-			static::DEFAULT_GLOBALIZATION_ID => [TGlobalization::class,  $this->getGlobalizationDirect()],
-			static::DEFAULT_TEMPLATE_MANAGER_ID => [TTemplateManager::class, $this->getTemplateManagerDirect()],
-			static::DEFAULT_THEME_MANAGER_ID => [TThemeManager::class,   $this->getThemeManagerDirect()],
-		];
-		foreach ($defaults as $id => [$type, $module]) {
-			if ($module === null) {
-				continue;
-			}
-			if (!empty($this->getModulesByType($type))) {
-				continue;
-			}
-			$this->registerDefaultModule($module);
-		}
-		$this->setStateFlag(static::STATE_DEFAULT_MODULES_BOOTSTRAPPED);
 	}
 
 	// =========================================================================
@@ -2280,32 +2145,48 @@ class TApplication extends TComponent implements ISingleton
 	}
 
 	/**
-	 * Returns the fully-qualified class name used to parse application configuration files.
-	 * Subclasses may override this method to substitute a custom configuration parser.
+	 * Returns the configuration parser class — reads
+	 * {@see static::APPLICATION_CONFIGURATION_CLASS}; subclasses swap parsers
+	 * by redeclaring the constant.
 	 * @return string the application configuration class name.
 	 * @since 4.3.3
 	 */
 	protected function getApplicationConfigurationClass()
 	{
-		return TApplicationConfiguration::class;
+		return static::APPLICATION_CONFIGURATION_CLASS;
 	}
 
 	/**
-	 * Instantiates a single module from its lazy-module registration tuple and
-	 * applies its configuration properties (Phase 1 of module initialization).
+	 * Single instantiation hook for the configuration parser. Override to
+	 * pre-seed the new instance (e.g. a test harness injecting an in-memory
+	 * payload before returning).
+	 * @return TApplicationConfiguration a fresh configuration parser.
+	 * @since 4.4.0
+	 */
+	protected function newApplicationConfiguration()
+	{
+		return Prado::createComponent($this->getApplicationConfigurationClass());
+	}
+
+	/**
+	 * Instantiates a single module from its lazy-module 4-tuple
+	 * `[$class, $properties, $configElement, $behaviors]` and runs Phase 1 of
+	 * module initialization: construct, register in `$_modules`, nullify the lazy
+	 * slot, attach the configured behaviors via {@see installBehaviors()}, then
+	 * apply properties via `setSubProperty()`. Behaviors attach before properties
+	 * so a configured behavior can supply a property the same configuration sets.
 	 *
 	 * If the module's `lazy` property is true, as read by {@see TPropertyValue::ensureBoolean()},
 	 * and `$force` is `false`, the module is registered as a null placeholder in `$_modules`
-	 * and this method returns `null`.
-	 * Otherwise the module is instantiated, its properties are applied by
-	 * {@see applyModuleProperties()}, and it is stored in `$_modules`. The lazy-module slot is nullified to
-	 * prevent ID reuse.
+	 * and this method returns `null`; its properties, behaviors, and configuration stay in the
+	 * lazy slot. Otherwise the properties are applied by {@see applyModuleProperties()}, and the
+	 * lazy slot is nullified to prevent ID reuse.
 	 *
 	 * @param string $id module ID registered in `$_lazyModules`.
-	 * @param bool $force when `true`, forces loading even if the `lazy` property is set. Defaults to `false`.
-	 * @return null|array{0: IModule, 1: mixed}|false a two-element array `[$module, $configElement]`
-	 *   ready for `dyPreInit($configElement)` and `$module->init($configElement)`,
-	 *   `null` if the module was deferred, or `false` if `$id` is not registered in `$_lazyModules`.
+	 * @param bool $force when `true`, forces loading even if the `lazy` property is set.
+	 * @return null|array{0: IModule, 1: mixed}|false `[$module, $configElement]`
+	 *   ready for `dyPreInit`/`init`, `null` if deferred, or `false` if `$id`
+	 *   is not registered in `$_lazyModules`.
 	 */
 	protected function internalLoadModule($id, $force = false)
 	{
@@ -2313,20 +2194,23 @@ class TApplication extends TComponent implements ISingleton
 			return false;
 		}
 		[$moduleClass, $initProperties, $configElement] = $lazy;
+		$behaviors = $lazy[3] ?? [];
 		if (isset($initProperties['lazy']) && TPropertyValue::ensureBoolean($initProperties['lazy']) && !$force) {
 			Prado::trace("Postponed loading of lazy module $id ({$moduleClass})", TApplication::class);
 			$this->setModule($id, null);
 			return null;
 		}
-
 		Prado::trace("Loading module $id ({$moduleClass})", TApplication::class);
 		$module = Prado::createComponent($moduleClass);
-		$moduleProperties = $initProperties;
-		unset($moduleProperties['lazy']);
-		$this->applyModuleProperties($module, $moduleProperties);
 		$this->setModule($id, $module);
 		// keep the key to avoid reuse of the old module id
 		$this->setLazyModule($id, null);
+
+		$this->installBehaviors($behaviors, $module);
+
+		$moduleProperties = $initProperties;
+		unset($moduleProperties['lazy']);
+		$this->applyModuleProperties($module, $moduleProperties);
 
 		return [$module, $configElement];
 	}
@@ -2359,361 +2243,24 @@ class TApplication extends TComponent implements ISingleton
 	}
 
 	/**
-	 * Sorts a set of pending module entries into initialization order using
-	 * Kahn's topological sort algorithm, respecting declared module dependencies.
-	 *
-	 * Both `$pending` and the return value are arrays of entries with the same
-	 * structure — the output is the input reordered so each module appears after
-	 * all of its in-batch dependencies:
-	 * ```php
-	 * [
-	 *     'id'     => 'moduleA',   // registration ID
-	 *     'module' => $moduleA,    // IModule instance
-	 *     'config' => $config,     // configuration element passed to init()
-	 * ]
-	 * ```
-	 *
-	 * Dependencies that reference module IDs outside of `$pending` (already
-	 * initialized or not present in this configuration batch) are silently
-	 * ignored for ordering purposes. {@see resolveModuleDependencies()} checks
-	 * them before each module's `init()`.
-	 *
-	 * `$cache` is a sort-result cache passed by reference, keyed by dependency-graph
-	 * fingerprint under {@see DEP_SORT_CACHE_KEY}. Passing the same array across both
-	 * phase-sort calls within a single configuration run avoids redundant sorts when
-	 * the dependency graph is unchanged between phases.
-	 *
-	 * `$isPreInit` is forwarded to {@see collectModuleDependencies()} and from there
-	 * to each module's {@see IModuleDependency::getModuleDependencies()}, allowing
-	 * modules to declare different dependencies for the dyPreInit and init() passes.
-	 *
-	 * @param array  $pending list of pending module entries.
-	 * @param array &$cache  sort-result cache, keyed by graph fingerprint.
-	 * @param bool $isPreInit `true` when sorting the dyPreInit pass,
-	 *   `false` for the init() pass (default).
-	 * @throws \Prado\Exceptions\TConfigurationException if a dependency cycle is detected.
-	 * @return array the entries of `$pending` in dependency-first order.
-	 * @since 4.4.0
-	 */
-	protected function sortModulesByDependency(array $pending, array &$cache = [], bool $isPreInit = false): array
-	{
-		if (count($pending) <= 1) {
-			return $pending;
-		}
-
-		// Build index: id → entry.
-		$byId = [];
-		foreach ($pending as $entry) {
-			$byId[$entry['id']] = $entry;
-		}
-
-		// Collect all dependencies for this phase — fully re-evaluated on every call (no caching).
-		$moduleRecords = [];
-		foreach ($byId as $id => $entry) {
-			// $moduleRecords[$id] = ['id' => string, 'module' => IModule, 'deps' => array<depId, array{id:string,required:bool}>].
-			$moduleRecords[$id] = $this->collectModuleDependencies($entry['module'], $isPreInit);
-		}
-
-		$moduleRecords = $this->filterModuleDependencies($moduleRecords, $pending, $isPreInit);
-
-		// Build a fingerprint of the in-batch dependency graph.
-		// Only intra-batch edges influence the sort, so out-of-batch deps are excluded.
-		// The fingerprint is stored under DEP_SORT_CACHE_KEY in $cache.
-		$depGraph = [];
-		foreach ($moduleRecords as $id => $record) {
-			$inBatch = array_values(array_filter(
-				array_keys($record['deps']),
-				fn (string $depId) => isset($moduleRecords[$depId])
-			));
-			sort($inBatch);
-			$depGraph[$id] = $inBatch;
-		}
-		ksort($depGraph);
-		$fingerprint = sha1(serialize($depGraph));
-
-		if (isset($cache[self::DEP_SORT_CACHE_KEY][$fingerprint])) {
-			return array_map(fn (string $id) => $byId[$id], $cache[self::DEP_SORT_CACHE_KEY][$fingerprint]);
-		}
-
-		// Build in-degree table and successor adjacency list (intra-batch edges only).
-		// Both required and advisory deps influence ordering when they reference an
-		// in-batch module; the required flag only governs error handling, not sort order.
-		$depMap = [];   // id → [dep_id, ...]  (used for cycle reporting)
-		$inDegree = [];   // id → int
-		$successors = [];   // dep_id → [dependent_id, ...]
-		foreach ($moduleRecords as $id => $_) {
-			$inDegree[$id] = 0;
-			$successors[$id] = [];
-			$depMap[$id] = [];
-		}
-		foreach ($moduleRecords as $id => $record) {
-			foreach ($record['deps'] as $depId => $_dep) {
-				if (!isset($moduleRecords[$depId])) {
-					continue; // dep is outside this batch — already satisfied or truly external
-				}
-				$depMap[$id][] = $depId;
-				$inDegree[$id]++;
-				$successors[$depId][] = $id;
-			}
-		}
-
-		// Kahn's algorithm: seed the queue with all zero-in-degree nodes.
-		$queue = [];
-		foreach ($inDegree as $id => $deg) {
-			if ($deg === 0) {
-				$queue[] = $id;
-			}
-		}
-
-		$sorted = [];
-		while ($queue !== []) {
-			$id = array_shift($queue);
-			$sorted[] = $id;
-			foreach ($successors[$id] as $succId) {
-				if (--$inDegree[$succId] === 0) {
-					$queue[] = $succId;
-				}
-			}
-		}
-
-		if (count($sorted) < count($moduleRecords)) {
-			$cycleIds = array_diff(array_keys($moduleRecords), $sorted);
-			$cyclePath = $this->findCyclePath($cycleIds, $depMap);
-			throw new TConfigurationException(
-				'application_module_dependency_cycle',
-				implode(' -> ', $cyclePath)
-			);
-		}
-
-		$cache[self::DEP_SORT_CACHE_KEY][$fingerprint] = $sorted;
-		return array_map(fn (string $id) => $byId[$id], $sorted);
-	}
-
-	/**
-	 * Collects all dependencies that `$module` declares for the given lifecycle
-	 * `$isPreInit`, merging two sources in priority order — module first, then
-	 * behaviors — and deduplicating by module ID. When the same ID appears in
-	 * both sources, the module-level declaration wins.
-	 *
-	 * Sources:
-	 * 1. {@see IModuleDependency::getModuleDependencies()} on the module itself —
-	 *    fully dynamic, re-evaluated on every call. The return value is cast to
-	 *    an array, so implementations may return a single string as shorthand.
-	 * 2. Any behavior attached to the module that also implements
-	 *    {@see IModuleDependency} — fully dynamic, the behavior list is re-scanned
-	 *    and each behavior's `getModuleDependencies()` is re-evaluated on every call,
-	 *    because behaviors may be attached or detached between initialization phases.
-	 *    Behavior return values are cast to array by the same rule.
-	 *
-	 * {@see IModuleDependency::getModuleDependencies()} may return dependencies in
-	 * any of four forms, all of which are normalized to the `deps` map format:
-	 *
-	 * - **String return** — a bare `$depId` string: cast to an indexed array before
-	 *   before processing; the dependency ID is the string value; `required`
-	 *   defaults to `true`.
-	 * - **Indexed array** — `[$depId]`: a non-empty string value with an integer key;
-	 *   the dependency ID is the value; `required` defaults to `true`.
-	 * - **Key-value** — `[$depId => $required]`: a non-empty string key is the
-	 *   dependency ID; the value is cast to `bool` via
-	 *   {@see TPropertyValue::ensureBoolean()} as the `required` flag.
-	 * - **Verbose array** — `[['id' => $depId, 'required' => $bool]]`: `'id'` may
-	 *   be any value, but entries where `'id'` is `null`, `''`, or not a string are
-	 *   silently skipped; `'required'` is optional and defaults to `true`.
-	 *
-	 * Entries that resolve to a `null`, `false`, `0`, or empty-string dependency ID
-	 * are silently skipped. This lets implementations return a fixed-shape array
-	 * where a dep ID that is not set or known is represented as `null`.
-	 *
-	 * Both sources are re-evaluated on every call with no caching.
-	 *
-	 * Example return value:
-	 * ```php
-	 * [
-	 *     'id'     => 'moduleA',             // the module's registration ID
-	 *     'module' => $moduleA,              // the IModule instance
-	 *     'deps'   => [                      // keyed by dependency module ID
-	 *         'moduleB' => ['id' => 'moduleB', 'required' => true],
-	 *         'moduleC' => ['id' => 'moduleC', 'required' => false],
-	 *     ],
-	 * ]
-	 * ```
-	 *
-	 * Each returned dependency (`deps`) is an associative array with keys:
-	 * - `'id'`       (string) — the dependency module ID
-	 * - `'required'` (bool)   — `true` if the dependency is mandatory (default),
-	 *                           `false` if advisory (influences order when present
-	 *                           but raises no error when absent).
-	 *
-	 * @param IModule $module the module to inspect.
-	 * @param bool $isPreInit `true` when collecting for the dyPreInit pass,
-	 *   `false` when collecting for the init() pass (default). Passed verbatim to
-	 *   {@see IModuleDependency::getModuleDependencies()}.
-	 * @return array{id:string,module:IModule,deps:array<string,array{id:string,required:bool}>} record containing the module ID, the module instance, and its dependency map keyed by dep ID.
-	 * @since 4.4.0
-	 * @see IModuleDependency
-	 */
-	protected function collectModuleDependencies(IModule $module, bool $isPreInit = false): array
-	{
-		// Keyed by dep ID so that module-level declarations take priority over
-		// behavior-level ones when the same dep ID appears in both sources.
-		$ownId = $module->getID();
-		$deps = [];
-
-		// Source 1: IModuleDependency on the module itself.
-		// Processed first so module-level declarations take priority over behaviors.
-		if ($module instanceof IModuleDependency) {
-			foreach ((array) ($module->getModuleDependencies($isPreInit) ?? []) as $key => $dep) {
-				$required = true;
-				if (is_string($key) && $key !== '') {
-					$required = TPropertyValue::ensureBoolean($dep);
-					$dep = $key;
-				} elseif (is_string($dep) && $dep !== '') {
-					$key = $dep;
-				} elseif (is_array($dep) && is_string($dep['id'] ?? null) && $dep['id'] !== '') {
-					$required = TPropertyValue::ensureBoolean($dep['required'] ?? true);
-					$key = $dep = $dep['id'];
-				} else {
-					continue; // no valid dep ID resolved — silently skip
-				}
-				if ($dep === $ownId) {
-					throw new TConfigurationException('application_module_dependency_self_reference', $ownId);
-				}
-				$deps[$key] = ['id' => $dep, 'required' => $required];
-			}
-		}
-
-		// Source 2: IModuleDependency behaviors attached to the module.
-		// Re-scanned every call — behaviors may be attached or detached between phases.
-		// Only adds IDs not already contributed by the module (Source 1 takes priority).
-		if ($module instanceof TComponent) {
-			foreach ($module->getBehaviors(IModuleDependency::class) as $behavior) {
-				foreach ((array) ($behavior->getModuleDependencies($isPreInit) ?? []) as $key => $dep) {
-					$required = true;
-					if (is_string($key) && $key !== '') {
-						$required = TPropertyValue::ensureBoolean($dep);
-						$dep = $key;
-					} elseif (is_string($dep) && $dep !== '') {
-						$key = $dep;
-					} elseif (is_array($dep) && is_string($dep['id'] ?? null) && $dep['id'] !== '') {
-						$required = TPropertyValue::ensureBoolean($dep['required'] ?? true);
-						$key = $dep = $dep['id'];
-					} else {
-						continue; // no valid dep ID resolved — silently skip
-					}
-					if ($dep === $ownId) {
-						throw new TConfigurationException('application_module_dependency_self_reference', $ownId);
-					}
-					if (!isset($deps[$key])) {
-						$deps[$key] = ['id' => $dep, 'required' => $required];
-					}
-				}
-			}
-			$deps = $module->callBehaviorsFilter('dyFilterDependencies', $deps);
-		}
-
-		return ['id' => $ownId, 'module' => $module, 'deps' => $deps];
-	}
-
-	/**
-	 * Filters the complete dependency map for all pending modules after every
-	 * module's own sources have been collected. Called once per sort pass, so
-	 * implementations can see — and cross-reference — the full set of edges at
-	 * once. Subclasses may override this method to inject configuration-sourced
-	 * edges or apply global ordering policies. Attached behaviors may implement
-	 * {@see dyFilterModuleDependencies()} to participate without subclassing.
-	 *
-	 * This is the application-level counterpart to
-	 * {@see \Prado\TModule::dyFilterDependencies()}, which lets each module's own
-	 * behaviors filter its individual dep list before this method is reached.
-	 *
-	 * The `$moduleRecords` map has the following structure:
-	 * ```php
-	 * [
-	 *     'moduleA' => [
-	 *         'id'     => 'moduleA',         // the module's registration ID
-	 *         'module' => $moduleA,          // the IModule instance
-	 *         'deps'   => [                  // keyed by dependency module ID
-	 *             'moduleB' => ['id' => 'moduleB', 'required' => true],
-	 *             'moduleC' => ['id' => 'moduleC', 'required' => false],
-	 *         ],
-	 *     ],
-	 *     'moduleB' => [
-	 *         'id'     => 'moduleB',
-	 *         'module' => $moduleB,
-	 *         'deps'   => [],
-	 *     ],
-	 * ]
-	 * ```
-	 *
-	 * @param array<string,array{id:string,module:IModule,deps:array<string,array{id:string,required:bool}>}> $moduleRecords map of module ID → record from {@see collectModuleDependencies()}
-	 * @param array $pending the pending module entries being sorted, each with keys
-	 *   `'id'` (string), `'module'` (IModule), and `'config'` (mixed)
-	 * @param bool $isPreInit `true` when sorting the dyPreInit pass,
-	 *   `false` for the init() pass
-	 * @return array<string,array{id:string,module:IModule,deps:array<string,array{id:string,required:bool}>}> the filtered map, keyed by module ID
-	 * @since 4.4.0
-	 */
-	protected function filterModuleDependencies(array $moduleRecords, array $pending, bool $isPreInit = false): array
-	{
-		return $this->callBehaviorsFilter('dyFilterModuleDependencies', $moduleRecords, $pending, $isPreInit);
-	}
-
-	/**
-	 * Finds and returns a representative cycle path within a known set of
-	 * cycle node IDs by following dependency edges via DFS until a node is
-	 * revisited.
-	 *
-	 * Returns a closed-loop array where the first and last elements are the
-	 * same module ID (e.g. `['a', 'b', 'c', 'a']`). Self-cycles — where a
-	 * module lists itself as a dependency — produce a two-element path
-	 * (e.g. `['a', 'a']`) and are detected the same way as multi-node cycles.
-	 *
-	 * @param array $cycleIds IDs known to participate in a cycle.
-	 * @param array $depMap   dependency map: id → [dep_id, ...].
-	 * @return array the cycle path with the entry node repeated at the end.
-	 * @since 4.4.0
-	 */
-	private function findCyclePath(array $cycleIds, array $depMap): array
-	{
-		$inCycle = array_flip($cycleIds);
-		$start = (string) array_key_first($inCycle);
-		$visited = [];
-		$path = [];
-
-		$current = $start;
-		while (!isset($visited[$current])) {
-			$visited[$current] = count($path);
-			$path[] = $current;
-			// Every unsorted node has an unsorted dependency, so the walk
-			// reaches a visited node and the loop ends.
-			foreach ($depMap[$current] ?? [] as $depId) {
-				if (isset($inCycle[$depId])) {
-					$current = $depId;
-					break;
-				}
-			}
-		}
-
-		$cycleStart = $visited[$current];
-		$loop = array_slice($path, $cycleStart);
-		$loop[] = $current; // close the loop
-		return $loop;
-	}
-
-	/**
 	 * Applies a parsed application configuration in the following order:
 	 * 1. Path aliases and usings
-	 * 2. Application properties (skipped when `$withinService` is true)
-	 * 3. Services
-	 * 4. Parameters, finalizing each parameter the configuration marks final
-	 * 5. Modules — four phases:
+	 * 2. Extension class maps ({@see Prado::registerClassMap()}) and extra
+	 *    exception message files ({@see \Prado\Exceptions\TException::addMessageFile()})
+	 * 3. Application-level behaviors (skipped when `$withinService` is true).
+	 *    They attach before the properties, so a configured behavior can supply
+	 *    a property the same configuration sets.
+	 * 4. Application properties (skipped when `$withinService` is true)
+	 * 5. Services
+	 * 6. Parameters, finalizing each parameter the configuration marks final
+	 * 7. Modules — four phases:
 	 *    a. Instantiate all modules and apply configuration properties via {@see setSubProperties()}
 	 *    b. Sort by dependency (pre-init pass), then raise {@see TModule::dyPreInit()} in order
 	 *    c. Sort by dependency (init pass), then for each module in order resolve its
 	 *       dependencies via {@see resolveModuleDependencies()} and call {@see IModule::init()}
 	 *    d. Raise {@see TModule::dyPostInit()} in the same order as step c — no re-sort
 	 *    Steps b–c share a sort-result cache ({@see DEP_SORT_CACHE_KEY}) if they remain the same.
-	 * 6. External configuration files (evaluated conditionally and applied recursively)
+	 * 8. External configuration files (evaluated conditionally and applied recursively)
 	 * @param TApplicationConfiguration $config the configuration
 	 * @param bool $withinService whether the configuration is specified within a service.
 	 * @throws \Prado\Exceptions\TInvalidOperationException if the configuration sets a final parameter.
@@ -2738,6 +2285,12 @@ class TApplication extends TComponent implements ISingleton
 		Prado::registerClassMap($config->getClassMap());
 		foreach ($config->getErrorMessages() as $messageFile) {
 			TException::addMessageFile($messageFile);
+		}
+
+		// Install application behaviors before properties so a configured behavior
+		// can supply a property the same configuration then sets.
+		if (!$withinService) {
+			$this->installBehaviors($config->getConfiguredBehaviors(), $this);
 		}
 
 		// set application properties
@@ -2818,9 +2371,8 @@ class TApplication extends TComponent implements ISingleton
 				if (($path = Prado::getPathOfNamespace($filePath, $this->getConfigurationFileExt())) === null || !is_file($path)) {
 					throw new TConfigurationException('application_includefile_invalid', $filePath);
 				}
-				$cn = $this->getApplicationConfigurationClass();
-				$c = new $cn();
-				$c->loadFromFile($path);
+				$c = $this->newApplicationConfiguration();
+				$c->loadFromFile($path, $this->getConfigurationType());
 				$this->applyConfiguration($c, $withinService);
 			}
 		}
@@ -2857,10 +2409,9 @@ class TApplication extends TComponent implements ISingleton
 			if ($cacheFile === null
 					|| ($cacheTime = @filemtime($cacheFile)) < filemtime($configFile)
 					|| (($manifestsTime = TComposerReflection::getInstalledManifestsTime()) !== null && $cacheTime < $manifestsTime)) {
-				$cn = $this->getApplicationConfigurationClass();
-				$config = new $cn();
+				$config = $this->newApplicationConfiguration();
 				$config->captureComposerExtensions();
-				$config->loadFromFile($configFile);
+				$config->loadFromFile($configFile, $this->getConfigurationType());
 				if ($cacheFile !== null) {
 					file_put_contents($cacheFile, serialize($config), LOCK_EX);
 				}
@@ -2901,8 +2452,9 @@ class TApplication extends TComponent implements ISingleton
 
 	/**
 	 * Starts the specified service.
-	 * The service instance will be created. Its properties will be initialized
-	 * and the configurations will be applied, if any.
+	 * The service instance is created, its configured behaviors attach through
+	 * {@see installBehaviors()}, its initial properties are set, its nested
+	 * configuration is applied with `$withinService` true, and `init()` is called.
 	 * The service class implements {@see IService} and extends {@see TComponent};
 	 * its initial properties are applied with {@see TComponent::setSubProperties()}.
 	 * @param string $serviceID service ID
@@ -2917,7 +2469,9 @@ class TApplication extends TComponent implements ISingleton
 			throw new THttpException(404, 'application_service_unknown', $serviceID);
 		}
 
-		[$serviceClass, $initProperties, $configElement] = $this->getRegisteredService($serviceID);
+		$record = $this->getRegisteredService($serviceID);
+		[$serviceClass, $initProperties, $configElement] = $record;
+		$behaviors = $record[3] ?? [];
 		$service = Prado::createComponent($serviceClass);
 		if (!($service instanceof IService)) {
 			throw new TConfigurationException('application_service_invalid', $serviceClass);
@@ -2930,11 +2484,13 @@ class TApplication extends TComponent implements ISingleton
 		}
 		$service->setID($serviceID);
 		$this->setService($service);
+		// Install behaviors before properties so a configured behavior can supply
+		// a property the same configuration then sets.
+		$this->installBehaviors($behaviors, $service);
 		$service->setSubProperties($initProperties);
 
 		if ($configElement !== null) {
-			$cn = $this->getApplicationConfigurationClass();
-			$config = new $cn();
+			$config = $this->newApplicationConfiguration();
 			if ($this->getConfigurationType() == static::CONFIG_TYPE_PHP) {
 				$config->loadFromPhp($configElement, $this->getBasePath());
 			} else {

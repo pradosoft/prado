@@ -108,6 +108,42 @@ class TTestApplication extends TApplication
 	private static ?int $_defaultBasePathOwner = null;
 
 	/**
+	 * @var mixed In-memory configuration payload propagated to every
+	 *   {@see TTestApplicationConfiguration} this application creates via
+	 *   {@see newApplicationConfiguration()}. Defaults to `false`, in which
+	 *   case configuration is read from disk as usual. Accepts the same
+	 *   shapes {@see TApplicationConfiguration::readConfigurationFile()}
+	 *   returns: `array`, {@see \Prado\Xml\TXmlDocument}, or `null`.
+	 */
+	private $_memoryConfiguration = false;
+
+	/**
+	 * Overrides {@see TApplication::APPLICATION_CONFIGURATION_CLASS} so
+	 * {@see newApplicationConfiguration()} builds a test-aware parser.
+	 * Downstream test subclasses can redeclare this constant again to swap
+	 * in a further-customized parser.
+	 */
+	public const APPLICATION_CONFIGURATION_CLASS = TTestApplicationConfiguration::class;
+
+	/**
+	 * @return mixed In-memory configuration payload, or `false` when
+	 *   configuration should be read from disk.
+	 */
+	public function getMemoryConfiguration()
+	{
+		return $this->_memoryConfiguration;
+	}
+
+	/**
+	 * @param mixed $value In-memory configuration payload (`array`,
+	 *   {@see \Prado\Xml\TXmlDocument}, or `null`), or `false` to read from disk.
+	 */
+	public function setMemoryConfiguration($value): void
+	{
+		$this->_memoryConfiguration = $value;
+	}
+
+	/**
 	 * Constructor.
 	 * @param ?string $basePath Application base path. Defaults to {@see getDefaultBasePath()}.
 	 * @param bool $cacheConfig Whether to cache parsed configuration to a file.
@@ -234,6 +270,21 @@ class TTestApplication extends TApplication
 	protected function exit(int $exitCode): void
 	{
 		$this->capturedExitCode = $exitCode;
+	}
+
+	/**
+	 * Constructs a fresh {@see TTestApplicationConfiguration} and seeds it
+	 * with this application's {@see getMemoryConfiguration}. Tests that set
+	 * a memory payload on the application get it forwarded into every
+	 * configuration object the framework creates — initial config, recursive
+	 * includes, and per-service nested configs.
+	 * @return TTestApplicationConfiguration the seeded configuration parser.
+	 */
+	protected function newApplicationConfiguration()
+	{
+		$config = parent::newApplicationConfiguration();
+		$config->setMemoryConfiguration($this->getMemoryConfiguration());
+		return $config;
 	}
 
 	/**

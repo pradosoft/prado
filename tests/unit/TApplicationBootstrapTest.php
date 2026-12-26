@@ -565,7 +565,7 @@ class TApplicationBootstrapTest extends \PHPUnit\Framework\TestCase
 		// instantiates AppTestModule. setLazyModule is protected so we bypass
 		// it and write _lazyModules / _modules directly via reflection.
 		PradoUnit::setProp($acc, '_lazyModules', [
-			'lazyDep' => [AppTestModule::class, [], null],
+			'lazyDep' => [AppTestModule::class, [], null, []],
 		]);
 		PradoUnit::setProp($acc, '_modules', ['lazyDep' => null]);
 
