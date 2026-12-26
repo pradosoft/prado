@@ -27,8 +27,10 @@ use Prado\Prado;
 use Prado\TApplication;
 use Prado\TApplicationConfiguration;
 use Prado\Exceptions\TConfigurationException;
+use Prado\Util\IBaseBehavior;
 use Prado\Util\TComposerReflection;
 use Prado\Xml\TXmlDocument;
+use Prado\Xml\TXmlElement;
 
 class TApplicationConfigurationTest extends \PHPUnit\Framework\TestCase
 {
@@ -391,7 +393,7 @@ class TApplicationConfigurationTest extends \PHPUnit\Framework\TestCase
 		$config = $this->config();
 		$config->loadFromPhp(['modules' => ['acme/mod' => ['properties' => ['Level' => '3']]]], $this->tmpDir);
 
-		$this->assertSame(['acme/mod' => ['Acme\\Module', ['Level' => '3', 'id' => 'acme/mod'], []]], $config->getModules());
+		$this->assertSame(['acme/mod' => ['Acme\\Module', ['Level' => '3', 'id' => 'acme/mod'], [], []]], $config->getModules());
 	}
 
 	public function testLoadModulesPhp_slashIdThatIsNotAPackage_usesTheGivenClass(): void
@@ -400,7 +402,7 @@ class TApplicationConfigurationTest extends \PHPUnit\Framework\TestCase
 		$config = $this->config();
 		$config->loadFromPhp(['modules' => ['group/cache' => ['class' => 'TFileCache']]], $this->tmpDir);
 
-		$this->assertSame(['group/cache' => ['TFileCache', ['id' => 'group/cache'], []]], $config->getModules());
+		$this->assertSame(['group/cache' => ['TFileCache', ['id' => 'group/cache'], [], []]], $config->getModules());
 	}
 
 	public function testLoadModulesPhp_slashIdThatIsNotAPackage_keepsProperties(): void
@@ -412,7 +414,7 @@ class TApplicationConfigurationTest extends \PHPUnit\Framework\TestCase
 		]], $this->tmpDir);
 
 		$this->assertSame(
-			['group/cache' => ['TFileCache', ['Directory' => 'runtime', 'id' => 'group/cache'], []]],
+			['group/cache' => ['TFileCache', ['Directory' => 'runtime', 'id' => 'group/cache'], [], []]],
 			$config->getModules()
 		);
 	}
@@ -1456,5 +1458,550 @@ class TApplicationConfigurationTest extends \PHPUnit\Framework\TestCase
 		$this->assertArrayHasKey('page', $config->getServices());
 		$this->assertSame(['extra.xml' => true], $config->getExternalConfigurations());
 		$this->assertFalse($config->getIsEmpty());
+	}
+
+	// =======================================================================
+	// Behaviors: Attach normalization, <behavior> / <behaviors> parsing, 4-tuples
+	// =======================================================================
+
+	public static function attachNormalizationProvider(): array
+	{
+		return [
+			'null literal' => [null, null],
+			'"Debug" string' => ['Debug', null],
+			'"debug" lowercase' => ['debug', null],
+			'"DEBUG" uppercase' => ['DEBUG', null],
+			'true bool' => [true, true],
+			'false bool' => [false, false],
+			'"true" string' => ['true', true],
+			'"false" string' => ['false', false],
+			'"1" string' => ['1', true],
+			'"0" string' => ['0', false],
+			'arbitrary non-true' => ['no', false],
+		];
+	}
+
+	/** @dataProvider attachNormalizationProvider */
+	public function testNormalizeAttach($raw, $expected): void
+	{
+		$this->assertSame($expected, TApplicationConfiguration::normalizeAttach($raw));
+	}
+
+	public static function combineAttachProvider(): array
+	{
+		// [outer, inner, expected] — expected is min on false(0) < null(1) < true(2).
+		return [
+			'true caps nothing (keeps inner true)' => [true, true, true],
+			'true keeps inner Debug' => [true, null, null],
+			'true keeps inner false' => [true, false, false],
+			'Debug demotes inner true' => [null, true, null],
+			'Debug keeps inner Debug' => [null, null, null],
+			'Debug keeps inner false' => [null, false, false],
+			'false forces inner true to false' => [false, true, false],
+			'false forces inner Debug to false' => [false, null, false],
+			'false keeps inner false' => [false, false, false],
+		];
+	}
+
+	/** @dataProvider combineAttachProvider */
+	public function testCombineAttach($outer, $inner, $expected): void
+	{
+		$this->assertSame($expected, TApplicationConfiguration::combineAttach($outer, $inner));
+	}
+
+	public function testParseBehaviorsPhp_flatEntry_lowercasesKeys(): void
+	{
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[['Name' => 'b', 'Class' => 'C', 'AttachTo' => 'Application']],
+		);
+		$this->assertCount(1, $entries);
+		$this->assertSame('b', $entries[0]['name']);
+		$this->assertSame('C', $entries[0]['class']);
+		$this->assertSame('Application', $entries[0]['attachto']);
+	}
+
+	public function testParseBehaviorsPhp_leafWithBehaviors_nestsChildren(): void
+	{
+		// An entry with a `class` and a `behaviors` sub-key is a leaf whose
+		// `behaviors` are normalized nested children, not a group wrapper.
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[[
+				'Name' => 'parent', 'Class' => 'P', 'AttachTo' => 'Application',
+				'behaviors' => [
+					['Name' => 'child', 'Class' => 'C'],
+				],
+			]],
+		);
+		$this->assertCount(1, $entries);
+		$this->assertSame('parent', $entries[0]['name']);
+		$this->assertCount(1, $entries[0]['behaviors']);
+		$this->assertSame('child', $entries[0]['behaviors'][0]['name']);
+		$this->assertSame('C', $entries[0]['behaviors'][0]['class']);
+	}
+
+	public function testParseBehaviorsPhp_stashesOriginalUnderConfigKey(): void
+	{
+		$original = ['name' => 'b', 'class' => 'C', 'attachto' => 'Application'];
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[$original],
+		);
+		$this->assertSame($original, $entries[0][IBaseBehavior::CONFIG_KEY]);
+	}
+
+	public function testParseBehaviorsPhp_propertiesSubKey_hoistsAllReservedKeys(): void
+	{
+		// `properties` sub-key separates behavior props from framework reserved
+		// keys; all reserved keys must hoist into the unwrapped dict.
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[[
+				'name' => 'b',
+				'class' => 'C',
+				'attachto' => 'Application',
+				'priority' => 5,
+				'attach' => true,
+				'properties' => ['MyProp' => 'v'],
+			]],
+		);
+		$this->assertSame('b', $entries[0]['name']);
+		$this->assertSame('C', $entries[0]['class']);
+		$this->assertSame('Application', $entries[0]['attachto']);
+		$this->assertSame(5, $entries[0]['priority']);
+		$this->assertTrue($entries[0]['attach']);
+		$this->assertSame('v', $entries[0]['myprop']);
+	}
+
+	public function testParseBehaviorsPhp_normalizesAttachKey(): void
+	{
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[['class' => 'C', 'attachto' => 'Application', 'attach' => 'Debug']],
+		);
+		// "Debug" → null per normalizeAttach().
+		$this->assertNull($entries[0]['attach']);
+	}
+
+	public function testParseBehaviorsPhp_nonArrayEntry_throws(): void
+	{
+		$this->expectException(\Prado\Exceptions\TConfigurationException::class);
+		PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsPhp', ['not-an-array']);
+	}
+
+	public function testParseBehaviorsPhp_groupEntry_unfoldsContainedBehaviors(): void
+	{
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[
+				['behaviors' => [
+					['class' => 'C1', 'attachto' => 'Application'],
+					['class' => 'C2', 'attachto' => 'Application'],
+				]],
+			],
+		);
+		$this->assertCount(2, $entries);
+		$this->assertSame('C1', $entries[0]['class']);
+		$this->assertSame('C2', $entries[1]['class']);
+	}
+
+	public function testParseBehaviorsPhp_groupAttach_propagatesToContainedEntries(): void
+	{
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[
+				['attach' => 'Debug', 'behaviors' => [
+					['class' => 'C1', 'attachto' => 'Application'],
+					['class' => 'C2', 'attachto' => 'Application'],
+				]],
+			],
+		);
+		// "Debug" normalizes to null and propagates to both entries.
+		$this->assertNull($entries[0]['attach']);
+		$this->assertNull($entries[1]['attach']);
+	}
+
+	public function testParseBehaviorsPhp_perEntryAttach_winsOverGroup(): void
+	{
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[
+				['attach' => 'Debug', 'behaviors' => [
+					['class' => 'C1', 'attachto' => 'Application'],
+					['class' => 'C2', 'attachto' => 'Application', 'attach' => false],
+				]],
+			],
+		);
+		$this->assertNull($entries[0]['attach']);
+		$this->assertFalse($entries[1]['attach']);
+	}
+
+	public function testParseBehaviorsPhp_groupWithoutAttach_doesNotInjectAttach(): void
+	{
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[
+				['behaviors' => [['class' => 'C', 'attachto' => 'Application']]],
+			],
+		);
+		$this->assertArrayNotHasKey('attach', $entries[0]);
+	}
+
+	public function testParseBehaviorsPhp_groupAndFlat_intermix(): void
+	{
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[
+				['class' => 'A', 'attachto' => 'Application'],
+				['attach' => false, 'behaviors' => [['class' => 'B', 'attachto' => 'Application']]],
+				['class' => 'C', 'attachto' => 'Application'],
+			],
+		);
+		$this->assertCount(3, $entries);
+		$this->assertSame('A', $entries[0]['class']);
+		$this->assertSame('B', $entries[1]['class']);
+		$this->assertFalse($entries[1]['attach']);
+		$this->assertSame('C', $entries[2]['class']);
+		$this->assertArrayNotHasKey('attach', $entries[2]);
+	}
+
+	public function testParseBehaviorsXml_wrapperAttach_propagatesToContainedBehaviors(): void
+	{
+		$wrapper = self::makeXml('<behaviors Attach="Debug"><behavior Class="C1" AttachTo="Application"/><behavior Class="C2" AttachTo="Application"/></behaviors>');
+
+		$entries = PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsXml', $wrapper);
+
+		$this->assertCount(2, $entries);
+		$this->assertNull($entries[0]['attach']);
+		$this->assertNull($entries[1]['attach']);
+	}
+
+	public function testParseBehaviorsXml_perEntryAttach_winsOverWrapper(): void
+	{
+		$wrapper = self::makeXml('<behaviors Attach="Debug"><behavior Class="C1" AttachTo="Application"/><behavior Class="C2" AttachTo="Application" Attach="false"/></behaviors>');
+
+		$entries = PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsXml', $wrapper);
+
+		$this->assertNull($entries[0]['attach']);   // wrapper "Debug" → null
+		$this->assertFalse($entries[1]['attach']);  // per-entry "false" wins
+	}
+
+	public function testParseBehaviorsXml_noWrapperAttach_doesNotInjectAttach(): void
+	{
+		$wrapper = self::makeXml('<behaviors><behavior Class="C" AttachTo="Application"/></behaviors>');
+
+		$entries = PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsXml', $wrapper);
+
+		$this->assertArrayNotHasKey('attach', $entries[0]);
+	}
+
+	public function testParseBehaviorsXml_nestedWrapper_unfoldsInDocumentOrder(): void
+	{
+		// Plugin's behavior set with a nested Debug-only subset.
+		$wrapper = self::makeXml(
+			'<behaviors>
+				<behavior Class="P1" AttachTo="Application"/>
+				<behaviors Attach="Debug">
+					<behavior Class="D1" AttachTo="Application"/>
+					<behavior Class="D2" AttachTo="Application"/>
+				</behaviors>
+				<behavior Class="P2" AttachTo="Application"/>
+			</behaviors>',
+		);
+
+		$entries = PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsXml', $wrapper);
+
+		$this->assertSame(['P1', 'D1', 'D2', 'P2'], array_column($entries, 'class'));
+		$this->assertArrayNotHasKey('attach', $entries[0]);
+		$this->assertNull($entries[1]['attach']);   // inherited from inner wrapper
+		$this->assertNull($entries[2]['attach']);   // inherited from inner wrapper
+		$this->assertArrayNotHasKey('attach', $entries[3]);
+	}
+
+	public function testParseBehaviorsXml_outerDebug_demotesInnerTrue(): void
+	{
+		// Outer Attach="Debug" caps the inner Attach="true": combine(Debug, true)
+		// = Debug. The outer group demotes, it does not lose to the inner.
+		$wrapper = self::makeXml(
+			'<behaviors Attach="Debug">
+				<behaviors Attach="true">
+					<behavior Class="X" AttachTo="Application"/>
+				</behaviors>
+			</behaviors>',
+		);
+
+		$entries = PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsXml', $wrapper);
+
+		$this->assertNull($entries[0]['attach']);  // demoted true → Debug
+	}
+
+	public function testParseBehaviorsXml_outerTrue_innerDefinesOwn(): void
+	{
+		// Outer Attach="true" caps nothing: combine(true, Debug) = Debug, so the
+		// inner value stands.
+		$wrapper = self::makeXml(
+			'<behaviors Attach="true">
+				<behaviors Attach="Debug">
+					<behavior Class="X" AttachTo="Application"/>
+				</behaviors>
+			</behaviors>',
+		);
+
+		$entries = PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsXml', $wrapper);
+
+		$this->assertNull($entries[0]['attach']);
+	}
+
+	public function testParseBehaviorsXml_innerWithoutAttach_inheritsOuter(): void
+	{
+		// Inner wrapper has no Attach — leaf entries get the outer's value.
+		$wrapper = self::makeXml(
+			'<behaviors Attach="false">
+				<behaviors>
+					<behavior Class="X" AttachTo="Application"/>
+				</behaviors>
+			</behaviors>',
+		);
+
+		$entries = PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsXml', $wrapper);
+
+		$this->assertFalse($entries[0]['attach']);
+	}
+
+	public function testParseBehaviorsXml_falseWrapper_forcesDescendantsFalse(): void
+	{
+		// A `false` wrapper caps everything below to false, even a per-entry
+		// Attach="true": combine(Debug, combine(false, true)) = combine(Debug,
+		// false) = false.
+		$wrapper = self::makeXml(
+			'<behaviors Attach="Debug">
+				<behaviors Attach="false">
+					<behavior Class="X" AttachTo="Application" Attach="true"/>
+				</behaviors>
+			</behaviors>',
+		);
+
+		$entries = PradoUnit::invoke(TApplicationConfiguration::class, 'parseBehaviorsXml', $wrapper);
+
+		$this->assertFalse($entries[0]['attach']);
+	}
+
+	public function testParseBehaviorsPhp_nestedGroup_unfoldsInDocumentOrder(): void
+	{
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[
+				['class' => 'P1', 'attachto' => 'Application'],
+				['attach' => 'Debug', 'behaviors' => [
+					['class' => 'D1', 'attachto' => 'Application'],
+					['class' => 'D2', 'attachto' => 'Application'],
+				]],
+				['class' => 'P2', 'attachto' => 'Application'],
+			],
+		);
+		$this->assertSame(['P1', 'D1', 'D2', 'P2'], array_column($entries, 'class'));
+		$this->assertArrayNotHasKey('attach', $entries[0]);
+		$this->assertNull($entries[1]['attach']);
+		$this->assertNull($entries[2]['attach']);
+		$this->assertArrayNotHasKey('attach', $entries[3]);
+	}
+
+	public function testParseBehaviorsPhp_outerDebug_demotesInnerTrue(): void
+	{
+		// Outer Debug caps the inner true group: combine(Debug, true) = Debug.
+		$entries = PradoUnit::invoke(
+			TApplicationConfiguration::class,
+			'parseBehaviorsPhp',
+			[
+				['attach' => 'Debug', 'behaviors' => [
+					['attach' => true, 'behaviors' => [
+						['class' => 'X', 'attachto' => 'Application'],
+					]],
+				]],
+			],
+		);
+		$this->assertNull($entries[0]['attach']);
+	}
+
+	public function testLoadFromXml_appRoot_wrapperAttachTo_defaultsChildren(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromXml(
+			self::makeXml('<application><behaviors AttachTo="Application"><behavior Name="d1" Class="A"/><behavior Name="d2" Class="B" AttachTo="Module:x"/></behaviors></application>'),
+			sys_get_temp_dir(),
+		);
+		$entries = $config->getConfiguredBehaviors();
+		$this->assertSame('Application', $entries[0]['attachto']); // inherited default
+		$this->assertSame('Module:x', $entries[1]['attachto']);    // own override
+	}
+
+	public function testLoadFromXml_appRoot_bareBehaviorCollected(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromXml(
+			self::makeXml('<application><behavior Name="audit" Class="MyAuditBehavior" AttachTo="Application"/></application>'),
+			sys_get_temp_dir(),
+		);
+		$entries = $config->getConfiguredBehaviors();
+		$this->assertCount(1, $entries);
+		$this->assertSame('audit', $entries[0]['name']);
+	}
+
+	public function testLoadFromXml_appRoot_wrapperAttachPropagatesAcrossSection(): void
+	{
+		// This is the bug the audit caught: the app-root <behaviors> case
+		// must propagate the wrapper's Attach.
+		$config = new TApplicationConfiguration();
+		$config->loadFromXml(
+			self::makeXml('<application><behaviors Attach="Debug"><behavior Name="a" Class="A" AttachTo="Application"/><behavior Name="b" Class="B" AttachTo="Application" Attach="true"/></behaviors></application>'),
+			sys_get_temp_dir(),
+		);
+		$entries = $config->getConfiguredBehaviors();
+		$this->assertCount(2, $entries);
+		$this->assertNull($entries[0]['attach']);  // inherits group "Debug" → null
+		$this->assertNull($entries[1]['attach']);  // own true demoted by Debug group → null
+	}
+
+	public function testLoadFromXml_appRoot_multipleBehaviorsTags_allCollected(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromXml(
+			self::makeXml('<application><behaviors><behavior Name="a" Class="A" AttachTo="Application"/></behaviors><behaviors><behavior Name="b" Class="B" AttachTo="Application"/></behaviors></application>'),
+			sys_get_temp_dir(),
+		);
+		$entries = $config->getConfiguredBehaviors();
+		$this->assertCount(2, $entries);
+		$this->assertSame('a', $entries[0]['name']);
+		$this->assertSame('b', $entries[1]['name']);
+	}
+
+	public function testLoadFromXml_appRoot_bareAndWrappedIntermix(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromXml(
+			self::makeXml('<application><behavior Name="first" Class="A" AttachTo="Application"/><behaviors><behavior Name="second" Class="B" AttachTo="Application"/></behaviors><behavior Name="third" Class="C" AttachTo="Application"/></application>'),
+			sys_get_temp_dir(),
+		);
+		$entries = $config->getConfiguredBehaviors();
+		$this->assertCount(3, $entries);
+		$this->assertSame(['first', 'second', 'third'], array_column($entries, 'name'));
+	}
+
+	public function testLoadFromPhp_appRoot_flatBehaviorsCollected(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromPhp(
+			['behaviors' => [['name' => 'audit', 'class' => 'A', 'attachto' => 'Application']]],
+			sys_get_temp_dir(),
+		);
+		$entries = $config->getConfiguredBehaviors();
+		$this->assertCount(1, $entries);
+		$this->assertSame('audit', $entries[0]['name']);
+	}
+
+	public function testLoadFromPhp_appRoot_groupAttachPropagates(): void
+	{
+		// The other half of the audit bug: PHP form group entries must work
+		// at the app root.
+		$config = new TApplicationConfiguration();
+		$config->loadFromPhp(
+			['behaviors' => [
+				['attach' => 'Debug', 'behaviors' => [
+					['name' => 'a', 'class' => 'A', 'attachto' => 'Application'],
+					['name' => 'b', 'class' => 'B', 'attachto' => 'Application', 'attach' => true],
+				]],
+			]],
+			sys_get_temp_dir(),
+		);
+		$entries = $config->getConfiguredBehaviors();
+		$this->assertCount(2, $entries);
+		$this->assertNull($entries[0]['attach']);  // inherits group "Debug"
+		$this->assertNull($entries[1]['attach']);  // own true demoted by Debug group
+	}
+
+	public function testLoadModulesXml_extractsBehaviorsIntoFourthTupleSlot(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromXml(
+			self::makeXml('<application><modules><module id="m" class="M"><behavior Name="b" Class="B" AttachTo="Application"/></module></modules></application>'),
+			sys_get_temp_dir(),
+		);
+		$modules = $config->getModules();
+		$this->assertArrayHasKey('m', $modules);
+		$this->assertCount(4, $modules['m']);
+		$this->assertCount(1, $modules['m'][3]);
+		$this->assertSame('b', $modules['m'][3][0]['name']);
+	}
+
+	public function testLoadModulesPhp_extractsBehaviorsIntoFourthTupleSlot(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromPhp(
+			['modules' => [
+				'm' => ['class' => 'M', 'behaviors' => [
+					['name' => 'b', 'class' => 'B', 'attachto' => 'Application'],
+				]],
+			]],
+			sys_get_temp_dir(),
+		);
+		$modules = $config->getModules();
+		$this->assertCount(4, $modules['m']);
+		$this->assertSame('b', $modules['m'][3][0]['name']);
+	}
+
+	public function testLoadServicesXml_extractsBehaviorsIntoFourthTupleSlot(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromXml(
+			self::makeXml('<application><services><service id="s" class="S"><behavior Name="b" Class="B" AttachTo="Application"/></service></services></application>'),
+			sys_get_temp_dir(),
+		);
+		$services = $config->getServices();
+		$this->assertArrayHasKey('s', $services);
+		$this->assertCount(4, $services['s']);
+		$this->assertSame('b', $services['s'][3][0]['name']);
+	}
+
+	public function testLoadModulesXml_noBehaviors_emptyArrayInFourthSlot(): void
+	{
+		$config = new TApplicationConfiguration();
+		$config->loadFromXml(
+			self::makeXml('<application><modules><module id="m" class="M"/></modules></application>'),
+			sys_get_temp_dir(),
+		);
+		$this->assertSame([], $config->getModules()['m'][3]);
+	}
+
+	private static function makeXml(string $xml): TXmlElement
+	{
+		$dom = new TXmlDocument('1.0', 'utf-8');
+		$dom->loadFromString($xml);
+		return $dom;
+	}
+
+	/**
+	 * Builds a TApplicationConfiguration whose getApplication() returns null,
+	 * so loadFromFile() truly walks the extension auto-detect branch.
+	 */
+	private static function makeOrphanConfig(): TApplicationConfiguration
+	{
+		return new class () extends TApplicationConfiguration {
+			public function getApplication()
+			{
+				return null;
+			}
+		};
 	}
 }

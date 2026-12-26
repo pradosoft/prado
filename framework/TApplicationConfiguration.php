@@ -42,8 +42,11 @@ use Prado\Xml\TXmlDocument;
  *   order during {@see TApplication::applyConfiguration()}. A module id that is a
  *   Composer package name (`vendor/package`) resolves its class from the package's
  *   bootstrap declaration via {@see getComposerExtensionClass()}.
- * - **Services** are service-class registrations stored as three-element tuples
- *   `[class, properties, configElement]`. The body (`configElement`) is held
+ * - **Services** are service-class registrations stored as four-element tuples
+ *   `[class, properties, configElement, behaviors]`. The `behaviors` come from the
+ *   `<behavior>` / `<behaviors>` children of `<service>` (XML) or its `behaviors` key
+ *   (PHP) and attach to the service instance before its properties are set. The rest
+ *   of the body (`configElement`) is held
  *   lazily until {@see TApplication::startService()} resolves a request; at that
  *   point a fresh `TApplicationConfiguration` parses the body and is applied
  *   recursively with `$withinService = true`, letting the service declare its own
@@ -53,6 +56,9 @@ use Prado\Xml\TXmlDocument;
  *   either bare scalars or component-typed entries. A parameter with `final` set
  *   true is finalized when applied ({@see TApplicationParameters}); later
  *   configurations and code cannot change it. {@see getFinalParameters()} lists them.
+ * - **Behaviors** are application-level behavior definitions, exposed via
+ *   {@see getConfiguredBehaviors()}. {@see \Prado\Util\TBehaviorsModule} documents the
+ *   entry schema and the `<behavior>` / `<behaviors>` syntax, which modules and services share.
  *
  * ### XML configuration
  *
@@ -74,13 +80,25 @@ use Prado\Xml\TXmlDocument;
  *     <parameter id="Mailer" class="MyMailer" Host="smtp.example.com"/>
  *   </parameters>
  *
+ *   <!-- Application-wide behaviors. `<behaviors>` groups may nest; a wrapper's
+ *        Attach caps its descendants (false < Debug < true). -->
+ *   <behavior Name="audit" Class="MyAuditBehavior" />
+ *   <behaviors>  <!-- Acme plugin's behavior set -->
+ *     <behavior Name="plugin"   Class="Acme\PluginBehavior"   AttachTo="Application"/>
+ *     <behaviors Attach="Debug">  <!-- caps this subset to Debug-only -->
+ *       <behavior Name="profiler" Class="Acme\ProfilerBehavior" AttachTo="Application"/>
+ *     </behaviors>
+ *   </behaviors>
+ *
  *   <modules>
  *     <module id="cache" class="Prado\Caching\TFileCache" Directory="runtime/cache"/>
  *   </modules>
  *
  *   <services>
  *     <service id="page" class="Prado\Web\Services\TPageService" DefaultPage="Home">
- *       <!-- The body below is held lazily until the "page" service starts. -->
+ *       <!-- Attaches to the page service instance when "page" starts. -->
+ *       <behavior Name="pageAudit" Class="MyPageServiceAuditBehavior"/>
+ *       <!-- The rest of the body is held lazily until the "page" service starts. -->
  *       <parameters>
  *         <parameter id="PageTitle" value="My Site"/>
  *       </parameters>
@@ -119,6 +137,13 @@ use Prado\Xml\TXmlDocument;
  *     'Mailer'   => ['class' => 'MyMailer', 'properties' => ['Host' => 'smtp.example.com']],
  *   ],
  *
+ *   'behaviors' => [
+ *     ['name' => 'audit',    'class' => 'MyAuditBehavior'],
+ *     ['attach' => 'Debug', 'behaviors' => [
+ *       ['name' => 'profiler', 'class' => 'MyProfilerBehavior', 'attachto' => 'Application'],
+ *     ]],
+ *   ],
+ *
  *   'modules' => [
  *     'cache' => ['class' => Prado\Caching\TFileCache::class,
  *                 'properties' => ['Directory' => 'runtime/cache']],
@@ -127,6 +152,8 @@ use Prado\Xml\TXmlDocument;
  *   'services' => [
  *     'page' => ['class' => Prado\Web\Services\TPageService::class,
  *                'properties' => ['DefaultPage' => 'Home'],
+ *                // Attached to the page service instance when "page" starts:
+ *                'behaviors'  => [['name' => 'pageAudit', 'class' => 'MyPageServiceAuditBehavior']],
  *                // Held verbatim until the service starts, then parsed
  *                // by a fresh TApplicationConfiguration:
  *                'modules'    => [ ... ],
@@ -192,7 +219,7 @@ use Prado\Xml\TXmlDocument;
  * {@see TApplication::applyConfiguration()} consumes the parsed object in this
  * order: path aliases and usings → class map ({@see \Prado\Prado::registerClassMap()})
  * and error-message files ({@see \Prado\Exceptions\TException::addMessageFile()}) →
- * application properties (skipped under `$withinService`) → service registrations →
+ * application behaviors and properties (skipped under `$withinService`) → service registrations →
  * parameters → modules (instantiate → sort by {@see \Prado\Util\IModuleDependency}
  * → `dyPreInit` → `init` → `dyPostInit`) → recursive includes. Services do not
  * start here; each service's
@@ -208,7 +235,7 @@ use Prado\Xml\TXmlDocument;
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @author Carl G. Mathisen <carlgmathisen@gmail.com>
  * @author Brad Anderson <belisoful@icloud.com> Composer Bootstrap, error messages,
- *		class maps
+ *		class maps, behaviors
  * @since 3.0
  */
 class TApplicationConfiguration extends \Prado\TApplicationComponent
@@ -281,6 +308,11 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 	 */
 	private $_modules = [];
 	/**
+	 * @var array list of application-level behavior configuration entries
+	 * @since 4.4.0
+	 */
+	private $_behaviors = [];
+	/**
 	 * @var bool whether this configuration contains actual stuff
 	 */
 	private $_empty = true;
@@ -340,6 +372,33 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 	}
 
 	/**
+	 * Reads a configuration file into the shape its loader expects. `null`
+	 * `$type` auto-detects by extension (`.php` → PHP, else XML). Override
+	 * to add formats (JSON, YAML, ...).
+	 * @param ?string $type {@see TApplication::CONFIG_TYPE_PHP},
+	 *   {@see TApplication::CONFIG_TYPE_XML}, or `null` to auto-detect.
+	 * @param string $fname configuration file name.
+	 * @return null|array|TXmlDocument array for {@see loadFromPhp()},
+	 *   TXmlDocument for {@see loadFromXml()}, `null` to skip.
+	 * @since 4.4.0
+	 */
+	protected function readConfigurationFile($type, $fname)
+	{
+		if ($type === null) {
+			$type = strtolower(pathinfo($fname, PATHINFO_EXTENSION)) === 'php'
+				? TApplication::CONFIG_TYPE_PHP
+				: TApplication::CONFIG_TYPE_XML;
+		}
+		if ($type === TApplication::CONFIG_TYPE_PHP) {
+			$content = include $fname;
+			return is_array($content) ? $content : null;
+		}
+		$dom = new TXmlDocument();
+		$dom->loadFromFile($fname);
+		return $dom;
+	}
+
+	/**
 	 * @return bool whether this configuration contains actual stuff
 	 */
 	public function getIsEmpty()
@@ -390,6 +449,13 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 				}
 			}
 		}
+
+		if (isset($config['behaviors']) && is_array($config['behaviors'])) {
+			foreach (self::parseBehaviorsPhp($config['behaviors']) as $entry) {
+				$this->_behaviors[] = $entry;
+			}
+			$this->_empty = false;
+		}
 	}
 
 	/**
@@ -421,6 +487,16 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 					break;
 				case 'include':
 					$this->loadExternalXml($element, $configPath);
+					break;
+				case 'behaviors':
+					foreach (self::parseBehaviorsXml($element) as $entry) {
+						$this->_behaviors[] = $entry;
+					}
+					$this->_empty = false;
+					break;
+				case 'behavior':
+					$this->_behaviors[] = self::parseBehaviorXml($element);
+					$this->_empty = false;
 					break;
 				case 'errorMessage':
 					$file = $element->getAttribute('file');
@@ -574,7 +650,12 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 				unset($module['properties']);
 			}
 			$properties['id'] = $id;
-			$this->_modules[$id] = [$type, $properties, $module];
+			$behaviors = [];
+			if (isset($module['behaviors']) && is_array($module['behaviors'])) {
+				$behaviors = self::parseBehaviorsPhp($module['behaviors']);
+				unset($module['behaviors']);
+			}
+			$this->_modules[$id] = [$type, $properties, $module, $behaviors];
 			$this->_empty = false;
 		}
 	}
@@ -600,11 +681,12 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 				if ($type === null) {
 					throw new TConfigurationException('appconfig_moduletype_required', $id);
 				}
+				$behaviors = self::extractBehaviorsXml($element);
 				$element->setParent(null);
 				if ($id === null) {
-					$this->_modules[] = [$type, $properties->toArray(), $element];
+					$this->_modules[] = [$type, $properties->toArray(), $element, $behaviors];
 				} else {
-					$this->_modules[$id] = [$type, $properties->toArray(), $element];
+					$this->_modules[$id] = [$type, $properties->toArray(), $element, $behaviors];
 				}
 				$this->_empty = false;
 			} else {
@@ -628,7 +710,12 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 			$properties = $service['properties'] ?? [];
 			unset($service['properties']);
 			$properties['id'] = $id;
-			$this->_services[$id] = [$type, $properties, $service];
+			$behaviors = [];
+			if (isset($service['behaviors']) && is_array($service['behaviors'])) {
+				$behaviors = self::parseBehaviorsPhp($service['behaviors']);
+				unset($service['behaviors']);
+			}
+			$this->_services[$id] = [$type, $properties, $service, $behaviors];
 			$this->_empty = false;
 		}
 	}
@@ -649,8 +736,9 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 				if (($type = $properties->remove('class')) === null) {
 					throw new TConfigurationException('appconfig_servicetype_required', $id);
 				}
+				$behaviors = self::extractBehaviorsXml($element);
 				$element->setParent(null);
-				$this->_services[$id] = [$type, $properties->toArray(), $element];
+				$this->_services[$id] = [$type, $properties->toArray(), $element, $behaviors];
 				$this->_empty = false;
 			} else {
 				throw new TConfigurationException('appconfig_services_invalid', $element->getTagName());
@@ -792,18 +880,15 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 	}
 
 	/**
-	 * Returns list of module configurations.
-	 * The module configurations are aggregated (top-down) from configuration files
-	 * along the path to the specified page. Each array element represents
-	 * a single module configuration, with the key being the module ID and
-	 * the value the module configuration. Each module configuration is
-	 * stored in terms of an array with the following content
-	 * ([0]=>module type, [1]=>module properties, [2]=>complete module configuration)
-	 * The module properties are an array of property values indexed by property names.
-	 * The complete module configuration is a TXmlElement object representing
-	 * the raw module configuration which may contain contents enclosed within
-	 * module tags.
-	 * @return array list of module configurations to be used
+	 * Returns the parsed module configuration map, keyed by module id. Each
+	 * value is a four-element tuple `[$class, $properties, $configElement, $behaviors]`:
+	 * - `$class` — fully-qualified module class.
+	 * - `$properties` — initial property values applied via `setSubProperty()`.
+	 * - `$configElement` — raw `<module>` body (TXmlElement) or PHP sub-array
+	 *   passed to `init()`; behavior sub-elements/keys have already been stripped.
+	 * - `$behaviors` — normalized behavior entries to attach after properties
+	 *   (always an array, possibly empty); same schema as {@see getConfiguredBehaviors()}.
+	 * @return array module-id → 4-tuple map.
 	 */
 	public function getModules()
 	{
@@ -811,7 +896,10 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 	}
 
 	/**
-	 * @return array list of service configurations
+	 * Returns the parsed service configuration map, keyed by service id.
+	 * Each value has the same four-element shape as {@see getModules()}:
+	 * `[$class, $properties, $configElement, $behaviors]`.
+	 * @return array service-id → 4-tuple map.
 	 */
 	public function getServices()
 	{
@@ -871,6 +959,20 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 	public function getExternalConfigurations()
 	{
 		return $this->_includes;
+	}
+
+	/**
+	 * Returns the list of application-level behavior configuration entries.
+	 * Each entry is a normalized associative array of behavior properties as
+	 * consumed by {@see TApplication::installBehaviors()} — the schema mirrors
+	 * {@see \Prado\Util\TBehaviorsModule} (lowercase keys: `class`, `name`,
+	 * `priority`, `attachto`, `attachtoclass`, plus behavior properties).
+	 * @return array list of application-level behavior configuration entries.
+	 * @since 4.4.0
+	 */
+	public function getConfiguredBehaviors(): array
+	{
+		return $this->_behaviors;
 	}
 
 	/**
@@ -1029,5 +1131,268 @@ class TApplicationConfiguration extends \Prado\TApplicationComponent
 	protected function getFileContents(string $path): string|false
 	{
 		return is_file($path) ? file_get_contents($path) : false;
+	}
+
+	/**
+	 * Flattens a PHP behaviors list into normalized lowercase-keyed entries.
+	 * Each input element is either a behavior entry or a group entry (`behaviors`
+	 * sub-key). A group's optional `attach` is combined into every contained
+	 * entry via {@see combineAttach()} — the group caps its descendants on the
+	 * ordering `false < Debug < true` (a `Debug` group demotes a `true` entry to
+	 * `Debug`, a `false` group forces all `false`). Groups nest to any depth;
+	 * the cap accumulates inward.
+	 *
+	 * A group's `attachto` is the default target for descendants that set neither
+	 * `attachto` nor `attachtoclass`; a descendant's own target (or a nested
+	 * group's `attachto`) overrides it. The default propagates inward.
+	 * @param array $node behaviors PHP list (flat or with group entries).
+	 * @param ?string $inheritedAttachTo the default `attachto` from an enclosing group.
+	 * @return array list of normalized behavior entries in document order.
+	 * @since 4.4.0
+	 */
+	public static function parseBehaviorsPhp($node, $inheritedAttachTo = null)
+	{
+		$entries = [];
+		foreach ($node as $entry) {
+			if (!is_array($entry)) {
+				throw new TConfigurationException('behaviormodule_behavior_as_array_required');
+			}
+			// An entry with `behaviors` and no `class` is a group wrapper; with a
+			// `class` it is a leaf behavior whose `behaviors` are nested children
+			// (handled by parseBehaviorPhp). Keys are matched case-insensitively.
+			$lc = array_change_key_case($entry);
+			if (!isset($lc['class']) && isset($lc['behaviors']) && is_array($lc['behaviors'])) {
+				$hasGroupAttach = array_key_exists('attach', $lc);
+				$groupAttach = $hasGroupAttach ? self::normalizeAttach($lc['attach']) : null;
+				$attachTo = array_key_exists('attachto', $lc) ? $lc['attachto'] : $inheritedAttachTo;
+				$sub = self::parseBehaviorsPhp($lc['behaviors'], $attachTo);
+				if ($hasGroupAttach) {
+					$sub = self::capEntriesAttach($sub, $groupAttach);
+				}
+				foreach ($sub as $inner) {
+					$entries[] = $inner;
+				}
+				continue;
+			}
+			$entries[] = self::defaultEntryAttachTo(self::parseBehaviorPhp($entry), $inheritedAttachTo);
+		}
+		return $entries;
+	}
+
+	/**
+	 * Applies a group `Attach` cap to a flat list of normalized entries: each
+	 * entry's `attach` becomes {@see combineAttach()} of `$groupAttach` and the
+	 * entry's own value (a missing `attach` is treated as `true`, so the entry
+	 * simply inherits the group value).
+	 * @param array $entries normalized entries to cap.
+	 * @param ?bool $groupAttach the enclosing group's normalized `Attach`.
+	 * @return array the capped entries.
+	 * @since 4.4.0
+	 */
+	protected static function capEntriesAttach(array $entries, ?bool $groupAttach): array
+	{
+		foreach ($entries as &$entry) {
+			$own = array_key_exists('attach', $entry) ? $entry['attach'] : true;
+			$entry['attach'] = self::combineAttach($groupAttach, $own);
+		}
+		unset($entry);
+		return $entries;
+	}
+
+	/**
+	 * Normalizes a single PHP behavior entry to lowercase-keyed form,
+	 * stashing the original under {@see \Prado\Util\IBaseBehavior::CONFIG_KEY}.
+	 * A `properties` sub-key is unwrapped (matching the {@see \Prado\Util\TBehaviorsModule}
+	 * PHP form); reserved outer keys (`class`, `name`, `attachto`, `attachtoclass`,
+	 * `priority`, `attach`) are hoisted into the unwrapped dict.
+	 * @param array $entry the raw PHP behavior entry.
+	 * @return array normalized behavior entry.
+	 * @since 4.4.0
+	 */
+	protected static function parseBehaviorPhp($entry)
+	{
+		// Nested `behaviors` on a leaf attach to this behavior, not become its
+		// properties; normalize them recursively and set them aside. The key is
+		// matched case-insensitively.
+		$children = null;
+		foreach ($entry as $key => $value) {
+			if (strcasecmp($key, 'behaviors') === 0 && is_array($value)) {
+				$children = self::parseBehaviorsPhp($value);
+				unset($entry[$key]);
+				break;
+			}
+		}
+		$element = $entry;
+		if (isset($entry['properties'])) {
+			$properties = $entry['properties'];
+			unset($element['properties']);
+			foreach (['class', 'name', 'attachto', 'attachtoclass', 'priority', 'attach'] as $key) {
+				if (array_key_exists($key, $element)) {
+					$properties[$key] = $element[$key];
+					unset($element[$key]);
+				}
+			}
+		} else {
+			$properties = $entry;
+		}
+		$properties[\Prado\Util\IBaseBehavior::CONFIG_KEY] = $element;
+		$properties = array_change_key_case($properties);
+		if (array_key_exists('attach', $properties)) {
+			$properties['attach'] = self::normalizeAttach($properties['attach']);
+		}
+		if ($children) {
+			$properties['behaviors'] = $children;
+		}
+		return $properties;
+	}
+
+	/**
+	 * Flattens a `<behaviors>` wrapper into normalized lowercase-keyed entries.
+	 * Direct `<behavior>` children become individual entries; nested
+	 * `<behaviors>` children are recursively unfolded. The wrapper's `Attach`
+	 * attribute is combined into every contained entry via {@see combineAttach()}
+	 * — the wrapper caps its descendants on the ordering `false < Debug < true`
+	 * (a `Debug` wrapper demotes a `true` entry to `Debug`, a `false` wrapper
+	 * forces all `false`). The cap accumulates through nested wrappers.
+	 *
+	 * The wrapper's `AttachTo` is the default target for descendants that set
+	 * neither `AttachTo` nor `AttachToClass`; a descendant's own `AttachTo` (or a
+	 * nested wrapper's) overrides it. The default propagates inward.
+	 * @param \Prado\Xml\TXmlElement $node the `<behaviors>` XML element.
+	 * @param ?string $inheritedAttachTo the default `AttachTo` from an enclosing wrapper.
+	 * @return array list of normalized behavior entries in document order.
+	 * @since 4.4.0
+	 */
+	protected static function parseBehaviorsXml($node, $inheritedAttachTo = null)
+	{
+		$wrapperAttrs = array_change_key_case($node->getAttributes()->toArray());
+		$hasGroupAttach = array_key_exists('attach', $wrapperAttrs);
+		$groupAttach = $hasGroupAttach ? self::normalizeAttach($wrapperAttrs['attach']) : null;
+		$attachTo = array_key_exists('attachto', $wrapperAttrs) ? $wrapperAttrs['attachto'] : $inheritedAttachTo;
+		$entries = [];
+		foreach ($node->getElements() as $child) {
+			$tag = $child->getTagName();
+			if ($tag === 'behavior') {
+				$entries[] = self::defaultEntryAttachTo(self::parseBehaviorXml($child), $attachTo);
+			} elseif ($tag === 'behaviors') {
+				foreach (self::parseBehaviorsXml($child, $attachTo) as $entry) {
+					$entries[] = $entry;
+				}
+			}
+		}
+		if ($hasGroupAttach) {
+			$entries = self::capEntriesAttach($entries, $groupAttach);
+		}
+		return $entries;
+	}
+
+	/**
+	 * Sets the default `AttachTo` on a normalized entry that targets neither an
+	 * `attachto` nor an `attachtoclass`, so an enclosing `<behaviors AttachTo>`
+	 * supplies the target while an explicit target on the entry wins.
+	 * @param array $entry the normalized behavior entry.
+	 * @param ?string $attachTo the default `AttachTo`, or `null` for none.
+	 * @return array the entry, with `attachto` set when it was untargeted.
+	 * @since 4.4.0
+	 */
+	protected static function defaultEntryAttachTo(array $entry, ?string $attachTo): array
+	{
+		if ($attachTo !== null && !isset($entry['attachto']) && !isset($entry['attachtoclass'])) {
+			$entry['attachto'] = $attachTo;
+		}
+		return $entry;
+	}
+
+	/**
+	 * Normalizes a single `<behavior>` XML element into a lowercase-keyed entry.
+	 * @param \Prado\Xml\TXmlElement $node the `<behavior>` XML element.
+	 * @return array normalized behavior entry.
+	 * @since 4.4.0
+	 */
+	protected static function parseBehaviorXml($node)
+	{
+		// Nested `<behavior>`/`<behaviors>` children are extracted (and removed
+		// from the node) so they attach to this behavior, not become its properties.
+		$children = self::extractBehaviorsXml($node);
+		$properties = array_change_key_case($node->getAttributes()->toArray());
+		if (array_key_exists('attach', $properties)) {
+			$properties['attach'] = self::normalizeAttach($properties['attach']);
+		}
+		$properties[\Prado\Util\IBaseBehavior::CONFIG_KEY] = $node;
+		if ($children) {
+			$properties['behaviors'] = $children;
+		}
+		return $properties;
+	}
+
+	/**
+	 * Extracts behavior configuration from a container XML element, supporting
+	 * two forms: direct `<behavior>` children, and `<behaviors><behavior/></behaviors>`
+	 * wrappers. Matched child elements are removed from the container so they
+	 * are not also exposed as part of the host element's configuration.
+	 * @param \Prado\Xml\TXmlElement $element the container element (module, service, ...).
+	 * @return array list of normalized behavior entries in document order.
+	 * @since 4.4.0
+	 */
+	public static function extractBehaviorsXml($element)
+	{
+		$entries = [];
+		$toRemove = [];
+		foreach ($element->getElements() as $child) {
+			$tag = $child->getTagName();
+			if ($tag === 'behavior') {
+				$entries[] = self::parseBehaviorXml($child);
+				$toRemove[] = $child;
+			} elseif ($tag === 'behaviors') {
+				foreach (self::parseBehaviorsXml($child) as $entry) {
+					$entries[] = $entry;
+				}
+				$toRemove[] = $child;
+			}
+		}
+		foreach ($toRemove as $child) {
+			$element->getElements()->remove($child);
+		}
+		return $entries;
+	}
+
+	/**
+	 * Normalizes a raw `Attach` configuration value for storage. `"Debug"`
+	 * (case-insensitive) and `null` map to `null` (resolved at attach time by
+	 * the inline gate inside {@see TApplication::installBehaviors()}: `null`
+	 * means attach only when the application runs in
+	 * {@see TApplicationMode::Debug}); anything else is coerced via
+	 * {@see TPropertyValue::ensureBoolean()}.
+	 * @param mixed $raw raw `Attach` value from configuration.
+	 * @return ?bool `null` = debug-only, bool = absolute.
+	 * @since 4.4.0
+	 */
+	public static function normalizeAttach($raw): ?bool
+	{
+		if ($raw === null) {
+			return null;
+		}
+		if (is_string($raw) && strcasecmp($raw, 'Debug') === 0) {
+			return null;
+		}
+		return \Prado\TPropertyValue::ensureBoolean($raw);
+	}
+
+	/**
+	 * Combines an enclosing-group `Attach` with a contained value, returning the
+	 * weaker of the two on the ordering `false < Debug (null) < true`. A group
+	 * thus caps its descendants: a `false` group forces everything `false`, a
+	 * `Debug` group demotes any `true` descendant to `Debug`, and a `true` group
+	 * leaves descendants as-is. Applied recursively so the cap accumulates
+	 * through nested `<behaviors>` wrappers / PHP group entries.
+	 * @param ?bool $outer the enclosing group value (already normalized).
+	 * @param ?bool $inner the contained value (entry or inner group, already normalized).
+	 * @return ?bool the combined value (`null` = debug-only).
+	 * @since 4.4.0
+	 */
+	public static function combineAttach(?bool $outer, ?bool $inner): ?bool
+	{
+		$rank = static fn (?bool $v): int => $v === false ? 0 : ($v === null ? 1 : 2);
+		return $rank($outer) <= $rank($inner) ? $outer : $inner;
 	}
 }

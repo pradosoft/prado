@@ -10,6 +10,7 @@
 
 namespace Prado\Test\Unit\HarnessTests;
 
+use Prado\Test\Unit\Harness\TTestApplicationConfiguration;
 use Prado\Exceptions\TConfigurationException;
 use Prado\Prado;
 use Prado\TApplication;
@@ -334,5 +335,61 @@ class TTestApplicationTest extends \PHPUnit\Framework\TestCase
 		TTestApplication::restoreApp($snapshot);
 
 		$this->assertSame($snapshot['_mode'], Prado::getApplication()->getMode());
+	}
+
+	// -----------------------------------------------------------------------
+	// In-memory configuration plumbing
+	// -----------------------------------------------------------------------
+
+	public function testMemoryConfiguration_defaultsToFalse(): void
+	{
+		$this->assertFalse($this->_app->getMemoryConfiguration());
+	}
+
+	public function testMemoryConfiguration_setterRoundTrip(): void
+	{
+		$payload = ['application' => ['Mode' => 'Performance']];
+		$this->_app->setMemoryConfiguration($payload);
+		$this->assertSame($payload, $this->_app->getMemoryConfiguration());
+	}
+
+	public function testApplicationConfigurationClass_overridesParentConstant(): void
+	{
+		$this->assertSame(
+			TTestApplicationConfiguration::class,
+			TTestApplication::APPLICATION_CONFIGURATION_CLASS,
+		);
+		$this->assertNotSame(
+			TApplication::APPLICATION_CONFIGURATION_CLASS,
+			TTestApplication::APPLICATION_CONFIGURATION_CLASS,
+		);
+	}
+
+	public function testNewApplicationConfiguration_returnsTestAwareParser(): void
+	{
+		$config = PradoUnit::invoke($this->_app, 'newApplicationConfiguration');
+		$this->assertInstanceOf(TTestApplicationConfiguration::class, $config);
+	}
+
+	public function testNewApplicationConfiguration_seedsMemoryPayload(): void
+	{
+		$payload = ['application' => ['Mode' => 'Debug']];
+		$this->_app->setMemoryConfiguration($payload);
+
+		$config = PradoUnit::invoke($this->_app, 'newApplicationConfiguration');
+		$this->assertSame($payload, $config->getMemoryConfiguration());
+	}
+
+	public function testNewApplicationConfiguration_seedsFalseWhenUnset(): void
+	{
+		$config = PradoUnit::invoke($this->_app, 'newApplicationConfiguration');
+		$this->assertFalse($config->getMemoryConfiguration());
+	}
+
+	public function testNewApplicationConfiguration_producesIndependentInstances(): void
+	{
+		$a = PradoUnit::invoke($this->_app, 'newApplicationConfiguration');
+		$b = PradoUnit::invoke($this->_app, 'newApplicationConfiguration');
+		$this->assertNotSame($a, $b);
 	}
 }

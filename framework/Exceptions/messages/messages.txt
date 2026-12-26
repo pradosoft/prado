@@ -245,7 +245,9 @@ callchain_bad_dynamic_event				= TCallChain.{0} was raised but {1} was expected.
 behaviormodule_behavior_as_array_required = A PHP <behavior> configuration must be an array.
 behaviormodule_attachto_class_required	= <behavior> must have an 'attachto' or 'attachtoclass' attribute.
 behaviormodule_attachto_and_class_only_one	= <behavior> must have either 'attachto' or 'attachtoclass' attribute, not both.
+behaviormodule_attachtoclass_no_nested	= <behavior> with 'attachtoclass' (class ''{0}'') cannot contain nested behaviors.
 behaviormodule_behaviorowner_required	= <behavior> attachto ''{0}'' object is not found.
+behaviormodule_behavior_dependency_cycle	= A dependency cycle was detected among the following @behavior targets: {0}.
 behaviormodule_additional_behaviors_invalid = TBehaviorModule.AdditionalBehaviors cannot set to invalid type ''{0}''
 
 behaviorparameterloader_no_behavior_class = TBehaviorParameterLoader must have a Behavior Class.

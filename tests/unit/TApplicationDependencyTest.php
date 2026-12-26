@@ -654,6 +654,9 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		$cfg->method('getServices')->willReturn([]);
 		$cfg->method('getParameters')->willReturn([]);
 		$cfg->method('getModules')->willReturn($withId);
+		$cfg->method('getConfiguredBehaviors')->willReturn([]);
+		$cfg->method('getClassMap')->willReturn([]);
+		$cfg->method('getErrorMessages')->willReturn([]);
 		$cfg->method('getExternalConfigurations')->willReturn([]);
 		return $cfg;
 	}
@@ -1664,7 +1667,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// (returned as null) when force=false.
 		$app = $this->newAccessor();
 		PradoUnit::setProp($app, '_lazyModules', [
-			'mod' => [TrackingModule::class, ['id' => 'mod', 'lazy' => true], null],
+			'mod' => [TrackingModule::class, ['id' => 'mod', 'lazy' => true], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', ['mod' => null]);
 
@@ -1679,7 +1682,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// force=true must override the lazy flag and return the module.
 		$app = $this->newAccessor();
 		PradoUnit::setProp($app, '_lazyModules', [
-			'mod' => [TrackingModule::class, ['id' => 'mod', 'lazy' => true], null],
+			'mod' => [TrackingModule::class, ['id' => 'mod', 'lazy' => true], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', ['mod' => null]);
 
@@ -1697,7 +1700,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		$app           = $this->newAccessor();
 		$configElement = null;
 		PradoUnit::setProp($app, '_lazyModules', [
-			'mod' => [TrackingModule::class, ['id' => 'mod'], $configElement],
+			'mod' => [TrackingModule::class, ['id' => 'mod'], $configElement, []],
 		]);
 		PradoUnit::setProp($app, '_modules', ['mod' => null]);
 
@@ -1714,7 +1717,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// After internalLoadModule, the module's ID must have been set via setID().
 		$app = $this->newAccessor();
 		PradoUnit::setProp($app, '_lazyModules', [
-			'mymod' => [TrackingModule::class, ['id' => 'mymod'], null],
+			'mymod' => [TrackingModule::class, ['id' => 'mymod'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', ['mymod' => null]);
 
@@ -1730,7 +1733,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// (i.e., calling getLazyModule on the same ID afterwards should return null).
 		$app = $this->newAccessor();
 		PradoUnit::setProp($app, '_lazyModules', [
-			'mod' => [TrackingModule::class, ['id' => 'mod'], null],
+			'mod' => [TrackingModule::class, ['id' => 'mod'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', ['mod' => null]);
 
@@ -1751,10 +1754,10 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// Expected init order: dependency first, then dependent.
 		$app = $this->newAccessor();
 
-		// Modules config: [$class, $initProperties, $configElement]
+		// Modules config: [$class, $initProperties, $configElement, $behaviors]
 		$modules = [
-			'dependent'  => [InterfaceDepModule::class, ['DependencyId' => 'dep'], null],
-			'dep'        => [TrackingModule::class, [], null],
+			'dependent'  => [InterfaceDepModule::class, ['DependencyId' => 'dep'], null, []],
+			'dep'        => [TrackingModule::class, [], null, []],
 		];
 
 		$cfg = $this->moduleConfig($modules);
@@ -1768,9 +1771,9 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 	{
 		$app     = $this->newAccessor();
 		$modules = [
-			'alpha' => [TrackingModule::class, [], null],
-			'beta'  => [TrackingModule::class, [], null],
-			'gamma' => [TrackingModule::class, [], null],
+			'alpha' => [TrackingModule::class, [], null, []],
+			'beta'  => [TrackingModule::class, [], null, []],
+			'gamma' => [TrackingModule::class, [], null, []],
 		];
 
 		$cfg = $this->moduleConfig($modules);
@@ -1784,8 +1787,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 	{
 		// All three phases must fire in dependency order; record separately.
 		$modules = [
-			'dep'       => [TrackingModule::class, [], null],
-			'dependent' => [InterfaceDepModule::class, ['DependencyId' => 'dep'], null],
+			'dep'       => [TrackingModule::class, [], null, []],
+			'dependent' => [InterfaceDepModule::class, ['DependencyId' => 'dep'], null, []],
 		];
 
 		$app = $this->newAccessor();
@@ -1867,7 +1870,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// For a single PhaseTrackingModule, phases must appear in pre → init → post order.
 		$app     = $this->newAccessor();
 		$modules = [
-			'mod' => [PhaseTrackingModule::class, [], null],
+			'mod' => [PhaseTrackingModule::class, [], null, []],
 		];
 
 		$app->applyConfiguration($this->moduleConfig($modules), false);
@@ -1884,8 +1887,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// Expected: root:pre, leaf:pre, root:init, leaf:init, root:post, leaf:post
 		$app     = $this->newAccessor();
 		$modules = [
-			'leaf' => [PhaseTrackingModule::class, ['DependencyId' => 'root'], null],
-			'root' => [PhaseTrackingModule::class, [], null],
+			'leaf' => [PhaseTrackingModule::class, ['DependencyId' => 'root'], null, []],
+			'root' => [PhaseTrackingModule::class, [], null, []],
 		];
 
 		$app->applyConfiguration($this->moduleConfig($modules), false);
@@ -1901,8 +1904,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 	{
 		$app     = $this->newAccessor();
 		$modules = [
-			'x' => [InterfaceDepModule::class, ['DependencyId' => 'y'], null],
-			'y' => [InterfaceDepModule::class, ['DependencyId' => 'x'], null],
+			'x' => [InterfaceDepModule::class, ['DependencyId' => 'y'], null, []],
+			'y' => [InterfaceDepModule::class, ['DependencyId' => 'x'], null, []],
 		];
 
 		try {
@@ -1922,8 +1925,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// StringReturnDepModule returns a plain string dep — must sort correctly.
 		$app     = $this->newAccessor();
 		$modules = [
-			'dependent' => [StringReturnDepModule::class, ['DepId' => 'dep'], null],
-			'dep'       => [TrackingModule::class, [], null],
+			'dependent' => [StringReturnDepModule::class, ['DepId' => 'dep'], null, []],
+			'dep'       => [TrackingModule::class, [], null, []],
 		];
 
 		$app->applyConfiguration($this->moduleConfig($modules), false);
@@ -1940,8 +1943,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// declaration order is preserved — a smoke-test of the class in applyConfiguration.
 		$app     = $this->newAccessor();
 		$modules = [
-			'dependent' => [KeyValueDepModule::class, [], null],
-			'dep'       => [TrackingModule::class, [], null],
+			'dependent' => [KeyValueDepModule::class, [], null, []],
+			'dep'       => [TrackingModule::class, [], null, []],
 		];
 
 		$app->applyConfiguration($this->moduleConfig($modules), false);
@@ -1961,8 +1964,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// Register two lazy modules: 'dependent' depends on 'dep'.
 		// 'id' is included in init-properties to mirror TApplicationConfiguration.
 		PradoUnit::setProp($app, '_lazyModules', [
-			'dep'       => [TrackingModule::class, ['id' => 'dep'], null],
-			'dependent' => [InterfaceDepModule::class, ['id' => 'dependent', 'DependencyId' => 'dep'], null],
+			'dep'       => [TrackingModule::class, ['id' => 'dep'], null, []],
+			'dependent' => [InterfaceDepModule::class, ['id' => 'dependent', 'DependencyId' => 'dep'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', [
 			'dep'       => null,
@@ -1985,7 +1988,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		$depModule->setID('dep');
 
 		PradoUnit::setProp($app, '_lazyModules', [
-			'dependent' => [InterfaceDepModule::class, ['id' => 'dependent', 'DependencyId' => 'dep'], null],
+			'dependent' => [InterfaceDepModule::class, ['id' => 'dependent', 'DependencyId' => 'dep'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', [
 			'dep'       => $depModule,   // already live
@@ -2005,7 +2008,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// in getModule() must be: pre → init → post.
 		$app = $this->newAccessor();
 		PradoUnit::setProp($app, '_lazyModules', [
-			'mod' => [PhaseTrackingModule::class, ['id' => 'mod'], null],
+			'mod' => [PhaseTrackingModule::class, ['id' => 'mod'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', ['mod' => null]);
 
@@ -2023,9 +2026,9 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		//   → mid.init → mid.dyPostInit → top.init → top.dyPostInit.
 		$app = $this->newAccessor();
 		PradoUnit::setProp($app, '_lazyModules', [
-			'base' => [PhaseTrackingModule::class, ['id' => 'base'], null],
-			'mid'  => [PhaseTrackingModule::class, ['id' => 'mid',  'DependencyId' => 'base'], null],
-			'top'  => [PhaseTrackingModule::class, ['id' => 'top',  'DependencyId' => 'mid'], null],
+			'base' => [PhaseTrackingModule::class, ['id' => 'base'], null, []],
+			'mid'  => [PhaseTrackingModule::class, ['id' => 'mid',  'DependencyId' => 'base'], null, []],
+			'top'  => [PhaseTrackingModule::class, ['id' => 'top',  'DependencyId' => 'mid'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', [
 			'base' => null,
@@ -2051,8 +2054,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		$app = $this->newAccessor();
 
 		PradoUnit::setProp($app, '_lazyModules', [
-			'optional'  => [TrackingModule::class, ['id' => 'optional'], null],
-			'dependent' => [AdvisoryDepModule::class, ['id' => 'dependent', 'AdvisoryDepId' => 'optional'], null],
+			'optional'  => [TrackingModule::class, ['id' => 'optional'], null, []],
+			'dependent' => [AdvisoryDepModule::class, ['id' => 'dependent', 'AdvisoryDepId' => 'optional'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', [
 			'optional'  => null,
@@ -2073,9 +2076,9 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		$app = $this->newAccessor();
 
 		PradoUnit::setProp($app, '_lazyModules', [
-			'base' => [TrackingModule::class, ['id' => 'base'], null],
-			'mid'  => [InterfaceDepModule::class, ['id' => 'mid', 'DependencyId' => 'base'], null],
-			'top'  => [InterfaceDepModule::class, ['id' => 'top', 'DependencyId' => 'mid'], null],
+			'base' => [TrackingModule::class, ['id' => 'base'], null, []],
+			'mid'  => [InterfaceDepModule::class, ['id' => 'mid', 'DependencyId' => 'base'], null, []],
+			'top'  => [InterfaceDepModule::class, ['id' => 'top', 'DependencyId' => 'mid'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', [
 			'base' => null,
@@ -2248,7 +2251,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		$app = $this->newAccessor();
 
 		PradoUnit::setProp($app, '_lazyModules', [
-			'dependent' => [InterfaceDepModule::class, ['id' => 'dependent', 'DependencyId' => 'missing'], null],
+			'dependent' => [InterfaceDepModule::class, ['id' => 'dependent', 'DependencyId' => 'missing'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', [
 			'dependent' => null,
@@ -2267,7 +2270,7 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		$app = $this->newAccessor();
 
 		PradoUnit::setProp($app, '_lazyModules', [
-			'dependent' => [AdvisoryDepModule::class, ['id' => 'dependent', 'AdvisoryDepId' => 'optional'], null],
+			'dependent' => [AdvisoryDepModule::class, ['id' => 'dependent', 'AdvisoryDepId' => 'optional'], null, []],
 		]);
 		PradoUnit::setProp($app, '_modules', [
 			'dependent' => null,
@@ -2519,8 +2522,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// so both orderings are valid — but both modules must still be initialized.
 		$app     = $this->newAccessor();
 		$modules = [
-			'b' => [PhaseAwareDepModule::class, ['PreinitDepId' => 'a'], null],
-			'a' => [TrackingModule::class, [], null],
+			'b' => [PhaseAwareDepModule::class, ['PreinitDepId' => 'a'], null, []],
+			'a' => [TrackingModule::class, [], null, []],
 		];
 
 		$app->applyConfiguration($this->moduleConfig($modules), false);
@@ -2538,8 +2541,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// Both modules must complete initialization.
 		$app     = $this->newAccessor();
 		$modules = [
-			'b' => [PhaseAwareDepModule::class, ['InitDepId' => 'a'], null],
-			'a' => [TrackingModule::class, [], null],
+			'b' => [PhaseAwareDepModule::class, ['InitDepId' => 'a'], null, []],
+			'a' => [TrackingModule::class, [], null, []],
 		];
 
 		$app->applyConfiguration($this->moduleConfig($modules), false);
@@ -2857,8 +2860,8 @@ class TApplicationDependencyTest extends \PHPUnit\Framework\TestCase
 		// opt first, then consumer.
 		$app     = $this->newAccessor();
 		$modules = [
-			'consumer' => [AdvisoryDepModule::class, ['AdvisoryDepId' => 'opt'], null],
-			'opt'      => [TrackingModule::class, [], null],
+			'consumer' => [AdvisoryDepModule::class, ['AdvisoryDepId' => 'opt'], null, []],
+			'opt'      => [TrackingModule::class, [], null, []],
 		];
 
 		$app->applyConfiguration($this->moduleConfig($modules), false);

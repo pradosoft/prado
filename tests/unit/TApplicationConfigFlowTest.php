@@ -322,7 +322,7 @@ class TApplicationConfigFlowTest extends \PHPUnit\Framework\TestCase
 			);
 			$this->assertSame(realpath($this->_tmpDir), Prado::getPathOfAlias('Application'));
 			$this->assertSame(
-				[TApplication::DEFAULT_PAGE_SERVICE_CLASS, [], null],
+				[TApplication::DEFAULT_PAGE_SERVICE_CLASS, [], null, []],
 				$app->getRegisteredService(TApplication::PAGE_SERVICE_ID)
 			);
 		} finally {
