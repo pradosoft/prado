@@ -50,13 +50,18 @@ class TTlsVersion
 
 	/**
 	 * Normalizes a TLS version. `1.2`, `'1.2'`, `'TLSv1.2'` and `'tls 1.2'` are {@see TLS_1_2}.
+	 * A float with more than one decimal, such as `1.25`, is not a version.
 	 * @param mixed $value The version.
 	 * @throws TInvalidDataValueException if the value is not a TLS version.
 	 * @return '1.0'|'1.1'|'1.2'|'1.3' One of {@see VERSIONS}.
 	 */
 	public static function ensure(mixed $value): string
 	{
-		$version = is_float($value) ? number_format($value, 1, '.', '') : (is_scalar($value) ? (string) $value : '');
+		if (is_float($value)) {
+			$version = $value === round($value, 1) ? number_format($value, 1, '.', '') : '';
+		} else {
+			$version = is_scalar($value) ? (string) $value : '';
+		}
 		$version = preg_replace('/^tls\s*v?\s*/i', '', trim($version));
 		if (!in_array($version, self::VERSIONS, true)) {
 			throw new TInvalidDataValueException('tlsversion_invalid', is_scalar($value) ? (string) $value : get_debug_type($value));
