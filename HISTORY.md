@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: Issue #1765 - `TTlsVersion::ensure()` refuses a float with more than one decimal; `1.25` was rounded to `1.3`. (algabis)
 BUG: `TBzip2Compressor::decompress()` decodes every concatenated stream, rejects a truncated stream and trailing data, and stops decoding once the output passes `$maxLength`. (belisoful)
 BUG: Issue #1749 - `TEscCharsetConverter` knows ISO 8859-5 (`L`), 8859-9 (`M`), 8859-10, 8859-11, 8859-13, 8859-14, 8859-15, and 8859-16 by their ISO-IR final bytes, and `encodeEscapeCharset()` writes the G1 form of a 96-character set, `ESC - A` for ISO 8859-1; it wrote `ESC , A`, and `ESC - L` and `ESC - M` were not read. (belisoful)
 BUG: Issue #1743 - `TStream::appendFilter()`, `prependFilter()`, and `TStreamFilter::append()` and `prepend()` attach a `STREAM_FILTER_ALL` filter to each chain through the new `TStreamFilter::attachEach()`, and its `TStreamFilterHandle` holds both resources (`getResources()`) and removes both; PHP returned only the write filter, so `remove()` left the read filter on the stream. (belisoful)
