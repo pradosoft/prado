@@ -127,6 +127,28 @@ class TJavaScriptAssetTest extends \PHPUnit\Framework\TestCase
 		$this->assertFalse($asset->getAsync());
 	}
 
+	public function testConstructorDefaultsDeferToFalse(): void
+	{
+		$asset = new TJavaScriptAsset(self::REMOTE, true);
+		$this->assertFalse($asset->getDefer());
+	}
+
+	public function testConstructorWithExplicitDefer(): void
+	{
+		$asset = new TJavaScriptAsset('/local.js', false, true);
+		$this->assertTrue($asset->getDefer());
+		$this->assertSame('<script src="/local.js" defer></script>', (string) $asset);
+	}
+
+	public function testSetDeferRendersAfterAsync(): void
+	{
+		$asset = new TJavaScriptAsset('/local.js', true);
+		$asset->setDefer(true);
+		$this->assertSame('<script src="/local.js" async defer></script>', (string) $asset);
+		$asset->setDefer(false);
+		$this->assertSame('<script src="/local.js" async></script>', (string) $asset);
+	}
+
 	// -----------------------------------------------------------------------
 	// Url getter / setter
 	// -----------------------------------------------------------------------

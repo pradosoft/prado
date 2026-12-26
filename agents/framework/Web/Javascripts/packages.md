@@ -49,9 +49,12 @@ This file defines the JavaScript package registry for PRADO. It declares all JS 
 
 ## Dependencies
 
+Each package and each dependency list is an asset bundle of [TAssetBundleManager](../TAssetBundleManager.md): the list, less the package, is the bundle's `Requires`. A package loads the dependencies of its dependencies too, and its own files after them, wherever the list names it. `htmlarea5` therefore loads `tinymce.js` before `htmlarea5.js`.
+
 Key dependencies include: `prado` requires `jquery`, `ajax` requires `jquery` and `prado`, `activedatepicker` requires `jquery`, `prado`, `datepicker`, and `ajax`. `morph` (no files of its own) requires `jquery`, `prado`, `ajax`, and `idiomorph`; [TActiveControlAdapter](../UI/ActiveControls/TActiveControlAdapter.md) registers it for a control whose callback updates morph.
 
 ## See Also
 
 - [css-packages.php](./css-packages.md) - CSS package registry
 - [TClientScriptManager](../UI/TClientScriptManager.md) — Consumes this registry
+- [asset-bundles](../asset-bundles.md) — Overriding, disabling, or moving a package to a CDN

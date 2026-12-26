@@ -22,6 +22,7 @@ use Prado\Web\THttpUtility;
  * Properties:
  * - {@see getUrl() Url} — the URL of the JavaScript file.
  * - {@see getAsync() Async} — whether to add the `async` boolean attribute.
+ * - {@see getDefer() Defer} — whether to add the `defer` boolean attribute.
  * - {@see getIntegrity() Integrity} — Subresource Integrity disposition:
  *   `string` pins an explicit fully-formed `algo-digest` value (e.g. `sha384-AAAA…`);
  *   `null` (default) falls back to the per-URL registry on {@see TJavaScript}
@@ -46,6 +47,12 @@ class TJavaScriptAsset
 	protected bool $_async;
 
 	/**
+	 * @var bool Whether to add the `defer` boolean attribute.
+	 * @since 4.4.0
+	 */
+	private bool $_defer = false;
+
+	/**
 	 * @var null|false|string Subresource Integrity disposition:
 	 *   `null` — not set; {@see getIntegrity()} falls back to the {@see TJavaScript} registry.
 	 *   `false` — explicitly suppressed; no `integrity` attribute regardless of the registry.
@@ -57,12 +64,14 @@ class TJavaScriptAsset
 	/**
 	 * @param string $url URL of the JavaScript file
 	 * @param bool $async whether to add the `async` boolean attribute; defaults to `false`
+	 * @param bool $defer whether to add the `defer` boolean attribute; defaults to `false`
 	 */
-	public function __construct(string $url, bool $async = false)
+	public function __construct(string $url, bool $async = false, bool $defer = false)
 	{
 		$this->setIntegrity(static::DEFAULT_INTEGRITY_VALUE);
 		$this->setUrl($url);
 		$this->setAsync($async);
+		$this->setDefer($defer);
 	}
 
 	/**
@@ -91,6 +100,7 @@ class TJavaScriptAsset
 		$attrs = THttpUtility::buildHtmlAttributes([
 			'src' => $url,
 			'async' => $this->getAsync() ?: null,
+			'defer' => $this->getDefer() ?: null,
 			'nonce' => TJavaScript::getScriptNonce(),
 			'integrity' => $integrity,
 			'crossorigin' => $integrity !== null ? 'anonymous' : null,
@@ -128,6 +138,24 @@ class TJavaScriptAsset
 	public function setAsync(bool $async): void
 	{
 		$this->_async = $async;
+	}
+
+	/**
+	 * @return bool whether the `defer` attribute is set
+	 * @since 4.4.0
+	 */
+	public function getDefer(): bool
+	{
+		return $this->_defer;
+	}
+
+	/**
+	 * @param bool $defer whether to add the `defer` boolean attribute
+	 * @since 4.4.0
+	 */
+	public function setDefer(bool $defer): void
+	{
+		$this->_defer = $defer;
 	}
 
 	/**

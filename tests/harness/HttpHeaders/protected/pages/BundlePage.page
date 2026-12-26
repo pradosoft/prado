@@ -1,0 +1,23 @@
+<%@ MasterClass="" %><!DOCTYPE html>
+<html data-page="bundle-test">
+<com:THead Title="Asset Bundle Test">
+<meta charset="UTF-8">
+</com:THead>
+<body>
+
+<!-- Records CSP violations so the tests can assert none fire. -->
+<script id="violation-listener" nonce="<%= $this->Nonce %>">
+window.__cspViolations = [];
+document.addEventListener('securitypolicyviolation', function (e) {
+	window.__cspViolations.push(e.violatedDirective + ' ' + e.blockedURI);
+});
+</script>
+
+<com:TForm>
+	<com:TClientScript ID="Bundles" />
+	<com:TActiveButton ID="RunCallback" Text="Run callback" OnCallback="runCallback" />
+	<div id="bundle-target">target</div>
+</com:TForm>
+
+</body>
+</html>

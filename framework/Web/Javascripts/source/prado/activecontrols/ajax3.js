@@ -787,7 +787,9 @@ Prado.CallbackRequest = Prado.Class(Prado.PostBack,
 	},
 
 	/*
-	 * Checks which scripts are used by the response and ensures they're loaded
+	 * Checks which scripts are used by the response and ensures they're loaded.
+	 * An entry of the list is a URL, or an object with the url and the attributes of
+	 * the script: integrity, async, defer, and timestamp.
 	 */
 	loadScripts(callback) {
 		let log, json;
@@ -805,38 +807,34 @@ Prado.CallbackRequest = Prado.Class(Prado.PostBack,
 				for(const key in json)
 					if (/^\d+$/.test(key))
 					{
-						const url = json[key];
-						if (!Prado.ScriptManager.isAssetLoaded(url))
-							this.ScriptsToLoad.push(url);
+						const asset = Prado.ScriptManager.normalizeAsset(json[key]);
+						if (asset && !Prado.ScriptManager.isAssetLoaded(asset.url, asset.timestamp))
+							this.ScriptsToLoad.push(asset);
 					}
 			}
 		}
 		this.loadNextScript();
 	},
 
+	/*
+	 * Loads the scripts in list order, each after the one before it has loaded or
+	 * failed. A script with async does not hold back the next one.
+	 */
 	loadNextScript() {
-		const done = (!this.ScriptsToLoad || (this.ScriptsToLoad.length==0));
-		if (!done)
-			{
-				const url = this.ScriptsToLoad.shift(); const obj = this;
-				if (
-					Prado.ScriptManager.ensureAssetIsLoaded(url,
-						() => {
-							obj.loadNextScript();
-						}
-					)
-				   )
-				   this.loadNextScript();
-			}
-		else
-			{
-				if (this.ScriptLoadFinishedCallback)
-				{
-					const cb = this.ScriptLoadFinishedCallback;
-					this.ScriptLoadFinishedCallback = null;
-					cb();
-				}
-			}
+		while (this.ScriptsToLoad && this.ScriptsToLoad.length > 0)
+		{
+			const asset = this.ScriptsToLoad.shift();
+			if (asset && asset.async === true)
+				Prado.ScriptManager.ensureAssetIsLoaded(asset);
+			else if (!Prado.ScriptManager.ensureAssetIsLoaded(asset, () => this.loadNextScript()))
+				return;
+		}
+		if (this.ScriptLoadFinishedCallback)
+		{
+			const cb = this.ScriptLoadFinishedCallback;
+			this.ScriptLoadFinishedCallback = null;
+			cb();
+		}
 	},
 
 	loadStyleSheetsCode() {
@@ -891,9 +889,9 @@ Prado.CallbackRequest = Prado.Class(Prado.PostBack,
 				for(const key in json)
 					if (/^\d+$/.test(key))
 					{
-						const url = json[key];
-						if (!Prado.StyleSheetManager.isAssetLoaded(url))
-							this.StyleSheetsToLoad.push(url);
+						const asset = Prado.StyleSheetManager.normalizeAsset(json[key]);
+						if (asset && !Prado.StyleSheetManager.isAssetLoaded(asset.url))
+							this.StyleSheetsToLoad.push(asset);
 					}
 			}
 		}
@@ -1051,6 +1049,7 @@ if (typeof(Prado.AssetManagerClass)=="undefined") {
 
 		initialize() {
 			this.loadedAssets = new Array();
+			this.loadingAssets = {};
 			this.discoverLoadedAssets();
 		},
 
@@ -1070,36 +1069,76 @@ if (typeof(Prado.AssetManagerClass)=="undefined") {
 		},
 
 		/**
-		 * Extend url to a fully qualified url.
+		 * Extend url to a fully qualified url, in the form the browser gives the url of an
+		 * element, so that two spellings of one url compare equal.
 		 * @param string url
 		 */
 		makeFullUrl(url) {
-
-			// this is not intended to be a fully blown url "canonicalizator",
-			// just to handle the most common and basic asset paths used by Prado
-
-			if (!this.baseUri) this.baseUri = window.location;
-
-			if (url.indexOf('://')==-1)
-			{
-				const a = document.createElement('a');
-				a.href = url;
-
-				if (a.href.indexOf('://')!=-1)
-					url = a.href;
-				else
-					{
-						let path = a.pathname;
-						if (path.substr(0,1)!='/') path = `/${path}`;
-						url = `${this.baseUri.protocol}//${this.baseUri.host}${path}`;
-					}
+			try {
+				return new URL(url, document.baseURI).href;
+			} catch {
+				return url;
 			}
-			return url;
 		},
 
-		isAssetLoaded(url) {
+		/**
+		 * Converts an entry of a callback asset list to an object with the known attributes.
+		 * An entry whose integrity is no string is refused, so its file never loads unchecked.
+		 * An entry whose url is blank, or only a query or fragment, names the page and is refused.
+		 * @param string|object asset the url, or an object with the url and the attributes of the element
+		 * @return object|null the object with a string url, or null for an entry that is not valid
+		 */
+		normalizeAsset(asset) {
+			if (typeof(asset) == 'string')
+				asset = { url: asset };
+			if (!asset || typeof(asset) != 'object' || typeof(asset.url) != 'string' || /^\s*([?#]|$)/.test(asset.url))
+				return null;
+			const normalized = { url: asset.url.trim(), async: asset.async === true, defer: asset.defer === true };
+			if (asset.integrity !== undefined && asset.integrity !== null)
+			{
+				if (typeof(asset.integrity) != 'string' || asset.integrity == '')
+					return null;
+				normalized.integrity = asset.integrity;
+			}
+			if (typeof(asset.media) == 'string' && asset.media != '')
+				normalized.media = asset.media;
+			if (typeof(asset.timestamp) == 'string' && asset.timestamp != '')
+				normalized.timestamp = asset.timestamp;
+			return normalized;
+		},
+
+		/**
+		 * Returns url without the query parameter name.
+		 * @param string url fully qualified url
+		 * @param string name of the query parameter
+		 * @return string the url, unchanged when it cannot be parsed
+		 */
+		removeUrlParameter(url, name) {
+			try {
+				const parsed = new URL(url);
+				parsed.searchParams.delete(name);
+				return parsed.toString();
+			} catch {
+				return url;
+			}
+		},
+
+		/**
+		 * Returns whether an asset is loaded. With timestamp, an asset whose url differs
+		 * from a loaded one only in that query parameter is loaded too, so a file that
+		 * changed on the server after the page loaded does not run a second time.
+		 * @param string url of the asset
+		 * @param string timestamp name of the timestamp query parameter of the url, optional
+		 * @return boolean whether the asset is loaded
+		 */
+		isAssetLoaded(url, timestamp) {
 			url = this.makeFullUrl(url);
-			return this.loadedAssets.includes(url);
+			if (this.loadedAssets.includes(url))
+				return true;
+			if (typeof(timestamp) != 'string' || timestamp == '')
+				return false;
+			const bare = this.removeUrlParameter(url, timestamp);
+			return this.loadedAssets.some((loaded) => this.removeUrlParameter(loaded, timestamp) == bare);
 		},
 
 		/**
@@ -1112,67 +1151,121 @@ if (typeof(Prado.AssetManagerClass)=="undefined") {
 				this.loadedAssets.push(url)
 		},
 
-		assetReadyStateChanged(url, element, callback, finalevent) {
-			if (finalevent || (element.readyState == 'loaded') || (element.readyState == 'complete'))
-			if (!element.assetCallbackFired)
-			{
-				element.assetCallbackFired = true;
-				callback(url,element);
-			}
+		/**
+		 * Returns the url of the asset that is loading and is url, or differs from it only
+		 * in the timestamp query parameter.
+		 * @param string url fully qualified url of the asset
+		 * @param string timestamp name of the timestamp query parameter of the url, optional
+		 * @return string|null the url that is loading, or null
+		 */
+		findLoadingAsset(url, timestamp) {
+			if (Object.hasOwn(this.loadingAssets, url))
+				return url;
+			if (typeof(timestamp) != 'string' || timestamp == '')
+				return null;
+			const bare = this.removeUrlParameter(url, timestamp);
+			const found = Object.keys(this.loadingAssets).find((loading) => this.removeUrlParameter(loading, timestamp) == bare);
+			return found === undefined ? null : found;
 		},
 
-		assetLoadFailed(url, element, callback) {
-			let log;
+		assetReadyStateChanged(url, element, callback, finalevent) {
+			if (finalevent || (element.readyState == 'loaded') || (element.readyState == 'complete'))
+				this.finishAssetLoad(url, element, true);
+		},
+
+		/**
+		 * Reports an asset that failed to load, such as one that does not match its
+		 * integrity. The callbacks waiting for it are called, so the assets after it load.
+		 */
+		assetLoadFailed(url, element) {
+			this.finishAssetLoad(url, element, false);
+		},
+
+		/**
+		 * Ends the load of an asset once: an asset that loaded is marked as loaded, one
+		 * that failed is requested again by the next callback that needs it. Calls every
+		 * callback that waits for the asset.
+		 * @param string url of the asset
+		 * @param element element the script or link element
+		 * @param boolean loaded whether the asset loaded
+		 */
+		finishAssetLoad(url, element, loaded) {
+			if (element.assetCallbackFired)
+				return;
 			element.assetCallbackFired = true;
-			if(Prado.CallbackRequestManager.LOG_ERROR && (log = this.getLogger()))
-				log.error(`Failed to load asset: ${url}`, this);
-			if (!element.assetCallbackFired)
-				callback(url,element,false);
+			const waiting = Object.hasOwn(this.loadingAssets, url) ? this.loadingAssets[url] : [];
+			delete this.loadingAssets[url];
+			if (loaded)
+				this.markAssetAsLoaded(url);
+			else if (Prado.CallbackRequestManager.LOG_ERROR && window.console)
+				console.error(`Failed to load asset: ${url}`);
+			waiting.forEach((callback) => callback(url, element, loaded));
 		},
 
 		/**
 		 * Load a new asset dynamically into the page.
-			 * Please not thet loading is asynchronous and therefore you can't assume that
-		 * the asset is loaded and ready when returning from this function.
+		 * Loading is asynchronous: the asset is not loaded and ready when this function returns.
+		 * A manager with tracksLoading marks the asset as loaded when it has loaded; any
+		 * other manager marks it when its element is added.
 		 * @param string url of the asset to load
 		 * @param callback will be called when the asset has loaded (or failed to load)
+		 * @param object attributes of the element: integrity, async, defer, media; optional
 		 */
-		startAssetLoad(url, callback) {
+		startAssetLoad(url, callback, attributes) {
 
 			// create new <asset> element in page header
-			const asset = this.createAssetElement(url);
+			const asset = this.createAssetElement(url, attributes || {});
 
-			if (callback)
+			if (callback || this.tracksLoading)
 			{
+				this.loadingAssets[url] = callback ? [callback] : [];
 				asset.onreadystatechange = this.assetReadyStateChanged.bind(this, url, asset, callback, false);
 				asset.onload = this.assetReadyStateChanged.bind(this, url, asset, callback, true);
-				asset.onerror = this.assetLoadFailed.bind(this, url, asset, callback);
+				asset.onerror = this.assetLoadFailed.bind(this, url, asset);
 				asset.assetCallbackFired = false;
 			}
 
 			const head = document.getElementsByTagName('head')[0];
 				head.appendChild(asset);
 
-			// mark this asset as loaded
-			this.markAssetAsLoaded(url);
+			if (!this.tracksLoading)
+				this.markAssetAsLoaded(url);
 
 			return (callback!=false);
 		},
 
 		/**
-		 * Check whether a asset is loaded into the page, and if itsn't, load it now
-		 * @param string url of the asset to check/load
-		 * @return boolean returns true if asset is already loaded, or false, if loading has just started. callback will be called when loading has finished.
+		 * Sets the integrity of an element before its url, so the browser checks the file.
+		 * An element with an integrity is fetched with CORS, as a page render does it.
+		 * @param element element the script or link element
+		 * @param object attributes of the element; its integrity is optional
 		 */
-		ensureAssetIsLoaded(url, callback) {
-			url = this.makeFullUrl(url);
-			if (!this.loadedAssets.includes(url))
+		applyIntegrity(element, attributes) {
+			if (typeof(attributes.integrity) == 'string' && attributes.integrity != '')
 			{
-				this.startAssetLoad(url,callback);
-				return false;
+				element.setAttribute('crossorigin', 'anonymous');
+				element.setAttribute('integrity', attributes.integrity);
 			}
-			else
+		},
+
+		/**
+		 * Check whether a asset is loaded into the page, and if itsn't, load it now
+		 * @param string|object asset the url of the asset to check/load, or an object with the url and the attributes of the element
+		 * @return boolean returns true if asset is already loaded, or false, if it is loading. callback will be called when loading has finished.
+		 */
+		ensureAssetIsLoaded(asset, callback) {
+			asset = this.normalizeAsset(asset);
+			if (!asset)
 				return true;
+			const url = this.makeFullUrl(asset.url);
+			if (this.isAssetLoaded(url, asset.timestamp))
+				return true;
+			const loading = this.findLoadingAsset(url, asset.timestamp);
+			if (loading === null)
+				this.startAssetLoad(url, callback, asset);
+			else if (callback)
+				this.loadingAssets[loading].push(callback);
+			return false;
 		}
 
 	}
@@ -1180,6 +1273,9 @@ if (typeof(Prado.AssetManagerClass)=="undefined") {
 };
 
 Prado.ScriptManagerClass = Prado.Class(Prado.AssetManagerClass, {
+
+	/** A script counts as loaded once it has loaded, so a second callback waits for it. */
+	tracksLoading: true,
 
 	findAssetUrlsInMarkup() {
 		const urls = new Array();
@@ -1195,18 +1291,24 @@ Prado.ScriptManagerClass = Prado.Class(Prado.AssetManagerClass, {
 
 	/**
 	 * Creates a script element for `url` that carries the page CSP nonce,
-	 * {@link Prado.Element.getPageNonce}.
+	 * {@link Prado.Element.getPageNonce}. The integrity is set before the url.
 	 * @param string url of the script
+	 * @param object attributes of the script: integrity, async, defer; optional
 	 * @return element the script element
 	 */
-	createAssetElement(url) {
+	createAssetElement(url, attributes) {
+		attributes = attributes || {};
 		const asset = document.createElement('script');
 		asset.type = 'text/javascript';
-		asset.src = url;
 		const nonce = Prado.Element.getPageNonce();
 		if (nonce)
 			asset.nonce = nonce;
-	//	asset.async = false; // HTML5 only
+		this.applyIntegrity(asset, attributes);
+		if (attributes.async === true)
+			asset.async = true;
+		if (attributes.defer === true)
+			asset.defer = true;
+		asset.src = url;
 		return asset;
 	}
 
@@ -1228,20 +1330,24 @@ Prado.StyleSheetManagerClass = Prado.Class(Prado.AssetManagerClass, {
 
 	/**
 	 * Creates a stylesheet link element for `url` that carries the page CSP nonce,
-	 * {@link Prado.Element.getPageNonce}.
+	 * {@link Prado.Element.getPageNonce}. The integrity is set before the url.
+	 * A stylesheet without a media applies to all media, as in a page render.
 	 * @param string url of the stylesheet
+	 * @param object attributes of the stylesheet: integrity, media; optional
 	 * @return element the link element
 	 */
-	createAssetElement(url) {
+	createAssetElement(url, attributes) {
+		attributes = attributes || {};
 		const asset = document.createElement('link');
 		asset.rel = 'stylesheet';
-		asset.media = 'screen';
+		if (typeof(attributes.media) == 'string' && attributes.media != '')
+			asset.media = attributes.media;
 		asset.setAttribute('type', 'text/css');
 		const nonce = Prado.Element.getPageNonce();
 		if (nonce)
 			asset.nonce = nonce;
+		this.applyIntegrity(asset, attributes);
 		asset.href = url;
-	//	asset.async = false; // HTML5 only
 		return asset;
 	},
 

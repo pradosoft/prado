@@ -10,6 +10,28 @@ for both A and B.
 Upgrading from v4.3.3
 ---------------------
 - PHP 8.2 is now required. Applications running PHP 8.1 stay on Prado 4.3.
+- Issue #1797 - Each script and style package is an asset bundle, and `registerPradoScript()` and `registerPradoStyle()`
+  register the bundle. Every framework package has the URLs it had, in the same order, with three changes:
+  - A package loads the dependencies of its dependencies, and its own files after its dependencies wherever its list
+    names it. `htmlarea5` loads `tinymce.js` before `htmlarea5.js`. A plugin package that its own dependency list
+    omits now loads its files; in 4.3 they never loaded.
+  - `TAssetManager.AssetMap` and `AppendTimestamp` apply to package files. A mapped file uses the mapped URL as given,
+    without a minified copy.
+  - A plugin package is rejected when it is registered if a file path has a `..` segment, a backslash, an empty
+    segment after the folder key (`fx//a.js`), or a colon before its query (`fx/v1:a.js`), and a script package
+    cannot have a name that starts with `style:`. A dependency on an unknown package throws `TConfigurationException`;
+    in 4.3 it was `TPhpErrorException`.
+- Issue #1797 - A callback response lists a script or stylesheet that has attributes as an object with its `url`; a file
+  without attributes stays a URL string. Code that reads `X-PRADO-SCRIPTLIST` or `X-PRADO-STYLESHEETLIST` itself accepts
+  both. `Prado.ScriptManager` and `Prado.StyleSheetManager` in `ajax3.js` changed with it:
+  - A stylesheet a callback adds applies to all media unless it was registered with a media; in 4.3 it was `screen`.
+  - A script or stylesheet that fails to load no longer stops the files after it and the actions of the callback.
+  - A callback does not wait for a script registered with `registerHeadScriptFile($key, $url, true)`: an `async` script
+    does not hold back the scripts after it or the actions of the callback. Register it without `async` when the
+    actions of a callback use it.
+  - A stylesheet URL registered under several keys with different media loads for all of them in a callback.
+  - With `TIntegrityManager.RequireIntegrity` or `RequireStyleIntegrity` on, a callback that registers a remote file
+    without an integrity throws `TConfigurationException`, as a page render does; in 4.3 the file loaded.
 - Issue #1612 - The separator between the IDs of a control `UniqueID` is `:`; in 4.3 it was `$`. A posted field is
   named `ctl0:Main:Note`, and `PRADO_POSTBACK_TARGET` and `PRADO_CALLBACK_TARGET` carry the same form. The OWASP Core
   Rule Set rule 942290 rejects `$` before an ID such as `Note`, `Order` or `TextBox1`, so a ModSecurity host refused

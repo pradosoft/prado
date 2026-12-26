@@ -4,6 +4,17 @@
 		<module id="httpHeaders" class="Prado\Web\HttpHeaders\THttpHeadersManager"
 			ReportingServiceMode="false" />
 		<module id="response" class="Prado\Web\THttpResponse" HeadersManager="httpHeaders" />
+		<module id="bundles" class="Prado\Web\TAssetBundleManager">
+			<bundle id="bundle-dep" Folder="Application.bundles.callback">
+				<script path="dep.js" />
+			</bundle>
+			<bundle id="bundle-remote" />
+			<bundle id="bundle-late" Folder="Application.bundles.callback" Requires="bundle-dep, bundle-remote">
+				<script path="late.js" defer="true" />
+				<stylesheet path="late.css" />
+				<stylesheet path="print.css" media="print" />
+			</bundle>
+		</module>
 	</modules>
 	<services>
 		<service id="page" class="Prado\Web\Services\TPageService" DefaultPage="Home" />
