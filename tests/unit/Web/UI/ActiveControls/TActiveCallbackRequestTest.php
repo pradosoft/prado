@@ -9,6 +9,9 @@ use Prado\Test\Unit\Harness\Web\TTestRecordingResponse;
 use Prado\Test\Unit\Harness\Web\UI\TTestLifecyclePage;
 use Prado\Test\Unit\Harness\Web\UI\TTestPageStatePersister;
 use Prado\Test\Unit\PradoUnit;
+use Prado\Web\Javascripts\TJavaScript;
+use Prado\Web\TAssetBundle;
+use Prado\Web\TAssetBundleManager;
 use Prado\Web\UI\ActiveControls\TActiveControlAdapter;
 use Prado\Web\UI\ActiveControls\TActivePageAdapter;
 use Prado\Web\UI\ActiveControls\TActivePanel;
@@ -139,6 +142,36 @@ class TActiveCallbackRequestTest extends TestCase
 		$this->assertSame('Prado.Element.evaluateScript', array_key_first(end($actions)));
 		$boundary = end($actions)['Prado.Element.evaluateScript'][1];
 		$this->assertStringContainsString('go();', $parts[$boundary]);
+	}
+
+	public function testCallbackSendsTheAttributesOfABundle()
+	{
+		$instances = PradoUnit::snapshotStatic(TAssetBundleManager::class, ['_instances']);
+		PradoUnit::setStaticProp(TAssetBundleManager::class, '_instances', null);
+		try {
+			$this->onCallback = function ($page, $param) {
+				$bundle = new TAssetBundle();
+				$bundle->setID('late');
+				$bundle->setRequires('jquery');
+				$bundle->addScript(['path' => 'https://cdn.example.com/late.js', 'integrity' => 'sha384-aaaa', 'defer' => true]);
+				$bundle->addScript('//cdn.example.com/plain.js');
+				$bundle->addStyleSheet(['path' => 'https://cdn.example.com/print.css', 'media' => 'print']);
+				$bundle->addStyleSheet('//cdn.example.com/all.css');
+				TAssetBundleManager::getInstance()->addBundle($bundle);
+				$page->getClientScript()->registerBundle('late');
+			};
+			$this->runActCallback('Act', null, fn ($page) => $page->getControls()->insertAt(0, new THead()));
+			$parts = $this->getCallbackParts();
+			$scripts = json_decode($parts[TActivePageAdapter::CALLBACK_SCRIPTLIST_HEADER], true);
+			$this->assertContains(['url' => 'https://cdn.example.com/late.js', 'integrity' => 'sha384-aaaa', 'defer' => true], $scripts);
+			$this->assertContains('//cdn.example.com/plain.js', $scripts);
+			$this->assertStringEndsWith('/jquery.js', $scripts[0]);
+			$styles = json_decode($parts[TActivePageAdapter::CALLBACK_STYLESHEETLIST_HEADER], true);
+			$this->assertSame([['url' => 'https://cdn.example.com/print.css', 'media' => 'print'], '//cdn.example.com/all.css'], array_slice($styles, 0, 2));
+		} finally {
+			TJavaScript::setScriptIntegrity('https://cdn.example.com/late.js', null);
+			PradoUnit::restoreStatic(TAssetBundleManager::class, $instances);
+		}
 	}
 
 	public function testCallbackWithoutPageStateUpdateSendsNoPageState()

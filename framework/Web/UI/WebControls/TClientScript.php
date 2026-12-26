@@ -25,6 +25,13 @@ use Prado\Web\Javascripts\TJavaScript;
  * <com:TClientScript PradoScripts="effects, rico" />
  * ```
  *
+ * The {@see setBundles Bundles} property registers asset bundles by ID, each with the
+ * bundles it requires. {@see \Prado\Web\TAssetBundleManager} defines the bundles.
+ *
+ * ```php
+ * <com:TClientScript Bundles="charts, maps" />
+ * ```
+ *
  * Custom javascript files can be register using the {@see setScriptUrl ScriptUrl}
  * property.
  * ```php
@@ -69,6 +76,26 @@ class TClientScript extends \Prado\Web\UI\TControl
 	}
 
 	/**
+	 * @return string comma delimited list of the asset bundles to register on the page.
+	 * @since 4.4.0
+	 */
+	public function getBundles()
+	{
+		return $this->getViewState('Bundles', '');
+	}
+
+	/**
+	 * Registers asset bundles on the page, each with the bundles it requires.
+	 * {@see \Prado\Web\TAssetBundleManager} defines the bundles.
+	 * @param string $value comma delimited list of bundle IDs, such as "charts, maps".
+	 * @since 4.4.0
+	 */
+	public function setBundles($value)
+	{
+		$this->setViewState('Bundles', $value, '');
+	}
+
+	/**
 	 * @return string custom javascript file url.
 	 */
 	public function getScriptUrl()
@@ -102,7 +129,7 @@ class TClientScript extends \Prado\Web\UI\TControl
 
 	/**
 	 * Calls the client script manager to add each of the requested client
-	 * script libraries.
+	 * script libraries, then each of the requested asset bundles.
 	 * @param mixed $param event parameter
 	 */
 	public function onPreRender($param)
@@ -114,6 +141,9 @@ class TClientScript extends \Prado\Web\UI\TControl
 			if (($script = trim($script)) !== '') {
 				$cs->registerPradoScript($script);
 			}
+		}
+		foreach (preg_split('/[\s,]+/', $this->getBundles(), -1, PREG_SPLIT_NO_EMPTY) as $bundle) {
+			$cs->registerBundle($bundle);
 		}
 	}
 

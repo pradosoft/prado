@@ -13,9 +13,10 @@ TClientScript allows importing PRADO client scripts and custom JavaScript from t
 ## Key Properties/Methods
 
 - `PradoScripts` - Comma-delimited list of JS libraries (prado, effects, ajax, validator, etc.)
+- `Bundles` - Comma-delimited list of asset bundle IDs; each is registered with the bundles it requires (4.4.0). See [asset-bundles](../../asset-bundles.md)
 - `ScriptUrl` - Custom JavaScript file URL
 - `FlushScriptFiles` - Whether to flush script files before rendering script block
-- `onPreRender()` - Registers requested client scripts
+- `onPreRender()` - Registers the requested client scripts, then the requested bundles
 
 ## See Also
 

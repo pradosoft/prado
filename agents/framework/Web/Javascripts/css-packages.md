@@ -39,6 +39,8 @@ This file defines the CSS package registry for PRADO. It declares all CSS packag
 
 ## Dependencies
 
+Each style package is the asset bundle `style:<name>` of [TAssetBundleManager](../TAssetBundleManager.md); its dependency list, less the package, is the bundle's `Requires`. `TClientScriptManager::getPradoStylePackages()`, `getPradoStyles()`, and `getPradoStylesFolders()` return the three arrays.
+
 Each `jquery.ui.<component>` package loads `jquery.ui.core` and its own stylesheet; `jquery-ui` loads the whole theme. The file names are those jQuery UI ships in `themes/base` since 1.11. `TJavaScriptPackagesTest` checks that every listed file exists.
 
 ## See Also

@@ -477,7 +477,7 @@ class TActivePageAdapter extends TControlAdapter
 		$cs = $this->getPage()->getClientScript();
 
 		// collect all stylesheet file references
-		$stylesheets = $cs->getStyleSheetUrls();
+		$stylesheets = $cs->getCallbackStyleSheetList();
 		if (count($stylesheets) > 0) {
 			$this->appendContentPart($response, self::CALLBACK_STYLESHEETLIST_HEADER, TJavaScript::jsonEncode($stylesheets));
 		}
@@ -489,7 +489,7 @@ class TActivePageAdapter extends TControlAdapter
 		}
 
 		// collect all script file references
-		$scripts = $cs->getScriptUrls();
+		$scripts = $cs->getCallbackScriptList();
 		if (count($scripts) > 0) {
 			$this->appendContentPart($response, self::CALLBACK_SCRIPTLIST_HEADER, TJavaScript::jsonEncode($scripts));
 		}

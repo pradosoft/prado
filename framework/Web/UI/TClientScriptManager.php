@@ -14,12 +14,17 @@ namespace Prado\Web\UI;
 use Prado\Prado;
 use Prado\TApplicationMode;
 use Prado\TEventResults;
+use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\TInvalidOperationException;
 use Prado\Web\Javascripts\IMinifier;
 use Prado\Web\Javascripts\TJavaScript;
 use Prado\Web\Javascripts\TJavaScriptAsset;
 use Prado\Web\Javascripts\TStyleSheetHelper;
 use Prado\Web\UI\ActiveControls\ICallbackEventHandler;
+use Prado\Web\TAssetBundle;
+use Prado\Web\TAssetBundleFile;
+use Prado\Web\TAssetBundleManager;
+use Prado\Web\TAssetPosition;
 use Prado\Web\THttpUtility;
 
 /**
@@ -38,7 +43,32 @@ use Prado\Web\THttpUtility;
  * {@see PACKAGES_FILE} (Web/Javascripts/packages.php). Each package consists of:
  * - **Folders**: Base folders for JavaScript libraries in PRADO namespace notation
  * - **Packages**: Named collections of JavaScript files
- * - **Dependencies**: Package dependency mappings determining load order
+ * - **Dependencies**: Package dependency mappings determining load order. A package loads
+ *   the dependencies of its dependencies too, and its own files after them.
+ *
+ * ## Asset Bundles
+ *
+ * Each package is an asset bundle of {@see \Prado\Web\TAssetBundleManager}: a script package
+ * under its name, and a style package under `style:<name>`. {@see registerBundle()} registers
+ * a bundle by its ID, with the scripts and stylesheets of the bundles it requires first:
+ * ```php
+ * $this->getPage()->getClientScript()->registerBundle('charts');
+ * ```
+ * {@see registerPradoScript()} and {@see registerPradoStyle()} register the bundle of a package,
+ * so the configuration of the bundle manager overrides, disables, or moves a package.
+ *
+ * | File of a bundle | URL |
+ * |---|---|
+ * | the path is an absolute URL | the path |
+ * | {@see \Prado\Web\TAssetManager::getAssetMap() AssetMap} maps the path | the mapped URL |
+ * | the bundle has a `BaseUrl` | the base URL and the path |
+ * | otherwise | the published folder and the path; outside Debug mode, the minified copy |
+ *
+ * {@see \Prado\Web\TAssetManager::getAppendTimestamp() AppendTimestamp} applies to a published file.
+ *
+ * A script that another registered bundle requires renders without `async`. It keeps `defer`
+ * only when the scripts that require it are deferred too. The inline scripts of the controls
+ * run while the page is parsed, so the framework packages have neither attribute.
  *
  * Available default packages include: 'prado', 'jquery', 'ajax', 'validator',
  * 'datepicker', 'tabpanel', 'accordion', 'slider', 'keyboard', 'htmlarea',
@@ -199,13 +229,29 @@ class TClientScriptManager extends \Prado\TApplicationComponent
 	private $_renderedScriptFiles = [];
 
 	/**
-	 * @var array Map of expanded JavaScript scripts to prevent duplicate expansion.
+	 * @var array<string, true> the IDs of the registered asset bundles
 	 */
-	private $_expandedScripts;
+	private $_registeredBundles = [];
+
 	/**
-	 * @var array Map of expanded CSS styles to prevent duplicate expansion.
+	 * @var array<string, array<string, TAssetBundleFile>> the scripts of each registered bundle, by bundle ID and URL
 	 */
-	private $_expandedStyles;
+	private $_bundleScripts = [];
+
+	/**
+	 * @var array<string, TJavaScriptAsset> the tags of the bundle scripts that have attributes or render in the head, by URL
+	 */
+	private $_scriptAssets = [];
+
+	/**
+	 * @var array<string, string> the name of the timestamp parameter of each bundle file URL that has one
+	 */
+	private $_timestampVars = [];
+
+	/**
+	 * @var ?TAssetBundleManager the registry of the asset bundles
+	 */
+	private $_bundleManager;
 
 	/**
 	 * Constructor.
@@ -333,8 +379,9 @@ class TClientScriptManager extends \Prado\TApplicationComponent
 	}
 
 	/**
-	 * Registers a Prado javascript library to be loaded.
-	 * @param mixed $name
+	 * Registers the asset bundle of a Prado javascript library, with the libraries it depends on.
+	 * @param mixed $name script library name.
+	 * @throws TInvalidOperationException if the name has no dependency list in the packages.
 	 */
 	protected function registerPradoScriptInternal($name)
 	{
@@ -342,35 +389,11 @@ class TClientScriptManager extends \Prado\TApplicationComponent
 		if (!isset($this->_registeredScripts[$name])) {
 			static::ensurePradoJavascript();
 
-			if (isset(self::$_scripts[$name])) {
-				$this->_registeredScripts[$name] = true;
-			} else {
+			if (!isset(self::$_scripts[$name])) {
 				throw new TInvalidOperationException('csmanager_pradoscript_invalid', $name);
 			}
-
-			if (($packages = array_keys($this->_registeredScripts)) !== []) {
-				$packagesUrl = [];
-				$isDebug = $this->getApplication()->getMode() === TApplicationMode::Debug;
-				foreach ($packages as $p) {
-					foreach (self::$_scripts[$p] as $dep) {
-						foreach (self::$_scriptsPackages[$dep] as $script) {
-							if (!isset($this->_expandedScripts[$script])) {
-								[$base, $subPath] = $this->getScriptPackageFolder($script);
-								[$path, $baseUrl] = $this->getPackagePathUrl($base);
-
-								$this->_expandedScripts[$script] = true;
-								$file = $isDebug ? $subPath : $this->minifiedPackageFile($base, $path, $subPath, TJavaScript::getMinifier());
-								if (!in_array($url = $baseUrl . '/' . $file, $packagesUrl)) {
-									$packagesUrl[] = $url;
-								}
-							}
-						}
-					}
-				}
-				foreach ($packagesUrl as $url) {
-					$this->registerScriptFile($url, $url);
-				}
-			}
+			$this->registerBundleInternal((string) $name);
+			$this->_registeredScripts[$name] = true;
 		}
 	}
 
@@ -709,11 +732,8 @@ class TClientScriptManager extends \Prado\TApplicationComponent
 	}
 
 	/**
-	 * Internal method to register a Prado CSS style library.
-	 *
-	 * This method handles the actual registration logic including loading the CSS
-	 * package definitions, validating the style name, expanding dependencies,
-	 * and registering the stylesheet files. Style registrations are cached.
+	 * Registers the asset bundle of a Prado CSS style library, `style:<name>`, with the
+	 * libraries it depends on.
 	 *
 	 * @param string $name The CSS library name (e.g., 'jquery-ui').
 	 * @throws TInvalidOperationException if the style name is not a valid registered package.
@@ -723,44 +743,301 @@ class TClientScriptManager extends \Prado\TApplicationComponent
 	{
 		// $this->checkIfNotInRender();
 		if (!isset($this->_registeredStyles[$name])) {
-			if (self::$_styles === null) {
-				$packageFile = Prado::getFrameworkPath() . DIRECTORY_SEPARATOR . self::CSS_PACKAGES_FILE;
-				[$folders, $packages, $deps] = include($packageFile);
-				self::$_stylesFolders = $folders;
-				self::$_styles = $deps;
-				self::$_stylesPackages = $packages;
-			}
+			static::ensurePradoStyles();
 
-			if (isset(self::$_styles[$name])) {
-				$this->_registeredStyles[$name] = true;
-			} else {
+			if (!isset(self::$_styles[$name])) {
 				throw new TInvalidOperationException('csmanager_pradostyle_invalid', $name);
 			}
+			$this->registerBundleInternal(TAssetBundleManager::STYLE_PREFIX . $name);
+			$this->_registeredStyles[$name] = true;
+		}
+	}
 
-			if (($packages = array_keys($this->_registeredStyles)) !== []) {
-				$packagesUrl = [];
-				$isDebug = $this->getApplication()->getMode() === TApplicationMode::Debug;
-				foreach ($packages as $p) {
-					foreach (self::$_styles[$p] as $dep) {
-						foreach (self::$_stylesPackages[$dep] as $style) {
-							if (!isset($this->_expandedStyles[$style])) {
-								[$base, $subPath] = $this->getStylePackageFolder($style);
-								[$path, $baseUrl] = $this->getPackagePathUrl($base);
+	/**
+	 * Ensures the PRADO style packages are loaded from {@see CSS_PACKAGES_FILE}.
+	 * @since 4.4.0
+	 * @see loadPradoStyles
+	 */
+	public static function ensurePradoStyles()
+	{
+		if (self::$_styles === null) {
+			[$folders, $packages, $deps] = static::loadPradoStyles();
+			self::$_stylesFolders = $folders;
+			self::$_stylesPackages = $packages;
+			self::$_styles = $deps;
+		}
+	}
 
-								$this->_expandedStyles[$style] = true;
-								$file = $isDebug ? $subPath : $this->minifiedPackageFile($base, $path, $subPath, TStyleSheetHelper::getMinifier());
-								if (!in_array($url = $baseUrl . '/' . $file, $packagesUrl)) {
-									$packagesUrl[] = $url;
-								}
-							}
-						}
-					}
-				}
-				foreach ($packagesUrl as $url) {
-					$this->registerStyleSheetFile($url, $url);
+	/**
+	 * This loads the Prado style Folders, Packages, and Dependencies.
+	 * @return array[3] Style Folders, Style Packages, and Style Dependencies.
+	 * @since 4.4.0
+	 */
+	public static function loadPradoStyles()
+	{
+		return include(Prado::getFrameworkPath() . DIRECTORY_SEPARATOR . self::CSS_PACKAGES_FILE);
+	}
+
+	/**
+	 * Returns the PRADO style packages.
+	 * @return array Map of package names to arrays of stylesheet paths, such as 'jquery-ui/themes/base/core.css'.
+	 * @since 4.4.0
+	 */
+	public static function getPradoStylePackages()
+	{
+		static::ensurePradoStyles();
+		return self::$_stylesPackages;
+	}
+
+	/**
+	 * Returns the PRADO style package dependencies.
+	 * @return array Map of package names to arrays of dependency package names.
+	 * @since 4.4.0
+	 */
+	public static function getPradoStyles()
+	{
+		static::ensurePradoStyles();
+		return self::$_styles;
+	}
+
+	/**
+	 * Returns the PRADO style source folders.
+	 * @return array Map of package base keys to PRADO namespace paths.
+	 * @since 4.4.0
+	 */
+	public static function getPradoStylesFolders()
+	{
+		static::ensurePradoStyles();
+		return self::$_stylesFolders;
+	}
+
+	/**
+	 * Returns the registry of the asset bundles.
+	 * @return TAssetBundleManager the bundle manager of the application
+	 * @since 4.4.0
+	 */
+	public function getBundleManager(): TAssetBundleManager
+	{
+		return $this->_bundleManager ??= TAssetBundleManager::getInstance();
+	}
+
+	/**
+	 * Registers an asset bundle by its ID. The scripts and stylesheets of the bundles it
+	 * requires are registered first. A second registration of a bundle does nothing.
+	 * {@see \Prado\Web\UI\WebControls\TOutputCache} replays the registration.
+	 * @param string $id the ID of the bundle
+	 * @throws TInvalidOperationException when no bundle has the ID
+	 * @throws \Prado\Exceptions\TConfigurationException when the bundles cannot be resolved,
+	 *   as in {@see TAssetBundleManager::resolve()}
+	 * @since 4.4.0
+	 */
+	public function registerBundle($id)
+	{
+		$this->registerBundleInternal((string) $id);
+	}
+
+	/**
+	 * Registers the files of a bundle and of the bundles it requires, and records the
+	 * registration for the output caches.
+	 * @param string $id the ID of the bundle
+	 * @since 4.4.0
+	 */
+	protected function registerBundleInternal(string $id): void
+	{
+		$bundles = $this->getBundleManager()->resolve($id);
+		$plan = $this->planBundleScripts($bundles);
+		foreach ($bundles as $bundle) {
+			$bundleId = $bundle->getID();
+			if (!isset($this->_registeredBundles[$bundleId])) {
+				$this->_registeredBundles[$bundleId] = true;
+				$this->registerBundleStyleSheets($bundle);
+				$this->_bundleScripts[$bundleId] = $this->getBundleScriptFiles($bundle);
+			}
+			$this->registerBundleScripts($bundleId, ...$plan[$bundleId]);
+		}
+		$this->_page->registerCachingAction('Page.ClientScript', 'registerBundle', [$id]);
+	}
+
+	/**
+	 * Decides where the scripts of each bundle render, and which of their `async` and
+	 * `defer` attributes are kept.
+	 *
+	 * | Bundle | Result |
+	 * |---|---|
+	 * | has the `Head` position, or a head bundle requires it | its scripts render in the head |
+	 * | another bundle requires it | no `async` |
+	 * | a bundle with a script that is not deferred requires it | no `defer` |
+	 *
+	 * @param TAssetBundle[] $bundles the bundles in load order, each after the bundles it requires
+	 * @return array<string, array{0: bool, 1: bool, 2: bool}> by bundle ID: whether the scripts
+	 *   render in the head, whether `async` is kept, and whether `defer` is kept
+	 */
+	private function planBundleScripts(array $bundles): array
+	{
+		$head = $required = $deferrable = [];
+		foreach ($bundles as $bundle) {
+			$head[$bundle->getID()] = $bundle->getPosition() === TAssetPosition::Head;
+			$required[$bundle->getID()] = false;
+			$deferrable[$bundle->getID()] = true;
+		}
+		foreach (array_reverse($bundles) as $bundle) {
+			$id = $bundle->getID();
+			$allDeferred = !$required[$id] || $deferrable[$id];
+			foreach ($bundle->getScripts() as $script) {
+				$async = $script->getAsync() && !$required[$id];
+				$defer = $script->getDefer() && (!$required[$id] || $deferrable[$id]);
+				$allDeferred = $allDeferred && $defer && !$async;
+			}
+			foreach ($bundle->getRequires() as $requiredId) {
+				if (isset($required[$requiredId])) {
+					$required[$requiredId] = true;
+					$deferrable[$requiredId] = $deferrable[$requiredId] && $allDeferred;
+					$head[$requiredId] = $head[$requiredId] || $head[$id];
 				}
 			}
 		}
+		$plan = [];
+		foreach ($head as $id => $inHead) {
+			$plan[$id] = [$inHead, !$required[$id], !$required[$id] || $deferrable[$id]];
+		}
+		return $plan;
+	}
+
+	/**
+	 * Registers the stylesheets of a bundle through {@see registerStyleSheetFile()}, and the
+	 * integrity of each remote stylesheet that has none registered.
+	 * @param TAssetBundle $bundle the bundle
+	 */
+	private function registerBundleStyleSheets(TAssetBundle $bundle): void
+	{
+		foreach ($bundle->getStyleSheets() as $file) {
+			$url = $this->getBundleFileUrl($bundle, $file, TStyleSheetHelper::getMinifier());
+			if (($integrity = $file->getIntegrity()) !== null && !TStyleSheetHelper::hasStyleIntegrity($url)) {
+				TStyleSheetHelper::setStyleIntegrity($url, $integrity);
+			}
+			$this->registerStyleSheetFile($url, $url, $file->getMedia());
+		}
+	}
+
+	/**
+	 * Returns the scripts of a bundle by their URLs, and registers the integrity of each
+	 * remote script that has none registered.
+	 * @param TAssetBundle $bundle the bundle
+	 * @return array<string, TAssetBundleFile> the scripts, by URL
+	 */
+	private function getBundleScriptFiles(TAssetBundle $bundle): array
+	{
+		$files = [];
+		foreach ($bundle->getScripts() as $file) {
+			$url = $this->getBundleFileUrl($bundle, $file, TJavaScript::getMinifier());
+			if (($integrity = $file->getIntegrity()) !== null && !TJavaScript::hasScriptIntegrity($url)) {
+				TJavaScript::setScriptIntegrity($url, $integrity);
+			}
+			$files[$url] = $file;
+		}
+		return $files;
+	}
+
+	/**
+	 * Registers the scripts of a registered bundle in the form or in the head. A script
+	 * that is registered already keeps its place, and loses the attributes that are not kept.
+	 * @param string $bundleId the ID of the bundle
+	 * @param bool $head whether the scripts render in the head
+	 * @param bool $keepAsync whether a script keeps its `async` attribute
+	 * @param bool $keepDefer whether a script keeps its `defer` attribute
+	 * @throws \Exception when the scripts render in the head and the form is rendering
+	 */
+	private function registerBundleScripts(string $bundleId, bool $head, bool $keepAsync, bool $keepDefer): void
+	{
+		foreach ($this->_bundleScripts[$bundleId] as $url => $file) {
+			$async = $keepAsync && $file->getAsync();
+			$defer = $keepDefer && $file->getDefer();
+			$registered = $this->isScriptUrlRegistered($url);
+			if (($asset = $this->_scriptAssets[$url] ?? null) !== null) {
+				$asset->setAsync($asset->getAsync() && $async);
+				$asset->setDefer($asset->getDefer() && $defer);
+			} elseif ($head || (!$registered && ($async || $defer))) {
+				$asset = $this->_scriptAssets[$url] = new TJavaScriptAsset($url, !$registered && $async, !$registered && $defer);
+			}
+			if (!$head) {
+				if (!$registered) {
+					$this->registerScriptFile($url, $url);
+				}
+			} elseif (!in_array($asset, $this->_headScriptFiles, true)) {
+				$this->checkIfNotInRender();
+				$this->_headScriptFiles[$url] = $asset;
+			}
+		}
+	}
+
+	/**
+	 * @param string $url the URL of a script file
+	 * @return bool whether the URL is registered for the form or the head, under any key
+	 */
+	private function isScriptUrlRegistered(string $url): bool
+	{
+		if (isset($this->_scriptFiles[$url]) || in_array($url, $this->_scriptFiles, true)) {
+			return true;
+		}
+		foreach ($this->_headScriptFiles as $asset) {
+			if ($asset->getUrl() === $url) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Returns the URL of a script or stylesheet of a bundle, and publishes its folder when
+	 * the URL is in it. Outside Debug mode a published file is its minified copy, as in
+	 * {@see minifiedPackageFile()}.
+	 * @param TAssetBundle $bundle the bundle
+	 * @param TAssetBundleFile $file the script or stylesheet
+	 * @param IMinifier $minifier the minifier for the file's language
+	 * @throws \Prado\Exceptions\TConfigurationException when the bundles that share the folder
+	 *   have different publishing filters
+	 * @return string the URL of the file
+	 * @since 4.4.0
+	 */
+	protected function getBundleFileUrl(TAssetBundle $bundle, TAssetBundleFile $file, IMinifier $minifier): string
+	{
+		$path = $file->getPath();
+		if ($file->getIsAbsolute()) {
+			return $path;
+		}
+		$folder = $file->getFolderPath() ?? $bundle->getFolderPath();
+		$application = $this->getApplication();
+		if (($url = $application->getAssetManager()->resolveAsset($path, $folder)) !== null) {
+			return $url;
+		}
+		if ($bundle->getBaseUrl() !== '') {
+			return $bundle->combineBaseUrl($path);
+		}
+		$manager = $this->getBundleManager();
+		[$published, $baseUrl] = $manager->getFolderFilters($folder) === [] ? $this->getPackagePathUrl($folder) : $manager->publishFolder($folder);
+		if ($application->getMode() !== TApplicationMode::Debug) {
+			$path = $this->minifiedPackageFile($folder, $published, $path, $minifier);
+		}
+		return $this->appendFileTimestamp($baseUrl . '/' . $path, $published . DIRECTORY_SEPARATOR . $path);
+	}
+
+	/**
+	 * Adds the modification time of a published file to its URL when
+	 * {@see \Prado\Web\TAssetManager::getAppendTimestamp() AppendTimestamp} is on, as the
+	 * {@see \Prado\Web\TAssetManager::getTimestampVar() TimestampVar} parameter.
+	 * @param string $url the URL of the published file
+	 * @param string $file the published file
+	 * @return string the URL, unchanged when the file is missing
+	 */
+	private function appendFileTimestamp(string $url, string $file): string
+	{
+		$assets = $this->getApplication()->getAssetManager();
+		if (!$assets->getAppendTimestamp() || !is_file($file) || ($time = @filemtime($file)) === false) {
+			return $url;
+		}
+		$url .= (str_contains($url, '?') ? '&' : '?') . ($var = $assets->getTimestampVar()) . '=' . $time;
+		$this->_timestampVars[$url] = $var;
+		return $url;
 	}
 
 	/**
@@ -832,6 +1109,89 @@ class TClientScriptManager extends \Prado\TApplicationComponent
 		$stylesheets = array_unique($stylesheets);
 
 		return $stylesheets;
+	}
+
+	/**
+	 * Returns the scripts of the page for a callback response. A script without attributes
+	 * is its URL. A script with attributes is an array:
+	 *
+	 * | Key | Value |
+	 * |---|---|
+	 * | `url` | the URL |
+	 * | `integrity` | the Subresource Integrity value of a remote script |
+	 * | `async`, `defer` | true when the tag has the attribute |
+	 * | `timestamp` | the name of the timestamp parameter of the URL |
+	 *
+	 * @throws \Prado\Exceptions\TConfigurationException when a remote script has no integrity and
+	 *   {@see TJavaScript::getRequireScriptIntegrity()} is on
+	 * @return array the URLs and arrays, in load order
+	 * @since 4.4.0
+	 */
+	public function getCallbackScriptList(): array
+	{
+		$assets = [];
+		foreach ($this->_headScriptFiles as $asset) {
+			$assets[$asset->getUrl()] = $asset;
+		}
+		$assets += $this->_scriptAssets;
+		$list = [];
+		foreach ($this->getScriptUrls() as $url) {
+			$asset = $assets[$url] ?? new TJavaScriptAsset($url);
+			$entry = ['url' => $url];
+			if (!THttpUtility::isLocalUrl($url)) {
+				if (($integrity = $asset->getIntegrity()) !== null) {
+					$entry['integrity'] = $integrity;
+				} elseif (TJavaScript::getRequireScriptIntegrity()) {
+					$asset->__toString();	// throws as the tag of a page render does, unless the asset suppresses integrity
+				}
+			}
+			if ($asset->getAsync()) {
+				$entry['async'] = true;
+			}
+			if ($asset->getDefer()) {
+				$entry['defer'] = true;
+			}
+			if (isset($this->_timestampVars[$url])) {
+				$entry['timestamp'] = $this->_timestampVars[$url];
+			}
+			$list[] = count($entry) > 1 ? $entry : $url;
+		}
+		return $list;
+	}
+
+	/**
+	 * Returns the stylesheets of the page for a callback response. A stylesheet without
+	 * attributes is its URL. A stylesheet with attributes is an array with its `url`, and
+	 * the `media` and the `integrity` that it has.
+	 * @throws \Prado\Exceptions\TConfigurationException when a remote stylesheet has no integrity
+	 *   and {@see TStyleSheetHelper::getRequireStyleIntegrity()} is on
+	 * @return array the URLs and arrays, in load order
+	 * @since 4.4.0
+	 */
+	public function getCallbackStyleSheetList(): array
+	{
+		$media = [];
+		foreach ($this->_styleSheetFiles as $file) {
+			if (is_array($file)) {
+				$media[$file[0]] = $file[1];
+			}
+		}
+		$list = [];
+		foreach ($this->getStyleSheetUrls() as $url) {
+			$entry = ['url' => $url];
+			if (isset($media[$url])) {
+				$entry['media'] = $media[$url];
+			}
+			if (!THttpUtility::isLocalUrl($url)) {
+				if (($integrity = TStyleSheetHelper::getStyleIntegrity($url)) !== null) {
+					$entry['integrity'] = $integrity;
+				} elseif (TStyleSheetHelper::getRequireStyleIntegrity()) {
+					throw new TConfigurationException('stylesheet_integrity_required', $url);
+				}
+			}
+			$list[] = count($entry) > 1 ? $entry : $url;
+		}
+		return $list;
 	}
 
 	/**
@@ -1098,7 +1458,8 @@ class TClientScriptManager extends \Prado\TApplicationComponent
 	 * Renders a collection of script files to the writer.
 	 *
 	 * Each script is output using {@see TJavaScript::renderScriptFile} and
-	 * marked as rendered.
+	 * marked as rendered. The URL of a bundle script that has attributes renders
+	 * with them.
 	 *
 	 * @param \Prado\Web\UI\THtmlWriter $writer The HTML writer for output.
 	 * @param array $scripts Array of script file URLs or TJavaScriptAsset objects.
@@ -1106,6 +1467,9 @@ class TClientScriptManager extends \Prado\TApplicationComponent
 	protected function renderScriptFiles($writer, array $scripts)
 	{
 		foreach ($scripts as $script) {
+			if (is_string($script) && isset($this->_scriptAssets[$script])) {
+				$script = $this->_scriptAssets[$script];
+			}
 			$writer->write(TJavaScript::renderScriptFile($script));
 			$this->markScriptFileAsRendered($script);
 		}

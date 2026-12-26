@@ -27,6 +27,8 @@ HTTP layer, URL routing, asset management, session handling, and all web UI comp
 
 - **[TAssetManager](TAssetManager.md)** — Publishes private `framework/` and application assets to a web-accessible `assets/` directory. Uses timestamp-based caching. Handles recursive directory publishing and TAR extraction. Access via `$app->getAssetManager()`.
 
+- **[TAssetBundleManager](TAssetBundleManager.md)** / **[TAssetBundle](TAssetBundle.md)** / **[TAssetBundleFile](TAssetBundleFile.md)** / **[TAssetPosition](TAssetPosition.md)** — Asset bundles: named sets of scripts and stylesheets with requirements, registered by ID. The manager imports the script and style packages, takes plugin bundles through `fxLoadAssetBundles`, and applies application overrides. @since 4.4.0. Overview: [asset-bundles](asset-bundles.md).
+
 - **[TUrlManager](TUrlManager.md)** — Base URL manager. Constructs URLs in `Get`, `Path`, and `HiddenPath` formats. Parses incoming URLs into GET variables.
 
 - **[TUrlMapping](TUrlMapping.md)** — Advanced SEF (Search Engine Friendly) URL routing. Defines regex-based patterns (`TUrlMappingPattern`) with named parameter extraction and optional secure-connection enforcement. Patterns match the PATH_INFO, and, through `UrlMatchMode` or `query` constraints, the query string.
@@ -41,6 +43,7 @@ HTTP layer, URL routing, asset management, session handling, and all web UI comp
 
 - **Lazy TUrlManager init** — URL manager is loaded on first URL construction or request parse; don't assume it's available before `TApplication::onBeginRequest`.
 - **TAssetManager path publishing** — Publish a directory once; the manager caches decisions by timestamp. Call `$assetMgr->getPublishedPath($dir)` to get the public URL.
+- **Asset bundles** — Register scripts and stylesheets by bundle ID with `$cs->registerBundle($id)`; requirements load first. Define and override bundles in `TAssetBundleManager` configuration. Every script and style package is a bundle: [asset-bundles](asset-bundles.md).
 - **THttpResponse buffering** — Output is buffered; call `flush()` to send to client. The page lifecycle does this automatically.
 - **Byte ranges** — `writeFile()` serves one merged span; disjoint ranges get the full file unless a `dyWriteFile` handoff lets the web server serve them. Multipart research and plan: [multipart-byteranges](multipart-byteranges.md).
 - **Session lazy start** — `THttpSession` does not start PHP's session until `open()` is called or a value is accessed. Set `AutoStart=true` in config to start eagerly.

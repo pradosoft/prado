@@ -14,8 +14,9 @@ TJavaScriptAsset is a utility class for passing JavaScript asset files between P
 
 - `getUrl()` / `setUrl($url)` - Gets or sets the asset URL
 - `getAsync()` / `setAsync($async)` - Gets or sets whether to load asynchronously
+- `getDefer()` / `setDefer($defer)` - Gets or sets the `defer` attribute; the third constructor argument (4.4.0)
 - `getIntegrity()` / `setIntegrity($integrity)` - The SRI hash; `null` falls back to `TJavaScript::getScriptIntegrity()`, `false` opts out of integrity
-- `__toString()` - Renders the script tag with `async`, the CSP nonce, and for a remote URL `integrity` and `crossorigin`; throws `TConfigurationException` (`javascript_script_integrity_required`) for a remote URL without integrity when `TJavaScript::getRequireScriptIntegrity()` is on
+- `__toString()` - Renders the script tag with `async`, `defer`, the CSP nonce, and for a remote URL `integrity` and `crossorigin`; throws `TConfigurationException` (`javascript_script_integrity_required`) for a remote URL without integrity when `TJavaScript::getRequireScriptIntegrity()` is on
 
 ## Usage
 
