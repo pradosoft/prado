@@ -146,10 +146,24 @@ class TDbUserManager extends TDbModule implements IUserManager, IDbModule
 		if ($username === null) {
 			$user = Prado::createComponent($this->_userClass, $this);
 			$user->setIsGuest(true);
-			return $user;
+			return $this->onFinalizeUser($user);
 		} else {
-			return $this->_userFactory->createUser($username);
+			$user = $this->_userFactory->createUser($username);
+			return $user === null ? null : $this->onFinalizeUser($user);
 		}
+	}
+
+	/**
+	 * Raises the `onFinalizeUser` event so attached handlers can adjust a user
+	 * object after creation, before {@see getUser()} returns it.
+	 * @param TDbUser $user the user to finalize
+	 * @return TDbUser the finalized user
+	 * @since 4.4.0
+	 */
+	public function onFinalizeUser($user)
+	{
+		$this->raiseEvent('onFinalizeUser', $this, $user);
+		return $user;
 	}
 
 	/**

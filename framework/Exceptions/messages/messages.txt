@@ -317,7 +317,8 @@ authorizationrule_list_empty			= TAuthorizationRule {0} list ''{1}'' has no entr
 authorizationrulecollection_authorizationrule_required = TAuthorizationRuleCollection can only accept TAuthorizationRule objects.
 
 usermanager_userfile_invalid			= TUserManager.UserFile ''{0}'' is not a valid file.
-usermanager_userfile_unchangeable		= TUserManager.UserFile cannot be modified. The user module has been initialized already.
+usermanager_userclass_invalid			= TUserManager.UserClass ''{0}'' is not a valid user class. The class must extend TUser.
+usermanager_userclass_property_invalid	= TUserManager user property ''{0}'' is not a valid property of the user class ''{1}''.
 
 integritymanager_entry_invalid			= TIntegrityManager integrity entry for URL ''{0}'' requires a non-empty url and hash.
 integritymanager_algorithm_invalid		= TIntegrityManager algorithm ''{0}'' is not supported; use one of: {1}.
