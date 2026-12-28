@@ -6,6 +6,9 @@ use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\THttpException;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Prado;
+use Prado\Security\TAuthManager;
+use Prado\Security\TUser;
+use Prado\Security\TUserManager;
 use Prado\TApplication;
 use Prado\TApplicationMode;
 use Prado\Test\Unit\PradoUnit;
@@ -300,6 +303,25 @@ class NotAResource
 {
 }
 
+/**
+ * An auth manager that does not persist sessions and can be detached again.
+ */
+class RestAuthManager extends TAuthManager
+{
+	public function getCanPersistSession(): bool
+	{
+		return false;
+	}
+
+	public function detach(): void
+	{
+		$application = $this->getApplication();
+		$application->detachEventHandler('OnAuthentication', [$this, 'doAuthentication']);
+		$application->detachEventHandler('OnEndRequest', [$this, 'leave']);
+		$application->detachEventHandler('OnAuthorization', [$this, 'doAuthorization']);
+	}
+}
+
 // ── Test class ────────────────────────────────────────────────────────────────
 
 /**
@@ -316,7 +338,7 @@ class TRestServiceTest extends \PHPUnit\Framework\TestCase
 		UsersFixtureResource::$log = [];
 		$application = Prado::getApplication();
 		$this->requestSnapshot = PradoUnit::snapshot($application->getRequest(), ['_pathInfo', '_serviceParam', '_parsedBody', '_urlFormat']);
-		$this->applicationSnapshot = PradoUnit::snapshot($application, ['_authRules', '_mode', '_configType', '_configFileExt', '_requestCompleted']);
+		$this->applicationSnapshot = PradoUnit::snapshot($application, ['_authRules', '_mode', '_configType', '_configFileExt', '_requestCompleted', '_modules', '_lazyModules', '_user', '_response']);
 		Prado::setPathOfAlias('RestFixtures', __DIR__ . '/fixtures');
 		$this->service = new TRestServiceExposed();
 		$this->service->setID('rest');
@@ -334,9 +356,38 @@ class TRestServiceTest extends \PHPUnit\Framework\TestCase
 		PradoUnit::restoreInitialState();
 	}
 
+	/**
+	 * Gives the application an auth manager with sessions off.
+	 */
+	private function addAuthManager(): TAuthManager
+	{
+		$manager = new RestAuthManager();
+		$manager->setUserManager(new TUserManager());
+		Prado::getApplication()->setModule('restAuth', $manager);
+		return $manager;
+	}
+
+	private function signIn(string ...$roles): void
+	{
+		$user = new TUser(new TUserManager());
+		$user->setName('ann');
+		$user->setIsGuest(false);
+		$user->setRoles($roles);
+		Prado::getApplication()->setUser($user);
+	}
+
 	private function setPath(string $pathInfo): void
 	{
 		PradoUnit::setProp(Prado::getApplication()->getRequest(), '_pathInfo', $pathInfo);
+	}
+
+	private function rulesConfig(): \Prado\Xml\TXmlElement
+	{
+		return $this->xml('<service>
+			<resource class="Prado\Test\Unit\Web\Services\Rest\UsersFixtureResource">
+				<authorization><allow roles="admin" /><deny users="*" /></authorization>
+			</resource>
+		</service>');
 	}
 
 	private function xml(string $xml): \Prado\Xml\TXmlElement
@@ -732,6 +783,7 @@ class TRestServiceTest extends \PHPUnit\Framework\TestCase
 	public function testInitMergesTheMatchedRouteRules(): void
 	{
 		$application = Prado::getApplication();
+		$this->addAuthManager();
 		$before = $application->getAuthorizationRules()->getCount();
 		$_SERVER['REQUEST_METHOD'] = 'POST';
 		$this->setPath('/api/users');
@@ -743,6 +795,44 @@ class TRestServiceTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('UsersFixtureResource.store', $this->service->getRoute()->getName());
 		$this->assertSame($before + 1, $application->getAuthorizationRules()->getCount());
 		$this->assertSame($application->getMode() === TApplicationMode::Debug, $this->service->getExposeErrors());
+	}
+
+	public function testInitRequiresAnAuthManagerForTheRulesOfAnyRoute(): void
+	{
+		// The request matches the first resource; the rules are on the second.
+		$config = $this->xml('<service>
+			<resource class="Prado\Test\Unit\Web\Services\Rest\UsersFixtureResource" />
+			<resource class="Prado\Test\Unit\Web\Services\Rest\TypedParamsResource">
+				<authorization><deny users="*" /></authorization>
+			</resource>
+		</service>');
+		try {
+			$this->service->init($config);
+			$this->fail('Expected a TConfigurationException.');
+		} catch (TConfigurationException $e) {
+			$this->assertSame('restservice_authmanager_required', $e->getErrorCode());
+			$this->assertStringContainsString('TypedParamsResource', $e->getMessage());
+		}
+	}
+
+	public function testInitWithoutRulesNeedsNoAuthManager(): void
+	{
+		$this->service->init($this->xml('<service><resource class="Prado\Test\Unit\Web\Services\Rest\UsersFixtureResource" /></service>'));
+		$this->assertSame('UsersFixtureResource.index', $this->service->getRoute()->getName());
+	}
+
+	public function testInitLoadsALazyAuthManager(): void
+	{
+		$application = Prado::getApplication();
+		$application->setModule('restAuth', null);
+		PradoUnit::setProp($application, '_lazyModules', ['restAuth' => [
+			RestAuthManager::class, ['id' => 'restAuth', 'UserManager' => new TUserManager(), 'lazy' => 'true'], null,
+		]]);
+		$this->service->init($this->rulesConfig());
+		$manager = $application->getModule('restAuth');
+		$this->assertInstanceOf(RestAuthManager::class, $manager);
+		$this->assertTrue($manager->getIsInitialized());
+		$manager->detach();
 	}
 
 	public function testConstructUrl(): void
@@ -1098,6 +1188,37 @@ class TRestServiceTest extends \PHPUnit\Framework\TestCase
 		$this->service->handleUnauthorized($application, null);
 		$this->assertSame(401, $response->status);
 		$this->assertSame('Unauthorized', json_decode($response->body, true)['title']);
+	}
+
+	/**
+	 * @return array<string,array{0:?string,1:int,2:string}>
+	 */
+	public static function provideRefusals(): array
+	{
+		return [
+			'guest' => [null, 401, 'Unauthorized'],
+			'signed in without the role' => ['viewer', 403, 'Forbidden'],
+			'signed in with the role' => ['admin', 200, ''],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('provideRefusals')]
+	public function testAuthorizationRulesAnswerByUser(?string $role, int $status, string $title): void
+	{
+		$application = Prado::getApplication();
+		$response = new CapturingResponse();
+		PradoUnit::setProp($application, '_response', $response);
+		$manager = $this->addAuthManager();
+		$role === null ? $application->setUser(new TUser(new TUserManager())) : $this->signIn($role);
+		$this->service->setInjectedResponse($response);
+		$this->service->init($this->rulesConfig());
+
+		$manager->onAuthorize(null);
+		$this->service->handleUnauthorized($application, null);
+
+		$this->assertSame($status, $response->status);
+		$this->assertSame($title, json_decode($response->body, true)['title'] ?? '');
+		$this->assertSame($status !== 200, $application->getRequestCompleted());
 	}
 
 	// ── Properties ────────────────────────────────────────────────────────────

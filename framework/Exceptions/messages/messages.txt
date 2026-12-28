@@ -215,6 +215,7 @@ restservice_route_pattern_required		= TRestService route configuration of ''{0}:
 restservice_routeclass_invalid			= TRestService.RouteClass ''{0}'' must extend Prado\Web\Services\Rest\TRestRoutePattern.
 restservice_include_not_found			= TRestService include file ''{0}'' could not be found.
 restservice_route_unknown				= TRestService has no route named ''{0}''.
+restservice_authmanager_required		= TRestService route ''{0}'' has authorization rules, which require a TAuthManager application module.
 restservice_parameter_unbound			= TRestService handler ''{0}'' requires the parameter ''{1}'', which the matched route does not supply.
 restservice_http_error					= HTTP {0} {1}
 restroute_parameter_duplicate			= TRestRoutePattern placeholder ''{0}'' is repeated in pattern ''{1}''.

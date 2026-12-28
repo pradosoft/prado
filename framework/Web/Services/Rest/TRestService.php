@@ -14,6 +14,7 @@ use Prado\Exceptions\TConfigurationException;
 use Prado\Exceptions\THttpException;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Prado;
+use Prado\Security\TAuthManager;
 use Prado\Security\TAuthorizationRule;
 use Prado\TApplicationMode;
 use Prado\TComponentReflection;
@@ -40,7 +41,7 @@ use Prado\Xml\TXmlElement;
  * | Step | What happens |
  * |---|---|
  * | `init()` | The configuration is read, each resource is created and asked for its routes, the request path is matched (see *Routing*), and the `<authorization>` rules of the matched route join the application rules |
- * | `onAuthorization` | {@see \Prado\Security\TAuthManager} applies the rules; a refusal is written as a `401` problem document |
+ * | `onAuthorization` | {@see \Prado\Security\TAuthManager} applies the rules; a refusal is written as a problem document, `401` for a guest and `403` for a signed-in user |
  * | `run()` | {@see \Prado\TService::ensureCsrfToken()} when `EnableCsrfValidation` is on, a `400` problem document when the token is missing; `404` when no route matched the path; `405` with an `Allow` header when the path matched another verb; otherwise the resource receives the route, {@see onPreRunResource()} is raised, {@see IRestResource::authorize()} runs, the handler runs, and its return value is written as JSON with the status code and headers the resource chose. `HEAD` and `204` send no body |
  * | an exception | {@see onError()} is raised and the exception is written as a problem document (see *Error responses*) |
  *
@@ -97,7 +98,7 @@ use Prado\Xml\TXmlElement;
  * | `<route verbs pattern class method name parameters.x query.x enabled>` | One route declared in the configuration; `class` and `method` name the handler |
  * | `<group prefix enabled>` | Resources, routes, groups and includes sharing a prefix |
  * | `<include file>` | A configuration file in PRADO namespace format, in the application's configuration type, whose root holds the same elements; in XML it goes inside a `<group>`, since an `<include>` directly under `<service>` is also loaded as an application configuration |
- * | `<authorization>` | `<allow>` and `<deny>` rules of {@see \Prado\Security\TAuthorizationRule}, applying to the routes of the element that holds it |
+ * | `<authorization>` | `<allow>` and `<deny>` rules of {@see \Prado\Security\TAuthorizationRule}, applying to the routes of the element that holds it; requires a {@see \Prado\Security\TAuthManager} module |
  *
  * `enabled` takes a boolean or `Debug`, which enables the element in
  * {@see \Prado\TApplicationMode::Debug} mode only. The PHP configuration uses the
@@ -200,17 +201,44 @@ class TRestService extends \Prado\TService
 	 * Reads the configuration, matches the request, and merges the authorization
 	 * rules of the matched route into the application rules.
 	 * @param null|array|TXmlElement $config the service configuration.
-	 * @throws TConfigurationException when a resource, route or include is invalid.
+	 * @throws TConfigurationException when a resource, route or include is invalid, or a route has authorization rules and there is no TAuthManager.
 	 */
 	public function init($config): void
 	{
 		$this->loadConfig($config);
+		$this->ensureAuthManager();
 		$this->resolveRoute();
 		if ($this->getRoute() !== null) {
 			$this->getApplication()->getAuthorizationRules()->mergeWith($this->getRoute()->getAuthorizationRules());
 		}
 		$this->getApplication()->attachEventHandler('onAuthorization', [$this, 'handleUnauthorized']);
 		parent::init($config);
+	}
+
+	/**
+	 * Requires a {@see \Prado\Security\TAuthManager} module when any route, matched
+	 * or not, has authorization rules, since nothing else applies them. A lazy
+	 * module is loaded so that it does.
+	 * @throws TConfigurationException when a route has authorization rules and there is no TAuthManager.
+	 */
+	protected function ensureAuthManager(): void
+	{
+		foreach ($this->getRoutes() as $route) {
+			if (!$route->getAuthorizationRules()) {
+				continue;
+			}
+			$application = $this->getApplication();
+			$modules = $application->getModulesByType(TAuthManager::class);
+			if (!$modules) {
+				throw new TConfigurationException('restservice_authmanager_required', $route->getName());
+			}
+			foreach ($modules as $id => $module) {
+				if ($module === null) {
+					$application->getModule($id);
+				}
+			}
+			return;
+		}
 	}
 
 	/**
@@ -740,9 +768,10 @@ class TRestService extends \Prado\TService
 	}
 
 	/**
-	 * Writes the `401` problem document when the authorization rules refuse the
-	 * request, since the application then ends the request without running the
-	 * service. Attached to the application's `onAuthorization` event after the
+	 * Writes the problem document when the authorization rules refuse the request,
+	 * since the application then ends the request without running the service: `401`
+	 * for a guest, and `403` for a signed-in user, whom signing in would not help.
+	 * Attached to the application's `onAuthorization` event after the
 	 * {@see \Prado\Security\TAuthManager} handler.
 	 * @param mixed $sender the application.
 	 * @param mixed $param the event parameter.
@@ -750,7 +779,8 @@ class TRestService extends \Prado\TService
 	public function handleUnauthorized($sender, $param): void
 	{
 		if ($this->getApplication()->getRequestCompleted() && $this->getResponse()->getStatusCode() === 401) {
-			$this->handleError(TRestException::unauthorized());
+			$user = $this->getApplication()->getUser();
+			$this->handleError($user === null || $user->getIsGuest() ? TRestException::unauthorized() : TRestException::forbidden());
 		}
 	}
 

@@ -32,7 +32,7 @@ Serves a JSON API from `IRestResource` classes. `init()` reads the configuration
 | `route` (`routes`) | `class`, `method`, `pattern`; optional `verbs`, `name`, `parameters.x`, `query.x`, `enabled`, `authorization` |
 | `group` (`groups`) | `prefix`, `enabled`, plus nested resources, routes, groups, includes, authorization |
 | `include` | `file` in PRADO namespace format, loaded in the application's configuration type (`.xml` or `.php`), root holding the same elements |
-| `authorization` | `<allow>` / `<deny>` with `users`, `roles`, `verb`, `ips`, `priority`; PHP: `['action' => 'allow', ...]` |
+| `authorization` | `<allow>` / `<deny>` with `users`, `roles`, `verb`, `ips`, `priority`; PHP: `['action' => 'allow', ...]`; requires a `TAuthManager` module |
 | `enabled` | boolean or `Debug` (enabled in `TApplicationMode::Debug` only) |
 
 The PHP form uses the plural keys `resources`, `routes`, `groups`, and `include` (string or list). The request reaches the service through the URL manager like any service; the service matches `getRoutePath()` itself.
@@ -59,8 +59,8 @@ The PHP form uses the plural keys `resources`, `routes`, `groups`, and `include`
 - `getAllowedVerbs()` — verbs of the routes whose path matched (`STANDARD_VERBS` for a route without `Verbs`; `HEAD` with `GET`).
 - `getRoutePath()` — the matched path (see *Route path*).
 - `constructUrl($name, $parameters, $getItems, $encodeAmpersand)` — URL of a named route from the application entry script in the request's URL format.
-- `handleUnauthorized($sender, $param)` — `onAuthorization` handler writing the `401` document when `TAuthManager` completed the request.
-- Protected seams: `loadConfig()`, `xmlToArray()`, `loadRoutes()`, `registerResource()`, `registerRoute()`, `addRoute()`, `createResource()`, `applyResourceProperties()`, `createAuthorizationRules()`, `loadIncludeFile()`, `isEnabled()`, `joinPath()`, `getDefaultRouteName()`, `resolveRoute()`, `dispatch()`, `castParameter()`, `handleError()`, `sendJsonResponse()`, `sendHeaders()`, `sendErrorResponse()`.
+- `handleUnauthorized($sender, $param)` — `onAuthorization` handler writing the problem document when `TAuthManager` refused the request: `401` for a guest, `403` for a signed-in user.
+- Protected seams: `ensureAuthManager()`, `loadConfig()`, `xmlToArray()`, `loadRoutes()`, `registerResource()`, `registerRoute()`, `addRoute()`, `createResource()`, `applyResourceProperties()`, `createAuthorizationRules()`, `loadIncludeFile()`, `isEnabled()`, `joinPath()`, `getDefaultRouteName()`, `resolveRoute()`, `dispatch()`, `castParameter()`, `handleError()`, `sendJsonResponse()`, `sendHeaders()`, `sendErrorResponse()`.
 
 ## Events
 - `onPreRunResource($resource)` — before `authorize()` and the handler; parameter is the `IRestResource`.
@@ -74,5 +74,6 @@ A problem document is always written: text that is not UTF-8 carries U+FFFD in p
 ## Patterns & Gotchas
 - `init()` matches the request before `run()`, so a module may read `getRoute()` from `onInitComplete` on.
 - Routes are tried in declaration order; a `<route>` or group that must win goes first.
+- `init()` throws `restservice_authmanager_required` when any route, matched or not, has authorization rules and the application has no `TAuthManager`; a lazy one is loaded.
 - A resource class is created once; each declaration applies its properties at `init()`, and `run()` applies the matched route's `ResourceProperties` again, so a class declared twice with different properties serves each route with its own.
-- Messages: `restservice_class_required`, `restservice_resource_invalid`, `restservice_route_invalid`, `restservice_route_method_required`, `restservice_route_pattern_required`, `restservice_routeclass_invalid`, `restservice_include_not_found`, `restservice_route_unknown`, `restservice_parameter_unbound`, `restservice_http_error`.
+- Messages: `restservice_class_required`, `restservice_resource_invalid`, `restservice_route_invalid`, `restservice_route_method_required`, `restservice_route_pattern_required`, `restservice_routeclass_invalid`, `restservice_include_not_found`, `restservice_route_unknown`, `restservice_authmanager_required`, `restservice_parameter_unbound`, `restservice_http_error`.
