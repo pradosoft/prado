@@ -731,6 +731,8 @@ return [
 'TSessionPageStatePersister' => 'Prado\Web\UI\TSessionPageStatePersister',
 'TSkinTemplate' => 'Prado\Web\UI\TSkinTemplate',
 'TTemplate' => 'Prado\Web\UI\TTemplate',
+'TTemplateParseContext' => 'Prado\Web\UI\TTemplateParseContext',
+'TViewStateMode' => 'Prado\Web\UI\TViewStateMode',
 'TTemplateControl' => 'Prado\Web\UI\TTemplateControl',
 'TTemplateControlInheritable' => 'Prado\Web\UI\TTemplateControlInheritable',
 'TTemplateManager' => 'Prado\Web\UI\TTemplateManager',

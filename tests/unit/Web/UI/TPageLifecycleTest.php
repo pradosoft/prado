@@ -288,7 +288,7 @@ class TPageLifecycleTest extends \PHPUnit\Framework\TestCase
 		$page = $this->newPage($build(true));
 		$page->preRender = fn ($page) => $page->registerRequiresPostData('Missing');
 		$this->runPage($page);
-		$this->assertSame(['Missing' => true, 'Agree' => true], TTestPageStatePersister::$state[0]['ControlsRequiringPostBack']);
+		$this->assertSame(['Missing' => true, 'Agree' => true], TTestPageStatePersister::$state[1]['ControlsRequiringPostBack']);
 
 		$page = $this->newPage($build(true));
 		$this->runPage($page, [TPage::FIELD_PAGESTATE => 'state']);

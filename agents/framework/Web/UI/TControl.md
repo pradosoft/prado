@@ -170,6 +170,7 @@ Root control and page container. Accessed via `$this->getPage()` from any contro
 | `Title` | HTML `<title>` content |
 | `DefaultButton` | Control ID that submits on Enter |
 | `EnableViewState` | Enable/disable page viewstate |
+| `ViewStateMode` | [TViewStateMode](./TViewStateMode.md) `Inherit`, `Enabled`, `Disabled`; on every control. `Disabled` on the page keeps view state only for controls set to `Enabled` (4.4.0) |
 
 ### Validation
 
@@ -263,7 +264,8 @@ $cs->registerScriptFile('mykey', '/path/to/script.js');
 
 - **Auto-generated IDs change** — adding/removing controls shifts `ctl0`/`ctl1` IDs. Always set explicit IDs for controls referenced in JS.
 - **INamingContainer prefix** — client IDs include the naming container prefix: `container_childId`. Use `$control->ClientID` in templates.
-- **Viewstate size** — set `EnableViewState=false` on read-only/static controls to reduce page weight.
+- **Viewstate size** — set `EnableViewState=false` on read-only/static controls to reduce page weight. `EnableViewState=false` also turns off the descendants set to `Inherit`; a descendant with `ViewStateMode="Enabled"` keeps view state. For a page that is mostly static, set `ViewStateMode="Disabled"` on the page and `Enabled` on the controls that need state.
+- **`getEnableViewState(true)`** — the nearest of the control and its ancestors with `EnableViewState` off or a `ViewStateMode` other than `Inherit` decides. `addedControl()` passes this value when a late-added control catches up on state loading, so a control added under a disabled ancestor keeps the view-state values set in code (4.4.0; before, only the direct parent's `EnableViewState` was read).
 - **Page state signing** — [TSecurityManager](../../Security/TSecurityManager.md) must be configured; set an explicit `ValidationKey` in production.
 - **Template caching** — `.tpl` files parsed once and cached. In `Performance` mode, changes won't be picked up without clearing the runtime cache.
 
