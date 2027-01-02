@@ -835,6 +835,38 @@ class PradoBaseTest extends \PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * using() of a namespaced class whose short name is already the alias of a class
+	 * of another namespace loads the file of the class. The alias is not reused.
+	 * @since 4.4.0
+	 */
+	public function testUsing_withSameShortNameInTwoNamespaces_loadsEachClass(): void
+	{
+		$this->registerPrado3FixtureAlias();
+		$first = Prado::using('Prado3Fixture\\SameNameA\\TSameShortName');
+		$second = Prado::using('Prado3Fixture\\SameNameB\\TSameShortName');
+		$this->assertSame('Prado3Fixture\\SameNameA\\TSameShortName', $first);
+		$this->assertSame('Prado3Fixture\\SameNameB\\TSameShortName', $second);
+		$this->assertSame($first, (new \ReflectionClass($first))->getName());
+		$this->assertSame($second, (new \ReflectionClass($second))->getName());
+		$this->assertSame('A', $first::WHICH);
+		$this->assertSame('B', $second::WHICH);
+		$this->assertSame($first, (new \ReflectionClass('TSameShortName'))->getName(), 'the short name stays with the first class');
+	}
+
+	/**
+	 * using() returns null when the file of the path declares neither the class nor
+	 * its short name, and the short name is the alias of a class of another namespace.
+	 * @since 4.4.0
+	 */
+	public function testUsing_withSameShortNameAndFileWithoutTheClass_returnsNull(): void
+	{
+		$this->registerPrado3FixtureAlias();
+		Prado::using('Prado3Fixture\\SameNameA\\TSameShortName');
+		$this->assertNull(Prado::using('Prado3Fixture\\SameNameC\\TSameShortName'));
+		$this->assertFalse(class_exists('Prado3Fixture\\SameNameC\\TSameShortName', false));
+	}
+
+	/**
 	 * usingClass() with a Prado3 dot-notation that points to a global-namespace
 	 * class must return the FQN, and that FQN must satisfy is_subclass_of.
 	 * @since 4.3.3

@@ -20,6 +20,8 @@ use Prado\Prado;
  * - {@see htmlEncode()} / {@see htmlDecode()} / {@see htmlStrip()} — lightweight
  *   translation of `<`, `>`, and `"` to and from HTML entities (intentionally
  *   leaves `&` untouched, unlike {@see htmlspecialchars()}).
+ * - {@see htmlEscape()} — translation of `&`, `<`, `>`, `"`, and `'` for text placed
+ *   in HTML content or in a quoted attribute value; the `<%: %>` template tag calls it.
  * - {@see buildHtmlAttributes()} — renders an associative array to a
  *   space-separated HTML attribute string; handles boolean attributes, null/false
  *   omission, and optional raw (pre-encoded) values.
@@ -47,6 +49,23 @@ class THttpUtility
 	public static function htmlEncode($s)
 	{
 		return strtr($s, self::$_encodeTable);
+	}
+
+	/**
+	 * Translates `&`, `<`, `>`, `"`, and `'` to their HTML entities.
+	 * The result is safe as HTML content and inside a quoted attribute value. A byte
+	 * sequence that is not UTF-8 becomes U+FFFD. The `<%: %>` template tag calls this
+	 * method with the value of its expression.
+	 * @param mixed $value the value to escape; `null` is the empty string, any other value is cast to string.
+	 * @return string the escaped text.
+	 * @since 4.4.0
+	 */
+	public static function htmlEscape(mixed $value): string
+	{
+		if ($value === null) {
+			return '';
+		}
+		return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 	}
 
 	/**

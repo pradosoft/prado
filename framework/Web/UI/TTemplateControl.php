@@ -61,6 +61,73 @@ class TTemplateControl extends TCompositeControl
 	 * @var array list of TContentPlaceHolder controls
 	 */
 	private $_placeholders = [];
+	/**
+	 * @var array<string, mixed> the local variables of the expressions in the template
+	 */
+	private $_templateVariables = [];
+
+	/**
+	 * Returns the template variables of this control.
+	 * @return array<string, mixed> the values keyed by variable name.
+	 * @since 4.4.0
+	 */
+	public function getTemplateVariables(): array
+	{
+		return $this->_templateVariables;
+	}
+
+	/**
+	 * Replaces the template variables of this control.
+	 * @param array<string, mixed> $value the values keyed by variable name.
+	 * @throws TInvalidDataValueException if a key is not a PHP variable name or is `this`.
+	 * @since 4.4.0
+	 */
+	public function setTemplateVariables(array $value): void
+	{
+		$this->_templateVariables = [];
+		foreach ($value as $name => $variable) {
+			$this->setTemplateVariable((string) $name, $variable);
+		}
+	}
+
+	/**
+	 * Sets one template variable.
+	 * A template variable is a local variable of the `<%= %>`, `<%: %>`, `<%% %>` and
+	 * `<%# %>` tags in the body of this control's template, and of every expression
+	 * this control evaluates, which includes the attribute expressions of the controls
+	 * in the template. `$this` stays the control.
+	 * @param string $name the variable name, without the `$`.
+	 * @param mixed $value the value.
+	 * @throws TInvalidDataValueException if the name is not a PHP variable name or is `this`.
+	 * @since 4.4.0
+	 */
+	public function setTemplateVariable(string $name, mixed $value): void
+	{
+		if ($name === 'this' || !preg_match('/^[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*\z/', $name)) {
+			throw new TInvalidDataValueException('templatecontrol_variable_invalid', $name);
+		}
+		$this->_templateVariables[$name] = $value;
+	}
+
+	/**
+	 * Removes one template variable.
+	 * @param string $name the variable name, without the `$`.
+	 * @since 4.4.0
+	 */
+	public function clearTemplateVariable(string $name): void
+	{
+		unset($this->_templateVariables[$name]);
+	}
+
+	/**
+	 * Returns the template variables as the local variables of evaluated PHP code.
+	 * @return array<string, mixed> the values keyed by variable name.
+	 * @since 4.4.0
+	 */
+	protected function getEvaluationVariables(): array
+	{
+		return $this->_templateVariables;
+	}
 
 	/**
 	 * Returns the template object associated with this control object.

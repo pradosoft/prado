@@ -691,4 +691,43 @@ class THttpUtilityTest extends \PHPUnit\Framework\TestCase
 			}
 		}
 	}
+
+	// =========================================================================
+	// htmlEscape
+	// =========================================================================
+
+	public static function htmlEscapeProvider(): array
+	{
+		return [
+			'null' => [null, ''],
+			'empty' => ['', ''],
+			'five characters' => ['&<>"\'', '&amp;&lt;&gt;&quot;&#039;'],
+			'text' => ['a <b> c', 'a &lt;b&gt; c'],
+			'integer' => [42, '42'],
+			'zero' => [0, '0'],
+			'float' => [1.5, '1.5'],
+			'true' => [true, '1'],
+			'false' => [false, ''],
+			'invalid UTF-8' => ["a\xFFb", "a\u{FFFD}b"],
+			'multibyte' => ["\u{e9}<", "\u{e9}&lt;"],
+			'escaped again' => ['&amp;&lt;', '&amp;amp;&amp;lt;'],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('htmlEscapeProvider')]
+	public function testHtmlEscape(mixed $value, string $expected): void
+	{
+		self::assertSame($expected, THttpUtility::htmlEscape($value));
+	}
+
+	public function testHtmlEscapeCastsStringableObjects(): void
+	{
+		$value = new class () implements \Stringable {
+			public function __toString(): string
+			{
+				return '<s>';
+			}
+		};
+		self::assertSame('&lt;s&gt;', THttpUtility::htmlEscape($value));
+	}
 }

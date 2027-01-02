@@ -736,8 +736,10 @@ This document lists all classes in the PRADO framework as defined in `classes.ph
 - [TTemplateControl](./Web/UI/TTemplateControl.md)
 - [TTemplateControlInheritable](./Web/UI/TTemplateControlInheritable.md)
 - [TTemplateManager](./Web/UI/TTemplateManager.md)
+- [TTemplateParseContext](./Web/UI/TTemplateParseContext.md)
 - [TTheme](./Web/UI/TTheme.md)
 - [TThemeManager](./Web/UI/TThemeManager.md)
+- [TViewStateMode](./Web/UI/TViewStateMode.md)
 - [TWebColors](./Web/UI/TWebColors.md)
 
 ---

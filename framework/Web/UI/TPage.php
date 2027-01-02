@@ -908,11 +908,14 @@ class TPage extends TTemplateControl
 	 * This method is invoked when control state is to be saved.
 	 * You can override this method to do last step state saving.
 	 * Parent implementation must be invoked.
+	 * The controls registered for post data are kept in control state, so a page
+	 * without view state still loads the post data of a control that posts nothing,
+	 * such as a cleared check box.
 	 */
 	public function saveState()
 	{
 		parent::saveState();
-		$this->setViewState('ControlsRequiringPostBack', $this->_controlsRegisteredForPostData, []);
+		$this->setControlState('ControlsRequiringPostBack', $this->_controlsRegisteredForPostData, []);
 	}
 
 	/**
@@ -923,7 +926,7 @@ class TPage extends TTemplateControl
 	public function loadState()
 	{
 		parent::loadState();
-		$this->_controlsRequiringPostData = $this->getViewState('ControlsRequiringPostBack', []);
+		$this->_controlsRequiringPostData = $this->getControlState('ControlsRequiringPostBack', []);
 	}
 
 	/**

@@ -152,6 +152,16 @@ class TControl extends \Prado\TApplicationComponent implements IAdapterControl, 
 	public const IS_DISABLE_THEMING = 0x10;
 	public const IS_CHILD_CREATED = 0x20;
 	public const IS_CREATING_CHILD = 0x40;
+	/**
+	 * {@see getViewStateMode() ViewStateMode} is {@see TViewStateMode::Enabled}.
+	 * @since 4.4.0
+	 */
+	public const IS_VIEWSTATE_MODE_ENABLED = 0x80;
+	/**
+	 * {@see getViewStateMode() ViewStateMode} is {@see TViewStateMode::Disabled}.
+	 * @since 4.4.0
+	 */
+	public const IS_VIEWSTATE_MODE_DISABLED = 0x100;
 
 	/**
 	 * Indexes for the rare fields.
@@ -942,15 +952,22 @@ class TControl extends \Prado\TApplicationComponent implements IAdapterControl, 
 	}
 
 	/**
-	 * @param mixed $checkParents
+	 * Tells whether view state is enabled.
+	 * With `$checkParents`, the result is whether the control keeps view state: the
+	 * nearest of this control and its ancestors that has `EnableViewState` off or a
+	 * {@see getViewStateMode() ViewStateMode} other than `Inherit` decides.
+	 * @param mixed $checkParents whether the ancestors and `ViewStateMode` are taken into account.
 	 * @return bool whether viewstate is enabled
 	 */
 	public function getEnableViewState($checkParents = false)
 	{
 		if ($checkParents) {
 			for ($control = $this; $control !== null; $control = $control->getParent()) {
-				if ($control->_flags & self::IS_DISABLE_VIEWSTATE) {
+				if ($control->_flags & (self::IS_DISABLE_VIEWSTATE | self::IS_VIEWSTATE_MODE_DISABLED)) {
 					return false;
+				}
+				if ($control->_flags & self::IS_VIEWSTATE_MODE_ENABLED) {
+					return true;
 				}
 			}
 			return true;
@@ -969,6 +986,51 @@ class TControl extends \Prado\TApplicationComponent implements IAdapterControl, 
 		} else {
 			$this->_flags |= self::IS_DISABLE_VIEWSTATE;
 		}
+	}
+
+	/**
+	 * Returns how the control decides whether it keeps view state.
+	 * @return string a {@see TViewStateMode} value, `Inherit` by default.
+	 * @since 4.4.0
+	 */
+	public function getViewStateMode()
+	{
+		if ($this->_flags & self::IS_VIEWSTATE_MODE_ENABLED) {
+			return TViewStateMode::Enabled;
+		}
+		return ($this->_flags & self::IS_VIEWSTATE_MODE_DISABLED) ? TViewStateMode::Disabled : TViewStateMode::Inherit;
+	}
+
+	/**
+	 * Sets how the control decides whether it keeps view state.
+	 * `Disabled` on a page keeps no view state for the page, and `Enabled` on a control
+	 * of that page keeps it for the control and its descendants. Control state is kept
+	 * in every mode. The mode is set before the page state is loaded.
+	 * @param string $value a {@see TViewStateMode} value.
+	 * @since 4.4.0
+	 */
+	public function setViewStateMode($value)
+	{
+		$value = TPropertyValue::ensureEnum($value, TViewStateMode::class);
+		$this->_flags &= ~(self::IS_VIEWSTATE_MODE_ENABLED | self::IS_VIEWSTATE_MODE_DISABLED);
+		if ($value === TViewStateMode::Enabled) {
+			$this->_flags |= self::IS_VIEWSTATE_MODE_ENABLED;
+		} elseif ($value === TViewStateMode::Disabled) {
+			$this->_flags |= self::IS_VIEWSTATE_MODE_DISABLED;
+		}
+	}
+
+	/**
+	 * Decides whether the control keeps view state, given what its parent keeps.
+	 * @param bool $inherited whether the parent keeps view state.
+	 * @return bool whether this control loads and saves its view state.
+	 */
+	private function resolveViewState(bool $inherited): bool
+	{
+		if ($this->_flags & (self::IS_DISABLE_VIEWSTATE | self::IS_VIEWSTATE_MODE_DISABLED)) {
+			return false;
+		}
+		return $inherited || ($this->_flags & self::IS_VIEWSTATE_MODE_ENABLED);
 	}
 
 	/**
@@ -1548,7 +1610,7 @@ class TControl extends \Prado\TApplicationComponent implements IAdapterControl, 
 				} else {
 					$state = null;
 				}
-				$control->loadStateRecursive($state, !($this->_flags & self::IS_DISABLE_VIEWSTATE));
+				$control->loadStateRecursive($state, $this->getEnableViewState(true));
 				if ($this->_stage >= self::CS_LOADED) {
 					$control->loadRecursive();
 					if ($this->_stage >= self::CS_PRERENDERED) {
@@ -2110,7 +2172,7 @@ class TControl extends \Prado\TApplicationComponent implements IAdapterControl, 
 		if (is_array($state)) {
 			// A null state means the stateful properties all take default values.
 			// So if the state is enabled, we have to assign the null value.
-			$needViewState = ($needViewState && !($this->_flags & self::IS_DISABLE_VIEWSTATE));
+			$needViewState = $this->resolveViewState($needViewState);
 			if (isset($state[1])) {
 				$this->_rf[self::RF_CONTROLSTATE] = &$state[1];
 				unset($state[1]);
@@ -2152,7 +2214,7 @@ class TControl extends \Prado\TApplicationComponent implements IAdapterControl, 
 	protected function &saveStateRecursive($needViewState = true)
 	{
 		$this->getAdapterControl()->saveState();
-		$needViewState = ($needViewState && !($this->_flags & self::IS_DISABLE_VIEWSTATE));
+		$needViewState = $this->resolveViewState($needViewState);
 		$state = [];
 		if ($this->getHasControls()) {
 			foreach ($this->_rf[self::RF_CONTROLS] as $control) {

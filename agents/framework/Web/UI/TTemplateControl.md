@@ -64,6 +64,12 @@ TTemplateControl is the base class for all controls that use templates in PRADO 
 - `setCachedTemplate()`: Sets cached template instance
 - `clearTemplateCache()`: Clears template cache
 
+### Template Variables
+- `setTemplateVariable($name, $value)`, `setTemplateVariables(array)`, `getTemplateVariables()`, `clearTemplateVariable($name)`: local variables of the `<%= %>`, `<%: %>`, `<%% %>` and `<%# %>` tags in the body of this control's template, and of every `evaluateExpression()` / `evaluateStatements()` call on the control. `$this` stays the control. @since 4.4.0
+- A name is a PHP variable name other than `this` (`templatecontrol_variable_invalid`).
+- The attribute expressions of the controls and components in the template are evaluated by the template control, so they see the variables too: `<com:TLabel Text="<%= $name %>" />`.
+- The variables are returned by the protected `getEvaluationVariables()`, the `TComponent` hook for evaluation locals.
+
 ### View Data Binding
 - `tryToUpdateView($model, $throwExceptions = false)`: Sets each model value on the control whose ID is the key. A `TDataBoundControl` takes an iterable value as `DataSource` and data-binds, a `TDatePicker` takes `Date`, any `IDataRenderer` takes `Data`. Keys without a control are skipped. The model is an [`IViewDataModel`](./IViewDataModel.md) (or an object with `getViewData()`), an array, or an object whose public properties are the data.
 - `tryToUpdateModel($model, $throwExceptions = false)`: Reads every registered input control (`IPostBackDataHandler` + `IDataRenderer`, `TDatePicker` as `Date`) into `IViewDataModel::setViewData()`, or into the object's public properties. @since 4.4.0

@@ -34,9 +34,11 @@ Core UI component system for the Prado framework: the control hierarchy, templat
   - `<com:ClassName>` — control instantiation
   - `<prop:PropertyName>` — property value block
   - `<%@ %>` — template directive
-  - `<%= %>` — expression output
+  - `<%= %>` — expression output, as is
+  - `<%: %>` — expression output, HTML-escaped (4.4.0)
   - `<%# %>` — databinding expression
-  - `<%-- --%>` — template comment (stripped at parse time)
+  - `<!--- --->` — template comment (stripped at parse time)
+  - Parser behaviors add tag prefixes and expression types and change built-in ones; each receives a [`TTemplateParseContext`](TTemplateParseContext.md) (4.4.0)
 
 - **[`TForm`](TForm.md)** — Renders the HTML `<form>` tag. Integrates with `TClientScriptManager` for hidden fields, scripts, and stylesheets. `DefaultButton` property sets which button submits on Enter.
 
@@ -86,6 +88,7 @@ Core UI component system for the Prado framework: the control hierarchy, templat
 | [`TCachePageStatePersister`](TCachePageStatePersister.md) | Cache-based persister: stores view-state in a cache module, lifetime set by `CacheTimeoutMode` |
 | [`TCachePageStatePersisterTimeoutMode`](TCachePageStatePersisterTimeoutMode.md) | Where a cached page state's lifetime comes from: `Fixed`, `Session`, `Auth`, `Auto` (4.4.0) |
 | [`TDocumentPublishStyle`](TDocumentPublishStyle.md) | How a `TDocumentPage` references published files: `Url`, `Embed` (4.4.0) |
+| [`TViewStateMode`](TViewStateMode.md) | `TControl.ViewStateMode`: `Inherit`, `Enabled`, `Disabled`; a page set to `Disabled` keeps view state only for controls set to `Enabled` (4.4.0) |
 
 ## Control Lifecycle (Page Request)
 
