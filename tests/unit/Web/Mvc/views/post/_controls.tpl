@@ -1,0 +1,1 @@
+<com:Prado\Web\UI\WebControls\TLabel Text="x" />

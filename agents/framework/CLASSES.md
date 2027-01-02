@@ -42,6 +42,7 @@ This document lists all classes in the PRADO framework as defined in `classes.ph
 | [Prado\\Web](./Web/INDEX.md) | 21 | 0 | 21 | 417 |
 | [Prado\\Web\\Behaviors](./Web/Behaviors/INDEX.md) | 1 | 0 | 1 | 1 |
 | [Prado\\Web\\Javascripts](./Web/Javascripts/INDEX.md) | 4 | 0 | 4 | 4 |
+| [Prado\\Web\\Mvc](./Web/Mvc/INDEX.md) | 15 | 0 | 15 | 15 |
 | [Prado\\Web\\Services](./Web/Services/INDEX.md) | 7 | 1 | 8 | 8 |
 | [Prado\\Web\\UI](./Web/UI/INDEX.md) | 28 | 16 | 44 | 367 |
 | [Prado\\Web\\UI\\ActiveControls](./Web/UI/ActiveControls/INDEX.md) | 72 | 2 | 74 | 74 |
@@ -667,6 +668,28 @@ This document lists all classes in the PRADO framework as defined in `classes.ph
 - [TJavaScriptAsset](./Web/Javascripts/TJavaScriptAsset.md)
 - [TJavaScriptLiteral](./Web/Javascripts/TJavaScriptLiteral.md)
 - [TJavaScriptString](./Web/Javascripts/TJavaScriptString.md)
+
+---
+
+## [Prado\Web\Mvc](./Web/Mvc/INDEX.md) - Classes: 15, Interfaces: 0, Total: 15, Recursive: 15
+
+### Classes (15)
+
+- [TController](./Web/Mvc/TController.md)
+- [TElement](./Web/Mvc/TElement.md)
+- [TElementHost](./Web/Mvc/TElementHost.md)
+- [TForEach](./Web/Mvc/TForEach.md)
+- [TIf](./Web/Mvc/TIf.md)
+- [TMvcActionEventParameter](./Web/Mvc/TMvcActionEventParameter.md)
+- [TMvcModule](./Web/Mvc/TMvcModule.md)
+- [TMvcPage](./Web/Mvc/TMvcPage.md)
+- [TMvcRoute](./Web/Mvc/TMvcRoute.md)
+- [TMvcRoutePattern](./Web/Mvc/TMvcRoutePattern.md)
+- [TMvcService](./Web/Mvc/TMvcService.md)
+- [TMvcTemplateBehavior](./Web/Mvc/TMvcTemplateBehavior.md)
+- [TMvcView](./Web/Mvc/TMvcView.md)
+- [TPartial](./Web/Mvc/TPartial.md)
+- [TViewContent](./Web/Mvc/TViewContent.md)
 
 ---
 

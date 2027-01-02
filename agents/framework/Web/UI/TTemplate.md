@@ -84,7 +84,7 @@ TTemplate implements PRADO template parsing logic. It represents a parsed PRADO 
 
 ## Parser Behaviors (4.4.0)
 
-A behavior of `TTemplate` extends the template format: new tag prefixes, new expression types, and a different result for a built-in expression or attribute. A template is parsed in its constructor, so the behavior is a class behavior attached before templates load:
+A behavior of `TTemplate` extends the template format: new tag prefixes, new expression types, and a different result for a built-in expression or attribute. [`TMvcTemplateBehavior`](../Mvc/TMvcTemplateBehavior.md) is the framework's own: it adds the `<x:>` element prefix and `@method` controller handlers. A template is parsed in its constructor, so the behavior is a class behavior attached before templates load:
 
 ```php
 TComponent::attachClassBehavior('mytags', MyTemplateBehavior::class, TTemplate::class);

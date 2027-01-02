@@ -1,0 +1,1 @@
+<aside><x:TViewContent /></aside>

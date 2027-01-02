@@ -1,0 +1,1 @@
+<com:TTextBox ID="Title" Text="<%! $title %>" /><com:TLabel ID="Status" Text="initial" /><com:TButton ID="Save" Text="Save" OnClick="@save" />
