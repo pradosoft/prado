@@ -4051,8 +4051,14 @@ class TPropertyValueTest extends \PHPUnit\Framework\TestCase
 
 	public function testCoerceToTypeIterable(): void
 	{
-		// iterable shares the same match arm as array — ensureArray() is called.
+		// iterable converts as array does, except that a Traversable passes through.
 		$t = $this->typeOf(fn(iterable $x) => $x);
+		$iterator = new \ArrayIterator([1, 2]);
+		self::assertSame($iterator, TPropertyValue::coerceToType($iterator, $t));
+		$generator = (static fn() => yield 1)();
+		self::assertSame($generator, TPropertyValue::coerceToType($generator, $t));
+		$aggregate = new \Prado\Collections\TList(['g', 'h']);
+		self::assertSame($aggregate, TPropertyValue::coerceToType($aggregate, $t));
 		self::assertSame(['a', 'b'], TPropertyValue::coerceToType('("a", "b")', $t));
 		self::assertSame(['val'],    TPropertyValue::coerceToType('val',        $t));
 		self::assertSame([1, 2],    TPropertyValue::coerceToType([1, 2],       $t));

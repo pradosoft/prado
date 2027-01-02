@@ -1,0 +1,1 @@
+<com:TForm ID="Form"><x:TIf Test="<%= $show %>"><i>note <com:TLabel ID="Note" Text="lbl" /> <%: $title %></i></x:TIf></com:TForm>

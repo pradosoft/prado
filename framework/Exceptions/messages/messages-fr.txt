@@ -13,6 +13,12 @@ pageservice_security_violation			= TPageService ne peut pas accéder au réperto
 page_csrf_token_invalid					= La page requiert un jeton CSRF valide.
 service_csrf_token_invalid				= Le service ''{0}'' requiert un jeton CSRF valide.
 
+mvcservice_route_unknown					= La page ''{0}'' n'a pas été trouvée.
+mvcservice_verb_refused						= La méthode de requête ''{0}'' n'est pas autorisée pour ''{1}''.
+mvccontroller_action_unknown				= La page ''{0}.{1}'' n'a pas été trouvée.
+mvccontroller_parameter_missing				= Le paramètre de requête ''{0}'' est requis.
+mvccontroller_parameter_invalid				= Le paramètre de requête ''{0}'' n'est pas valide.
+
 pagestatepersister_pagestate_corrupted	= L'état de la page est corrompu.
 cachepagestatepersister_pagestate_corrupted	= L'état de la page est corrompu.
 sessionpagestatepersister_pagestate_corrupted	= L'état de la page est corrompu.

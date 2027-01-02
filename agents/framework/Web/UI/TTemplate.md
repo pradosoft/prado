@@ -51,7 +51,8 @@ TTemplate implements PRADO template parsing logic. It represents a parsed PRADO 
 - Specifies property values for the template owner
 
 ### Expressions
-- `<%= PHP expression %>` - Outputs PHP expression result
+- `<%= PHP expression %>` - Outputs PHP expression result as is
+- `<%: PHP expression %>` - Outputs the result through `THttpUtility::htmlEscape()` (`&`, `<`, `>`, `"`, `'`); `null` is empty (4.4.0). Use it for any value that is not HTML
 - `<%! PHP expression %>` - Attribute-only. Applied once at the start of the control's `initRecursive()` (`TControl::initBindProperty()`), or at instantiation for non-control components; literal text in body content
 - `<%% PHP statements %>` - Executes PHP statements
 - `<%# PHP expression %>` - Data-bound expression, evaluated on `dataBind()`
@@ -65,7 +66,7 @@ TTemplate implements PRADO template parsing logic. It represents a parsed PRADO 
 |---|---|
 | plain text | `CONFIG_VALUE` |
 | exactly one `<%~ %>`, `<%$ %>`, `<%[ ]%>` or `<%/ %>` tag (surrounding whitespace allowed) | typed `CONFIG_ASSET` / `CONFIG_PARAMETER` / `CONFIG_LOCALIZATION` / `CONFIG_EXPRESSION` |
-| text mixed with one or more `=`, `!`, `#`, `~`, `$`, `[`, `/` tags | `CONFIG_EXPRESSION` concatenating text and tag results; any `#` tag makes it `CONFIG_DATABIND`; otherwise any `!` tag makes it `CONFIG_INIT_EXPRESSION` |
+| text mixed with one or more `=`, `:`, `!`, `#`, `~`, `$`, `[`, `/` tags | `CONFIG_EXPRESSION` concatenating text and tag results; any `#` tag makes it `CONFIG_DATABIND`; otherwise any `!` tag makes it `CONFIG_INIT_EXPRESSION` |
 
 - The typed single-tag check runs first. `ID` and `SkinID` accept `CONFIG_VALUE`, `CONFIG_PARAMETER`, `CONFIG_EXPRESSION` and `CONFIG_INIT_EXPRESSION`; other tag types throw.
 - Mixed `CONFIG_EXPRESSION` values are auto-bind expressions. `TControl::autoDataBindProperties()` evaluates them in `preRenderRecursive()` with the template control as `$this`, so a lone `<%[ ]%>` localizes at instantiation while `<%[ ]%><br>` localizes at pre-render.
@@ -79,7 +80,34 @@ TTemplate implements PRADO template parsing logic. It represents a parsed PRADO 
 
 ### Comments
 - `<!-- comments -->` - Regular HTML comments treated as text strings
-- `<!-- comments --!>` - Template comments stripped out
+- `<!--- comments --->` - Template comments stripped out
+
+## Parser Behaviors (4.4.0)
+
+A behavior of `TTemplate` extends the template format: new tag prefixes, new expression types, and a different result for a built-in expression or attribute. [`TMvcTemplateBehavior`](../Mvc/TMvcTemplateBehavior.md) is the framework's own: it adds the `<x:>` element prefix and `@method` controller handlers. A template is parsed in its constructor, so the behavior is a class behavior attached before templates load:
+
+```php
+TComponent::attachClassBehavior('mytags', MyTemplateBehavior::class, TTemplate::class);
+```
+
+| Behavior method | Called | Returns |
+|---|---|---|
+| `dyTagPrefixes($prefixes, $context)` | once per template, before the first tag | the list with added prefixes; `<prefix:Type ...>` then parses as `<com:>` does |
+| `dyValidateTag($type, $prefix, $tag, $attributes, $context)` | for each tag of an added prefix, and for each `<prop:>` set on it | the string stored as `TPL_TYPE`; `null` throws `template_tag_unhandled` |
+| `dyInstantiateTag($object, $item, $key, $tplControl, $parent)` | in `instantiateIn()` for each item of an added prefix | the object or text standing for the tag |
+| `dyExpressionTypes($types, $context)` | once per template, before the first tag | the string with added type characters, for `<%X ... %>` |
+| `dyParseExpression($info, $type, $literal, $context)` | for every expression tag in the body and in attribute values, built in or added | `[TCompositeLiteral::TYPE_*, code]` |
+| `dyParseAttribute($propInfo, $name, $value, $context)` | for every attribute value and `<prop:>` body | the packed property `[PROP_TYPE, PROP_NAME, PROP_VALUE]` |
+
+- Each method takes a trailing `TCallChain` and returns `$chain->dyName(...)` with its result first.
+- `$context` is a [TTemplateParseContext](./TTemplateParseContext.md): template file, directive, line, attribute, and every enclosing tag.
+- A prefix is lowercase letters and digits starting with a letter, and is neither `com` nor `prop` (`template_tagprefix_invalid`). A type is one punctuation character other than `@`, `<`, `>` (`template_expressiontype_invalid`); a built-in character is ignored.
+- `getParseRegex()` returns `REGEX_RULES` for a template without behaviors, so such a template parses exactly as before and builds no context.
+- An item of an added prefix is `[TPL_PARENT_INDEX, TPL_TYPE, TPL_PROPS, TPL_PREFIX]`. `TPL_HAS_COMPONENTS` is `true` when it encloses a `com` tag at any depth; a behavior uses it to choose a `TControl` as the object, since controls need a control parent to take part in the lifecycle.
+- The object from `dyInstantiateTag` joins its parent as a `com` object does: a `TComponent` through `createdOnTemplate()`, any other object or a string through the parent's `addParsedObject()`. It receives the tag's content when it is a `TControl` that allows child controls, or any object with an `addParsedObject()` method. A control's `Controls` accepts a `TControl`, a string, or an `IRenderable`.
+- `dyParseExpression` covers the built-in tags. A behavior that returns `[TYPE_EXPRESSION, "\Prado\Web\THttpUtility::htmlEscape($literal)"]` for `=` when `$context->IsAttribute` is false makes `<%= %>` encode in the body, for every template or for those its context selects.
+- In attribute values `=`, `!` and `#` contribute their body verbatim; the behavior sees them with `TYPE_EXPRESSION` (`TYPE_DATABINDING` for `#`) and only the returned code is used. A lone `<%~ %>`, `<%$ %>`, `<%[ ]%>` or `<%/ %>` attribute is typed before `dyParseExpression`; change it in `dyParseAttribute`.
+- [TTemplateManager](./TTemplateManager.md) caches a parsed template with the results of its behaviors. Clear the template cache when the behaviors of `TTemplate` change.
 
 ## Core Properties
 - `Content` (string): Template content to be parsed
@@ -133,8 +161,10 @@ These protected methods are part of the internal parsing pipeline. Subclasses ma
 - `packTemplate(int $parentIndex, string|array|TTemplate $type, ?array $attributes = null): array` — Creates a template item array with `TPL_PARENT_INDEX`, `TPL_TYPE`, and optionally `TPL_PROPS`.
 - `packProperty($type, string $propName, mixed $value): array` — Returns property info with `PROP_TYPE`, `PROP_NAME`, `PROP_VALUE` keys.
 - `propertyExpressionCharToType(string $strValue, string $propName): int` — Converts a template expression character (`=`, `!`, `#`, `~`, `[`, `$`, `/`) to a `CONFIG_*` constant.
-- `parseExpression(string $tplType, string $literal): array` — Parses a `<%= %>` / `<%% %>` / `<%# %>` / `<%$ %>` / `<%~ %>` / `<%/ %>` / `<%[ ]%>` expression literal into `[TCompositeLiteral::TYPE_*, expression]`.
+- `parseExpression(string $tplType, string $literal): array` — Parses a `<%= %>` / `<%: %>` / `<%% %>` / `<%# %>` / `<%$ %>` / `<%~ %>` / `<%/ %>` / `<%[ ]%>` expression literal into `[TCompositeLiteral::TYPE_*, expression]`, then passes it through `filterExpression()`.
 - `parseAttributeTag(string $token): string` (@since 4.4.0) — Converts one complete tag inside a mixed attribute value to a PHP expression; `=`/`!`/`#` bodies pass through verbatim, other types go through `parseExpression()`.
+- `parseAttribute($propName, $value): array` — `parseAttributeValue()` followed by the `dyParseAttribute` behaviors (4.4.0 split).
+- `getParseRegex(): string`, `validateTag()`, `validateItemAttributes()`, `instantiateTag()`, `filterExpression()`, `markComponentContainers()` (@since 4.4.0) — the parser behavior seams, see Parser Behaviors.
 - `optimizeTemplate(): array` — Combines consecutive strings/expressions/statements/bindings with the same parent into `TCompositeLiteral` objects for rendering efficiency.
 
 ## Usage Example

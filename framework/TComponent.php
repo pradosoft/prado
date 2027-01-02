@@ -1967,6 +1967,9 @@ class TComponent
 	{
 		$expression = $this->callBehaviorsFilter('dyEvaluateExpressionFilter', $expression);
 		try {
+			if ($variables = $this->getEvaluationVariables()) {
+				return $this->evaluateWithVariables("return $expression;", $variables);
+			}
 			return eval("return $expression;");
 		} catch (\Throwable $e) {
 			throw new TInvalidOperationException('component_expression_invalid', $this::class, $expression, $e->getMessage(), $e);
@@ -1996,7 +1999,7 @@ class TComponent
 		$statements = $this->callBehaviorsFilter('dyEvaluateStatementsFilter', $statements);
 		try {
 			ob_start();
-			if (eval($statements) === false) {
+			if (($variables = $this->getEvaluationVariables()) ? $this->evaluateWithVariables($statements, $variables) === false : eval($statements) === false) {
 				throw new \Exception('');
 			}
 			$content = ob_get_contents();
@@ -2006,6 +2009,32 @@ class TComponent
 			ob_end_clean();
 			throw new TInvalidOperationException('component_statements_invalid', $this::class, $statements, $e->getMessage(), $e);
 		}
+	}
+
+	/**
+	 * Returns the local variables of {@see evaluateExpression()} and {@see evaluateStatements()}.
+	 * A subclass overrides this method to give the evaluated PHP code local variables
+	 * beside `$this`. {@see \Prado\Web\UI\TTemplateControl} returns its template variables.
+	 * @return array the variable values keyed by variable name, `[]` for none.
+	 * @since 4.4.0
+	 */
+	protected function getEvaluationVariables(): array
+	{
+		return [];
+	}
+
+	/**
+	 * Evaluates PHP code with local variables.
+	 * The method declares no parameter and no variable of its own, so the code sees
+	 * `$this` and the given variables only.
+	 * The first argument is the PHP code and the second is the variable values keyed
+	 * by variable name; `this` and invalid names are skipped.
+	 * @return mixed the value the code returns.
+	 */
+	private function evaluateWithVariables()
+	{
+		extract(func_get_arg(1), EXTR_SKIP);
+		return eval(func_get_arg(0));
 	}
 
 	/**

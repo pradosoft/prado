@@ -38,8 +38,10 @@ use Prado\Web\Services\TPageService;
  *   <prop:MainProperty SubProperty1="Value1" SubProperty2="Value2" .../>
  * - directive: directive specifies the property values for the template owner.
  *   It is in the format of <%@ property name-value pairs %>;
- * - expressions: They are in the format of <%= PHP expression %> and
- *   <%% PHP statements %>. Attribute values accept <%= %>, <%! %>, <%# %>, <%~ %>,
+ * - expressions: They are in the format of <%= PHP expression %>, <%: PHP expression %>
+ *   and <%% PHP statements %>. <%: %> writes the value through
+ *   {@see \Prado\Web\THttpUtility::htmlEscape()}; <%= %> writes it as is.
+ *   Attribute values accept <%= %>, <%: %>, <%! %>, <%# %>, <%~ %>,
  *   <%$ %>, <%[ ]%> and <%/ %> tags, alone or mixed with literal text.
  *   <%! %> is an attribute-only tag. On a {@see \Prado\Web\UI\TControl} it is
  *   applied once at the start of the control's initRecursive() through
@@ -71,10 +73,38 @@ use Prado\Web\Services\TPageService;
  *   name; {@see \Prado\Web\UI\WebControls\TStyle::methodToAttributeName()} also reads
  *   an underscore as a dash, so `Style.font_size` reaches `font-size` as well.
  *
+ * Parser behaviors:
+ * A behavior of TTemplate extends the template format. A template is parsed in its
+ * constructor, so the behavior is attached to the class with
+ * {@see \Prado\TComponent::attachClassBehavior()} before templates are loaded. Each
+ * method receives the value to return as its first parameter, and the parser methods
+ * receive a {@see TTemplateParseContext} as their last parameter. The context names the
+ * template file, the directive, the line, the attribute, and every enclosing tag.
+ *
+ * | Behavior method | Purpose |
+ * |---|---|
+ * | `dyTagPrefixes($prefixes, $context)` | adds tag prefixes beside `com`; a `<prefix:Type>` tag is parsed as a component tag is |
+ * | `dyValidateTag($type, $prefix, $tag, $attributes, $context)` | accepts a tag of an added prefix and returns the type stored for it |
+ * | `dyInstantiateTag($object, $item, $key, $tplControl, $parent)` | creates the object of a tag of an added prefix |
+ * | `dyExpressionTypes($types, $context)` | adds expression type characters beside {@see EXPRESSION_TYPES} |
+ * | `dyParseExpression($info, $type, $literal, $context)` | returns the `[TCompositeLiteral::TYPE_*, code]` of an expression tag, built in or added |
+ * | `dyParseAttribute($propInfo, $name, $value, $context)` | returns the packed property of an attribute value |
+ *
+ * An item of an added prefix carries {@see TPL_PREFIX}, and {@see TPL_HAS_COMPONENTS}
+ * when it encloses a `com` tag. {@see TTemplateManager} caches a parsed template with
+ * the results of its behaviors and does not track them. Clear the template cache
+ * after changing the behaviors of TTemplate.
+ *
  * @author Qiang Xue <qiang.xue@gmail.com>
  * @author Brad Anderson <belisoful@icloud.com> dash-andCaseSupport.
  * @since 3.0
  * @method \Prado\Web\Services\TPageService getService()
+ * @method array dyTagPrefixes(array $prefixes, TTemplateParseContext $context)
+ * @method ?string dyValidateTag(?string $type, string $prefix, string $tag, array $attributes, TTemplateParseContext $context)
+ * @method null|object|string dyInstantiateTag(null|object|string $object, array $item, int $key, \Prado\Web\UI\TControl $tplControl, object $parent)
+ * @method string dyExpressionTypes(string $types, TTemplateParseContext $context)
+ * @method ?array dyParseExpression(?array $info, string $type, string $literal, TTemplateParseContext $context)
+ * @method array dyParseAttribute(array $propInfo, string $name, string $value, TTemplateParseContext $context)
  * @phpstan-consistent-constructor
  */
 class TTemplate extends \Prado\TApplicationComponent implements ITemplate
@@ -87,11 +117,11 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	 *  '<!---.*?---!?>' - template comments (stripped during parse)
 	 *	'<\/?com:([\w\.\\\]+)((?:\s*[\w\.\-]+\s*=\s*\'.*?\'|\s*[\w\.\-]+\s*=\s*".*?"|\s*[\w\.\-]+\s*=\s*<%.*?%>)*)\s*\/?>' - component tags & attributes
 	 *	'<%@\s*((?:\s*[\w\.]+\s*=\s*\'.*?\'|\s*[\w\.]+\s*=\s*".*?")*)\s*%>'  - directives
-	 *	'<%[%#~\/\\$=\\[](.*?)%>'  - expressions
+	 *	'<%[%#~\/\\$=\\[:](.*?)%>'  - expressions
 	 *  '<prop:([\w\.\-]+)((?:\s*[\w\.\-]+=\'.*?\'|\s*[\w\.\-]+=".*?"|\s*[\w\.\-]+=<%.*?%>)*)\s*\/>' - closed group subproperty tag
 	 *	'<\/?prop:([\w\.\-]+)\s*>'  - open (and end) group subproperty tag
 	 */
-	public const REGEX_RULES = '/<!---.*?---!?>|<\/?com:([\w\.\\\]+)((?:\s*[\w\.\-]+\s*=\s*\'.*?\'|\s*[\w\.\-]+\s*=\s*".*?"|\s*[\w\.\-]+\s*=\s*<%.*?%>)*)\s*\/?>|<\/?prop:([\w\.\-]+)\s*>|<%@\s*((?:\s*[\w\.]+\s*=\s*\'.*?\'|\s*[\w\.]+\s*=\s*".*?")*)\s*%>|<%[%#~\/\\$=\\[](.*?)%>|<prop:([\w\.\-]+)((?:\s*[\w\.\-]+\s*=\s*\'.*?\'|\s*[\w\.\-]+\s*=\s*".*?"|\s*[\w\.\-]+\s*=\s*<%.*?%>)*)\s*\/>/msS';
+	public const REGEX_RULES = '/<!---.*?---!?>|<\/?com:([\w\.\\\]+)((?:\s*[\w\.\-]+\s*=\s*\'.*?\'|\s*[\w\.\-]+\s*=\s*".*?"|\s*[\w\.\-]+\s*=\s*<%.*?%>)*)\s*\/?>|<\/?prop:([\w\.\-]+)\s*>|<%@\s*((?:\s*[\w\.]+\s*=\s*\'.*?\'|\s*[\w\.]+\s*=\s*".*?")*)\s*%>|<%[%#~\/\\$=\\[:](.*?)%>|<prop:([\w\.\-]+)((?:\s*[\w\.\-]+\s*=\s*\'.*?\'|\s*[\w\.\-]+\s*=\s*".*?"|\s*[\w\.\-]+\s*=\s*<%.*?%>)*)\s*\/>/msS';
 
 	/**
 	 * Different configurations of component property/event/attribute
@@ -114,6 +144,32 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	public const TPL_PARENT_INDEX = 0;
 	public const TPL_TYPE = 1;
 	public const TPL_PROPS = 2;
+	/**
+	 * The tag prefix of an item whose tag is not a `com` tag.
+	 * @since 4.4.0
+	 */
+	public const TPL_PREFIX = 3;
+	/**
+	 * Set to `true` on an item with a {@see TPL_PREFIX} that encloses a `com` tag.
+	 * @since 4.4.0
+	 */
+	public const TPL_HAS_COMPONENTS = 4;
+
+	/**
+	 * The prefix of the component tag, `<com:Type>`.
+	 * @since 4.4.0
+	 */
+	public const TAG_PREFIX_COMPONENT = 'com';
+	/**
+	 * The prefix of the property tag, `<prop:Name>`.
+	 * @since 4.4.0
+	 */
+	public const TAG_PREFIX_PROPERTY = 'prop';
+	/**
+	 * The expression types that {@see parseExpression()} knows, one character each.
+	 * @since 4.4.0
+	 */
+	public const EXPRESSION_TYPES = '%#~/$=[:';
 
 	/** Property Info Keys */
 	public const PROP_TYPE = 0;
@@ -149,6 +205,12 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	private $_includeAtLine = [];
 	/** @var array<int> */
 	private $_includeLines = [];
+	/** @var ?TTemplateParseContext the position given to parser behaviors, null when the template has no behavior */
+	private $_parseContext;
+	/** @var array<string, true> the tag prefixes added by behaviors, as keys */
+	private $_tagPrefixes = [];
+	/** @var string the expression type characters added by behaviors */
+	private $_expressionTypes = '';
 
 	/**
 	 * Constructor.
@@ -171,6 +233,7 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 		parent::__construct();
 		$this->parse($template);
 		$this->_content = null; // reset to save memory
+		$this->_parseContext = null;
 	}
 
 	/**
@@ -277,7 +340,19 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 			} else {
 				continue;
 			}
-			if (isset($tplInfo[self::TPL_PROPS])) {	// is a component or control, b/c it has properties
+			if (isset($tplInfo[self::TPL_PREFIX])) {	// a tag that a behavior instantiates
+				$object = $this->instantiateTag($tplInfo, $tplKey, $tplControl, $parent);
+				if ($object instanceof TControl ? $object->getAllowChildControls() : (is_object($object) && method_exists($object, 'addParsedObject'))) {
+					$controls[$tplKey] = $object;
+				}
+				if ($parent === $parentControl) {
+					$directChildren[] = $object;
+				} elseif ($object instanceof TComponent) {
+					$object->createdOnTemplate($parent);
+				} else {
+					$parent->addParsedObject($object);
+				}
+			} elseif (isset($tplInfo[self::TPL_PROPS])) {	// is a component or control, b/c it has properties
 				$component = Prado::createComponent($tplInfo[self::TPL_TYPE]);
 				$properties = &$tplInfo[self::TPL_PROPS];
 				if (count($properties) > 1) {
@@ -382,6 +457,29 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 				$parentControl->addParsedObject($control);
 			}
 		}
+	}
+
+	/**
+	 * Creates the object of a tag whose prefix a behavior added.
+	 * The `dyInstantiateTag` behaviors receive `null`, the template item, its index,
+	 * the template control and the parent object. The object a behavior returns is added to the parent
+	 * as the object of a `com` tag is. An object with an `addParsedObject()` method
+	 * receives the content of the tag.
+	 * @param array $item the template item, with {@see TPL_PREFIX}, {@see TPL_TYPE} and {@see TPL_PROPS}.
+	 * @param int $key the index of the item in the template.
+	 * @param \Prado\Web\UI\TControl $tplControl the control that owns the template.
+	 * @param object $parent the object that receives the result.
+	 * @throws TConfigurationException if no behavior creates the object.
+	 * @return object|string the object or text standing for the tag.
+	 * @since 4.4.0
+	 */
+	protected function instantiateTag(array $item, int $key, $tplControl, $parent)
+	{
+		$object = $this->callBehaviorsFilter('dyInstantiateTag', null, $item, $key, $tplControl, $parent);
+		if (!is_object($object) && !is_string($object)) {
+			throw new TConfigurationException('template_tag_unhandled', $item[self::TPL_PREFIX], $item[self::TPL_TYPE]);
+		}
+		return $object;
 	}
 
 	/**
@@ -513,7 +611,8 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	{
 		$input = $this->preprocess($input);
 		$tpl = &$this->_tpl;
-		$n = preg_match_all(self::REGEX_RULES, $input, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+		$context = $this->_parseContext = $this->getBehaviors() ? new TTemplateParseContext($this, $input, $this->_startingLine) : null;
+		$n = preg_match_all($this->getParseRegex(), $input, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
 		$expectPropEnd = false;
 		$textStart = 0;
 		$tagStack = [];
@@ -527,7 +626,8 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 				$str = $match[0][0];
 				$matchStart = $match[0][1];
 				$matchEnd = $matchStart + strlen($str) - 1;
-				if (strncasecmp($str, '<com:', 5) === 0) {	// opening component tag
+				$context?->setPosition($matchStart, $container);
+				if (($prefix = $this->matchTagPrefix($str, false)) !== null) {	// opening component tag
 					if ($expectPropEnd) {
 						continue;
 					}
@@ -536,14 +636,20 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 					}
 					$textStart = $matchEnd + 1;
 					$tag = $match[1][0];
+					$context?->setTag($prefix, $tag);
 					$attributes = $this->parseAttributes($match[2][0], $match[2][1]);
-					$class = $this->validateAttributes($tag, $attributes);
-					$tpl[$c++] = $this->packTemplate($container, $class, $attributes);
+					if ($prefix === self::TAG_PREFIX_COMPONENT) {
+						$class = $this->validateAttributes($tag, $attributes);
+						$tpl[$c++] = $this->packTemplate($container, $class, $attributes);
+					} else {
+						$class = $this->validateTag($prefix, $tag, $attributes);
+						$tpl[$c++] = $this->packTemplate($container, $class, $attributes) + [self::TPL_PREFIX => $prefix];
+					}
 					if ($str[strlen($str) - 2] !== '/') {  // open tag, stack the tag w/ case
-						$tagStack[] = $tag;
+						$tagStack[] = $prefix . ':' . $tag;
 						$container = $c - 1;
 					}
-				} elseif (strncasecmp($str, '</com:', 6) === 0) {	// closing component tag
+				} elseif (($prefix = $this->matchTagPrefix($str, true)) !== null) {	// closing component tag
 					if ($expectPropEnd) {
 						continue;
 					}
@@ -552,14 +658,14 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 						$tpl[$c++] = $this->packTemplate($container, $tag);
 					}
 					$textStart = $matchEnd + 1;
-					$tag = $match[1][0];
+					$tag = $prefix . ':' . $match[1][0];
 					if (empty($tagStack)) {
-						throw new TConfigurationException('template_closingtag_unexpected', "</com:$tag>");
+						throw new TConfigurationException('template_closingtag_unexpected', "</$tag>");
 					}
 					$openTag = array_pop($tagStack);
 					if ($openTag !== $tag) {
 						// An open property tag skips the component tags inside it, so the open tag is a component tag.
-						throw new TConfigurationException('template_closingtag_expected', "</com:$openTag>", "</com:$tag>");
+						throw new TConfigurationException('template_closingtag_expected', "</$openTag>", "</$tag>");
 					}
 					$container = $tpl[$container][self::TPL_PARENT_INDEX];
 				} elseif (strncasecmp($str, '<%@', 3) === 0) {	// directive
@@ -574,6 +680,7 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 						throw new TConfigurationException('template_directive_nonunique');
 					}
 					$this->_directive = $this->parseAttributes($match[4][0], $match[4][1], true);
+					$context?->setDirective($this->_directive);
 				} elseif (strncasecmp($str, '<%', 2) === 0) {	// expression
 					if ($expectPropEnd) {
 						continue;
@@ -595,13 +702,14 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 						$textStart = $matchEnd + 1;
 						$propName = ($match[6][0]);
 						$propKey = strtolower($propName);
+						$context?->setTag(self::TAG_PREFIX_PROPERTY, $propName);
 						$attrs = $this->parseAttributes($match[7][0], $match[7][1]);
 						$attributes = [];
 						foreach ($attrs as $attrKey => $value) {
 							$value[self::PROP_NAME] = $propName . '.' . $value[self::PROP_NAME];
 							$attributes[$propKey . '.' . $attrKey] = $value;
 						}
-						$this->validateAttributes($tpl[$container][self::TPL_TYPE], $attributes);
+						$this->validateItemAttributes($tpl[$container], $attributes);
 						foreach ($attributes as $attrKey => $propInfo) {
 							if (isset($tpl[$container][self::TPL_PROPS][$attrKey])) {
 								throw new TConfigurationException('template_property_duplicated', $attrKey);
@@ -627,25 +735,27 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 					}
 					$openName = array_pop($tagStack);
 					if ($openName !== '@' . $propName) {
-						$tag = $openName[0] === '@' ? '</prop:' . substr($openName, 1) . '>' : "</com:$openName>";
+						$tag = $openName[0] === '@' ? '</prop:' . substr($openName, 1) . '>' : "</$openName>";
 						throw new TConfigurationException('template_closingtag_expected', $tag, "</prop:$propName>");
 					}
 					if (($last = count($tagStack)) < 1 || $tagStack[$last - 1][0] !== '@') {
 						if ($matchStart > $textStart) {
 							$value = substr($input, $textStart, $matchStart - $textStart);
+							$context?->setAttributeName($propName);
 							if (str_ends_with($propKey, 'template')) {
 								$propInfo = $this->parseTemplateProperty($propName, $value, $textStart);
 							} else {
 								$propInfo = $this->parseAttribute($propName, $value);
 							}
 							if ($container >= 0) {
-								$this->validateAttributes($tpl[$container][self::TPL_TYPE], [$propName => $propInfo]);
+								$this->validateItemAttributes($tpl[$container], [$propName => $propInfo]);
 								if (isset($tpl[$container][self::TPL_PROPS][$propKey])) {
 									throw new TConfigurationException('template_property_duplicated', $propKey);
 								}
 								$tpl[$container][self::TPL_PROPS][$propKey] = $propInfo;
 							} else {	// a property for the template control
 								$this->_directive[$propName] = $propInfo[self::PROP_VALUE];
+								$context?->setDirective($this->_directive);
 							}
 							$textStart = $matchEnd + 1;
 						}
@@ -663,9 +773,10 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 			}
 			if (!empty($tagStack)) {
 				$openName = array_pop($tagStack);
-				$tag = $openName[0] === '@' ? '</prop:' . substr($openName, 1) . '>' : "</com:$openName>";
+				$tag = $openName[0] === '@' ? '</prop:' . substr($openName, 1) . '>' : "</$openName>";
 				throw new TConfigurationException('template_closingtag_expected', $tag, "nothing");
 			}
+			$this->markComponentContainers();
 			if ($textStart < strlen($input)) {
 				$tpl[$c++] = $this->packTemplate($container, substr($input, $textStart));
 			}
@@ -749,6 +860,7 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 				throw new TConfigurationException('template_property_duplicated', $attrKey);
 			}
 			$value = $match[2][0];
+			$this->_parseContext?->setAttributeName($propName);
 			if (str_ends_with($attrKey, 'template')) {
 				if ($value[0] === '\'' || $value[0] === '"') {
 					$parseValue = $this->parseTemplateProperty($propName, substr($value, 1, strlen($value) - 2), $match[2][1] + 1);
@@ -764,6 +876,7 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 			}
 			$attributes[$attrKey] = $parseValue;
 		}
+		$this->_parseContext?->setAttributeName(null);
 		if ($directive) { //directives have cased names and direct values
 			$directiveAttr = $attributes;
 			$attributes = [];
@@ -793,6 +906,22 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	 */
 	protected function parseAttribute($propName, $value)
 	{
+		$propInfo = $this->parseAttributeValue($propName, $value);
+		if ($this->_parseContext !== null) {
+			$propInfo = $this->callBehaviorsFilter('dyParseAttribute', $propInfo, $propName, $value, $this->_parseContext);
+		}
+		return $propInfo;
+	}
+
+	/**
+	 * Classifies one attribute value, before the `dyParseAttribute` behaviors see it.
+	 * @param string $propName property name from template
+	 * @param string $value raw attribute value to parse
+	 * @return array [PROP_TYPE, PROP_VALUE, PROP_NAME] packed property info
+	 * @since 4.4.0
+	 */
+	protected function parseAttributeValue($propName, $value)
+	{
 		if (preg_match('/\\s*(<%~' . self::PARSE_EXPRESSION_VALUE . '%>|' .
 							'<%\\$' . self::PARSE_EXPRESSION_VALUE . '%>|' .
 							'<%\\[' . self::PARSE_EXPRESSION_VALUE . '\\]%>|' .
@@ -806,7 +935,8 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 			}
 			return $this->packProperty($propType, $propName, $strValue);
 		}
-		if (($n = preg_match_all('/<%[#=!~$\\[\\/]' . self::PARSE_EXPRESSION_VALUE . '%>/msS', $value, $matches, PREG_OFFSET_CAPTURE)) > 0) {
+		$types = '#=!~$\\[\\/:' . preg_quote($this->_expressionTypes, '/');
+		if (($n = preg_match_all('/<%[' . $types . ']' . self::PARSE_EXPRESSION_VALUE . '%>/msS', $value, $matches, PREG_OFFSET_CAPTURE)) > 0) {
 			$isDataBind = false;
 			$isInitExpression = false;
 			$textStart = 0;
@@ -846,7 +976,8 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	/**
 	 * Converts one template tag inside a mixed attribute value to a PHP expression.
 	 * `<%= %>`, `<%! %>` and `<%# %>` tags contribute their body verbatim.
-	 * `<%~ %>`, `<%$ %>`, `<%[ ]%>` and `<%/ %>` tags are converted by {@see parseExpression()}.
+	 * `<%: %>`, `<%~ %>`, `<%$ %>`, `<%[ ]%>` and `<%/ %>` tags are converted by {@see parseExpression()}.
+	 * The `dyParseExpression` behaviors see every tag.
 	 * @param string $token complete tag including the `<%` and `%>` delimiters
 	 * @return string PHP expression evaluating to the tag value
 	 * @since 4.4.0
@@ -856,7 +987,8 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 		$tplType = $token[2];
 		$body = substr($token, 3, strlen($token) - 5);
 		if ($tplType === '=' || $tplType === '!' || $tplType === '#') {
-			return $body;
+			$type = $tplType === '#' ? TCompositeLiteral::TYPE_DATABINDING : TCompositeLiteral::TYPE_EXPRESSION;
+			return $this->filterExpression([$type, $body], $tplType, trim($body))[1];
 		}
 		return $this->parseExpression($tplType, trim($body))[1];
 	}
@@ -898,8 +1030,23 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	}
 
 	/**
-	 * Parses template expressions like <%= %>, <%% %>, <%# %> etc.
-	 * @param string $tplType expression type character (=, %, #, $, ~, /, [)
+	 * Parses template expressions like <%= %>, <%: %>, <%% %>, <%# %> etc.
+	 *
+	 * | Tag | Result |
+	 * |---|---|
+	 * | `<%= %>` | the value of the expression |
+	 * | `<%: %>` | the value of the expression through {@see \Prado\Web\THttpUtility::htmlEscape()} |
+	 * | `<%% %>` | the output of the statements |
+	 * | `<%# %>` | the value of the expression at data binding |
+	 * | `<%$ %>` | the application parameter |
+	 * | `<%~ %>` | the URL of the published file |
+	 * | `<%/ %>` | the path under the application URL |
+	 * | `<%[ ]%>` | the localized text |
+	 *
+	 * The `dyParseExpression` behaviors receive the result, the type character, the
+	 * expression content and the {@see TTemplateParseContext}. They replace the result of
+	 * a tag in this table, and supply the result of a type that `dyExpressionTypes` added.
+	 * @param string $tplType expression type character (=, :, %, #, $, ~, /, [)
 	 * @param string $literal expression content
 	 * @throws TConfigurationException for invalid expression types
 	 * @return array [TCompositeLiteral::TYPE_*, expression string]
@@ -908,17 +1055,177 @@ class TTemplate extends \Prado\TApplicationComponent implements ITemplate
 	protected function parseExpression($tplType, $literal)
 	{
 		switch ($tplType) {
-			case '=': return [TCompositeLiteral::TYPE_EXPRESSION, $literal];
-			case '%': return [TCompositeLiteral::TYPE_STATEMENTS, $literal];
-			case '#': return [TCompositeLiteral::TYPE_DATABINDING, $literal];
-			case '$': return [TCompositeLiteral::TYPE_EXPRESSION, "\$this->getApplication()->getParameters()->itemAt('$literal')"];
-			case '~': return [TCompositeLiteral::TYPE_EXPRESSION, "\$this->publishFilePath('$this->_contextPath/$literal')"];
-			case '/': return [TCompositeLiteral::TYPE_EXPRESSION, "rtrim(dirname(\$this->getApplication()->getRequest()->getApplicationUrl()), '\/').'/$literal'"];
+			case '=': $info = [TCompositeLiteral::TYPE_EXPRESSION, $literal];
+				break;
+			case ':': $info = [TCompositeLiteral::TYPE_EXPRESSION, "\\Prado\\Web\\THttpUtility::htmlEscape($literal)"];
+				break;
+			case '%': $info = [TCompositeLiteral::TYPE_STATEMENTS, $literal];
+				break;
+			case '#': $info = [TCompositeLiteral::TYPE_DATABINDING, $literal];
+				break;
+			case '$': $info = [TCompositeLiteral::TYPE_EXPRESSION, "\$this->getApplication()->getParameters()->itemAt('$literal')"];
+				break;
+			case '~': $info = [TCompositeLiteral::TYPE_EXPRESSION, "\$this->publishFilePath('$this->_contextPath/$literal')"];
+				break;
+			case '/': $info = [TCompositeLiteral::TYPE_EXPRESSION, "rtrim(dirname(\$this->getApplication()->getRequest()->getApplicationUrl()), '\/').'/$literal'"];
+				break;
 			case '[':
-				$literal = strtr(trim(substr($literal, 0, strlen($literal) - 1)), ["'" => "\'", "\\" => "\\\\"]);
-				return [TCompositeLiteral::TYPE_EXPRESSION, "Prado::localize('$literal')"];
+				$text = strtr(trim(substr($literal, 0, strlen($literal) - 1)), ["'" => "\'", "\\" => "\\\\"]);
+				$info = [TCompositeLiteral::TYPE_EXPRESSION, "Prado::localize('$text')"];
+				break;
 			default:
-				throw new TConfigurationException('template_tag_unexpected', " (expression-type: {$tplType})", $literal);
+				$info = null;
+		}
+		$info = $this->filterExpression($info, $tplType, $literal);
+		if (!is_array($info)) {
+			throw new TConfigurationException('template_tag_unexpected', " (expression-type: {$tplType})", $literal);
+		}
+		return $info;
+	}
+
+	/**
+	 * Passes the result of one expression tag through the `dyParseExpression` behaviors.
+	 * @param ?array $info [TCompositeLiteral::TYPE_*, expression string], `null` for a type {@see parseExpression()} does not know.
+	 * @param string $tplType expression type character.
+	 * @param string $literal expression content.
+	 * @return ?array the result to use.
+	 * @since 4.4.0
+	 */
+	protected function filterExpression(?array $info, string $tplType, string $literal): ?array
+	{
+		if ($this->_parseContext === null) {
+			return $info;
+		}
+		return $this->callBehaviorsFilter('dyParseExpression', $info, $tplType, $literal, $this->_parseContext);
+	}
+
+	/**
+	 * Builds the expression that matches the template tags.
+	 * {@see REGEX_RULES} is the expression of a template without behaviors. The
+	 * `dyTagPrefixes` behaviors add tag prefixes to `com`, and the `dyExpressionTypes`
+	 * behaviors add type characters to {@see EXPRESSION_TYPES}.
+	 * @throws TConfigurationException if a prefix or a type character is not usable.
+	 * @return string the regular expression.
+	 * @since 4.4.0
+	 */
+	protected function getParseRegex(): string
+	{
+		$this->_tagPrefixes = [];
+		$this->_expressionTypes = '';
+		if ($this->_parseContext === null) {
+			return self::REGEX_RULES;
+		}
+		foreach ((array) $this->callBehaviorsFilter('dyTagPrefixes', [], $this->_parseContext) as $prefix) {
+			if (!is_string($prefix) || !preg_match('/^[a-z][a-z0-9]*\z/', $prefix) || $prefix === self::TAG_PREFIX_COMPONENT || $prefix === self::TAG_PREFIX_PROPERTY) {
+				throw new TConfigurationException('template_tagprefix_invalid', is_string($prefix) ? $prefix : gettype($prefix));
+			}
+			$this->_tagPrefixes[$prefix] = true;
+		}
+		$types = (string) $this->callBehaviorsFilter('dyExpressionTypes', '', $this->_parseContext);
+		foreach (array_unique(str_split($types)) as $type) {
+			if ($type === '') {
+				continue;
+			}
+			if (!ctype_punct($type) || strpos('@<>', $type) !== false) {
+				throw new TConfigurationException('template_expressiontype_invalid', $type);
+			}
+			if (strpos(self::EXPRESSION_TYPES, $type) === false) {
+				$this->_expressionTypes .= $type;
+			}
+		}
+		$regex = self::REGEX_RULES;
+		if ($this->_tagPrefixes) {
+			$regex = str_replace('<\/?com:', '<\/?(?:com|' . implode('|', array_keys($this->_tagPrefixes)) . '):', $regex);
+		}
+		if ($this->_expressionTypes !== '') {
+			$regex = str_replace('<%[%#~\/\\$=\\[:]', '<%[%#~\/\\$=\\[:' . preg_quote($this->_expressionTypes, '/') . ']', $regex);
+		}
+		return $regex;
+	}
+
+	/**
+	 * Names the prefix of a component tag.
+	 * @param string $str the matched tag.
+	 * @param bool $closing whether to match a closing tag.
+	 * @return ?string `com` or a prefix added by a behavior, `null` for any other tag.
+	 */
+	private function matchTagPrefix(string $str, bool $closing): ?string
+	{
+		if (($str[1] === '/') !== $closing) {
+			return null;
+		}
+		$start = $closing ? 2 : 1;
+		if (substr_compare($str, self::TAG_PREFIX_COMPONENT . ':', $start, 4) === 0) {
+			return self::TAG_PREFIX_COMPONENT;
+		}
+		if ($this->_tagPrefixes && ($pos = strpos($str, ':', $start)) !== false) {
+			$prefix = substr($str, $start, $pos - $start);
+			if (isset($this->_tagPrefixes[$prefix])) {
+				return $prefix;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Validates a tag whose prefix a behavior added.
+	 * The `dyValidateTag` behaviors receive `null`, the prefix, the type as written,
+	 * the parsed attributes and the {@see TTemplateParseContext}. The string a behavior
+	 * returns is stored as the {@see TPL_TYPE} of the item.
+	 * @param string $prefix the tag prefix.
+	 * @param string $type the type as written in the tag.
+	 * @param array $attributes the parsed attributes keyed by lowercase name.
+	 * @throws TConfigurationException if no behavior accepts the tag.
+	 * @return string the type to store for the tag.
+	 * @since 4.4.0
+	 */
+	protected function validateTag(string $prefix, string $type, array $attributes): string
+	{
+		$result = $this->callBehaviorsFilter('dyValidateTag', null, $prefix, $type, $attributes, $this->_parseContext);
+		if (!is_string($result)) {
+			throw new TConfigurationException('template_tag_unhandled', $prefix, $type);
+		}
+		return $result;
+	}
+
+	/**
+	 * Validates attributes added to a template item after its tag.
+	 * A `com` item goes to {@see validateAttributes()}, an item with a {@see TPL_PREFIX}
+	 * to {@see validateTag()}.
+	 * @param array $item the template item that receives the attributes.
+	 * @param array $attributes the parsed attributes to validate.
+	 * @since 4.4.0
+	 */
+	protected function validateItemAttributes(array $item, array $attributes): void
+	{
+		if (isset($item[self::TPL_PREFIX])) {
+			$this->validateTag($item[self::TPL_PREFIX], $item[self::TPL_TYPE], $attributes);
+		} else {
+			$this->validateAttributes($item[self::TPL_TYPE], $attributes);
+		}
+	}
+
+	/**
+	 * Marks each item with a {@see TPL_PREFIX} that encloses a `com` tag.
+	 * The mark is {@see TPL_HAS_COMPONENTS}, which tells a behavior whether the object of
+	 * its tag is the parent of controls.
+	 * @since 4.4.0
+	 */
+	protected function markComponentContainers(): void
+	{
+		if (!$this->_tagPrefixes) {
+			return;
+		}
+		$tpl = &$this->_tpl;
+		foreach ($tpl as $item) {
+			if (!isset($item[self::TPL_PROPS]) || isset($item[self::TPL_PREFIX])) {
+				continue;
+			}
+			for ($index = $item[self::TPL_PARENT_INDEX]; $index !== -1 && !isset($tpl[$index][self::TPL_HAS_COMPONENTS]); $index = $tpl[$index][self::TPL_PARENT_INDEX]) {
+				if (isset($tpl[$index][self::TPL_PREFIX])) {
+					$tpl[$index][self::TPL_HAS_COMPONENTS] = true;
+				}
+			}
 		}
 	}
 

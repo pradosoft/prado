@@ -1,0 +1,1 @@
+[<x:TPartial View="_item" post="<%= $word %>" />]

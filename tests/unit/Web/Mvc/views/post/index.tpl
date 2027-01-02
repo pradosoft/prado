@@ -1,0 +1,1 @@
+<ul><x:TForEach Items="<%= $posts %>" As="post" KeyAs="i"><li class="r<%= $i %>"><x:TPartial View="_item" post="<%= $post %>" /></li></x:TForEach></ul><x:TPartial View="/shared/foot" Year="2027" />

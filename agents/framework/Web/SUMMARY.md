@@ -21,3 +21,5 @@ HTTP layer, URL routing, asset management, session handling, and all web UI comp
 - **`TUri`** — URI parsing and construction (scheme, host, port, path, query string).
 
 - **`THttpCookie`** / **`THttpCookieCollection`** — Cookie objects with `Domain`, `Path`, `ExpireTime`, `HttpOnly`, `SameSite` attributes.
+
+- **`Mvc/`** — `TMvcService`, `TController`, `TMvcView`: model-view-controller layer beside the page service; views are PRADO templates mixing render-only `<x:>` elements with `<com:>` controls. See [Mvc/INDEX.md](Mvc/INDEX.md).
