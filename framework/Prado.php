@@ -527,9 +527,12 @@ class Prado
 				self::$_usings[$dirNamespace] = $path;
 				return $dirNamespace . '\\';
 			} else {  // a file
-				if (class_exists($className, false) ||
+				// A short name that is the alias of a class of another namespace is
+				// another class; the file of this namespace is loaded below.
+				if ((class_exists($className, false) ||
 					interface_exists($className, false) ||
-					trait_exists($className, false)) {
+					trait_exists($className, false)) &&
+					strpos((new \ReflectionClass($className))->getName(), '\\') === false) {
 					if (!class_exists($namespace, false) &&
 						!interface_exists($namespace, false) &&
 						!trait_exists($namespace, false)) {
@@ -547,6 +550,9 @@ class Prado
 					} elseif (!class_exists($namespace, false) &&
 						!interface_exists($namespace, false) &&
 						!trait_exists($namespace, false)) {
+						if (strpos((new \ReflectionClass($className))->getName(), '\\') !== false) {
+							return null;	// the file declares neither name
+						}
 						class_alias($className, $namespace);
 					}
 					return $namespace;

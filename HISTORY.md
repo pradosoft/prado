@@ -1,4 +1,5 @@
 ## Version 4.4.0 - TBA
+BUG: `Prado::using()` loads a namespaced class whose short name is already the alias of a class of another namespace; it aliased the new name to the other class, so `Admin\PostController` became `PostController`. (belisoful)
 NEW: `TTemplate` has parser behaviors: `dyTagPrefixes` adds tag prefixes beside `com`, with `dyValidateTag` and `dyInstantiateTag` for their tags; `dyExpressionTypes` adds expression types; `dyParseExpression` and `dyParseAttribute` change the result of any expression or attribute, built in or added. Each parser method receives a `TTemplateParseContext` naming the file, directive, line, attribute, and enclosing tags. (belisoful)
 NEW: The `<%: %>` template tag writes its expression through the new `THttpUtility::htmlEscape()`, which escapes `&`, `<`, `>`, `"`, and `'`. See UPGRADE.md. (belisoful)
 NEW: `TControl.ViewStateMode` (`TViewStateMode`: `Inherit`, `Enabled`, `Disabled`) sets view state for a control and its descendants; a page set to `Disabled` keeps view state only for controls set to `Enabled`. (belisoful)

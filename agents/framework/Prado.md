@@ -61,7 +61,7 @@ Every unmasked warning and notice throws `TPhpErrorException` at the call site, 
 ### Component and Namespace Management
 - `createComponent(string $type, mixed ...$args): TComponent` — Instantiates a class by PRADO namespace or PHP class name.
 - `usingClass(string $namespace): string|false|null` — Like `using()` but returns the resolved PHP FQN as a string, `false` if the namespace identifies a directory, or `null` if it cannot be resolved. Preferred over `using()` when a class name is needed. @since 4.3.3
-- `using(string $namespace): ?string` — Resolves a namespace and loads the file if needed. Returns the PHP FQN (class/interface/trait), a string ending in `\` for directories, or `null` if unresolvable. (Return type changed from `void` in 4.3.3.)
+- `using(string $namespace): ?string` — Resolves a namespace and loads the file if needed. Returns the PHP FQN (class/interface/trait), a string ending in `\` for directories, or `null` if unresolvable. (Return type changed from `void` in 4.3.3.) A class loaded through a path alias also gets its short name as an alias when that name is free. A short name that is already the alias of a class of another namespace is not reused: the file of the requested class is loaded, so `Admin\PostController` and `PostController` are two classes.
 - `autoload(string $className): void` — Called by SPL autoloader; delegates to `using()`.
 
 ### Application Management
