@@ -2125,7 +2125,8 @@ class TPropertyValue
 	 * | `int`                 | {@see ensureInteger}                               |
 	 * | `float`               | {@see ensureFloat}                                 |
 	 * | `string`              | {@see ensureString} — bool→'true'/'false' aware; array / object without `__toString()` → pass-through |
-	 * | `array` / `iterable`  | {@see ensureArray} — `(a,b,c)`/`[a,b,c]` supported |
+	 * | `array`               | {@see ensureArray} — `(a,b,c)`/`[a,b,c]` supported |
+	 * | `iterable`            | a `Traversable` → pass-through; otherwise as `array` |
 	 * | `object`              | {@see ensureObject}                                |
 	 * | `mixed` / `null`      | pass-through / `null`                              |
 	 * | Backed enum class     | `tryFrom()` exact backing value, then case-insensitive case-name scan |
@@ -2158,7 +2159,8 @@ class TPropertyValue
 				static::TYPE_INT => static::ensureInteger($value),
 				static::TYPE_FLOAT => static::ensureFloat($value),
 				static::TYPE_STRING => self::_hasStringForm($value) ? static::ensureString($value) : $value,
-				static::TYPE_ARRAY, static::TYPE_ITERABLE => static::ensureArray($value),
+				static::TYPE_ARRAY => static::ensureArray($value),
+				static::TYPE_ITERABLE => ($value instanceof \Traversable) ? $value : static::ensureArray($value),
 				static::TYPE_OBJECT => static::ensureObject($value),
 				static::TYPE_MIXED, static::TYPE_NULL => $value,
 				default => self::_coerceToClass($value, $type->getName()),
